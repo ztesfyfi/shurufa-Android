@@ -35,28 +35,31 @@ jobs:
               print('  内置配置路径:', n)
           PY
 
-      # Trime 源码里 stroke.schema.yaml / stroke.dict.yaml 是符号链接（只有几十字节的路径文本），
-      # APK 打包若没展开，笔画方案就根本加载不出来。这里补官方真文件一起注入。
-      - name: 补齐笔画输入方案（官方 symlink 兜底）
+      # 官方 release APK 已内置完整笔画方案 + 词典（实测 3043 B / 2.2 MB）。
+      # 只在检测到符号链接占位（几十字节）时才补官方真文件，避免混进不同版本的词典。
+      - name: 校验官方笔画方案（缺失才补齐）
         run: |
           python3 - <<'PY'
-          import zipfile
+          import os, zipfile, urllib.request
           z = zipfile.ZipFile('work/base.apk')
+          need = []
           for n in z.namelist():
               if n.endswith(('stroke.schema.yaml', 'stroke.dict.yaml')):
-                  d = z.read(n)
-                  print('官方内置 %s: %d bytes | 开头 %r' % (n, len(d), d[:60]))
-          PY
-          curl -sSL --retry 3 -o config/stroke.schema.yaml \
-            https://raw.githubusercontent.com/rime/rime-stroke/master/stroke.schema.yaml
-          curl -sSL --retry 3 -o config/stroke.dict.yaml \
-            https://raw.githubusercontent.com/rime/rime-stroke/master/stroke.dict.yaml
-          python3 - <<'PY'
-          for p in ['config/stroke.schema.yaml', 'config/stroke.dict.yaml']:
-              raw = open(p, 'rb').read()
-              assert len(raw) > 1000, p + ' 下载不完整'
-              assert b'../' not in raw[:100], p + ' 疑似 symlink 文本'
-              print('%s: %d bytes, 开头 %r' % (p, len(raw), raw[:50]))
+                  size = len(z.read(n))
+                  print('官方内置 %s: %d bytes' % (n, size))
+                  if size < 1000:
+                      need.append(os.path.basename(n))
+          if need:
+              print('检测到符号链接占位，从 rime/rime-stroke 补齐:', need)
+              for name in need:
+                  url = 'https://raw.githubusercontent.com/rime/rime-stroke/master/' + name
+                  with urllib.request.urlopen(url, timeout=60) as r:
+                      data = r.read()
+                  assert len(data) > 1000, name + ' 下载不完整'
+                  open('config/' + name, 'wb').write(data)
+                  print('  已补齐', name, len(data), 'bytes')
+          else:
+              print('官方 APK 已内置完整笔画方案与词典，无需替换')
           PY
 
       - name: 注入配置文件（含笔画输入方案）
