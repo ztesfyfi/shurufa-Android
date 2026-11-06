@@ -35,7 +35,31 @@ jobs:
               print('  内置配置路径:', n)
           PY
 
-      - name: 注入我的 7 个配置文件
+      # Trime 源码里 stroke.schema.yaml / stroke.dict.yaml 是符号链接（只有几十字节的路径文本），
+      # APK 打包若没展开，笔画方案就根本加载不出来。这里补官方真文件一起注入。
+      - name: 补齐笔画输入方案（官方 symlink 兜底）
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile('work/base.apk')
+          for n in z.namelist():
+              if n.endswith(('stroke.schema.yaml', 'stroke.dict.yaml')):
+                  d = z.read(n)
+                  print('官方内置 %s: %d bytes | 开头 %r' % (n, len(d), d[:60]))
+          PY
+          curl -sSL --retry 3 -o config/stroke.schema.yaml \
+            https://raw.githubusercontent.com/rime/rime-stroke/master/stroke.schema.yaml
+          curl -sSL --retry 3 -o config/stroke.dict.yaml \
+            https://raw.githubusercontent.com/rime/rime-stroke/master/stroke.dict.yaml
+          python3 - <<'PY'
+          for p in ['config/stroke.schema.yaml', 'config/stroke.dict.yaml']:
+              raw = open(p, 'rb').read()
+              assert len(raw) > 1000, p + ' 下载不完整'
+              assert b'../' not in raw[:100], p + ' 疑似 symlink 文本'
+              print('%s: %d bytes, 开头 %r' % (p, len(raw), raw[:50]))
+          PY
+
+      - name: 注入配置文件（含笔画输入方案）
         run: |
           cd work
           python3 - <<'PY'
@@ -68,7 +92,7 @@ jobs:
           z = zipfile.ZipFile('unsigned.apk')
           missing = [f for f in os.listdir(SRC) if (prefix + f) not in z.namelist()]
           assert not missing, '注入校验失败: ' + str(missing)
-          print('校验通过：7 个配置全部已内置')
+          print('校验通过：%d 个配置全部已内置' % len(os.listdir(SRC)))
           PY
 
       - name: 生成签名并重新签名

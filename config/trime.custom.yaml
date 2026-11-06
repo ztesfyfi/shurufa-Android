@@ -15,6 +15,11 @@ patch:
   # ---------- 默认使用新配色 ----------
   style/color_scheme: sogou_light
 
+  # ---------- 笔画输入键盘 ----------
+  # 官方原名「五筆畫鍵盤」容易被误认成五笔字型，改成明确的名字
+  # 切到 stroke 方案时，Trime 会按方案 ID 自动套用这个五笔画键键盘
+  "preset_keyboards/stroke/name": "笔画输入（一丨丿丶乙）"
+
   # ---------- 键盘尺寸与手感 ----------
   style/key_height: 52                  # 单行按键高度，手指粗可调到 58
   style/round_corner: 8                 # 按键圆角，搜狗约 6-8

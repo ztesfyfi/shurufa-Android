@@ -10,7 +10,7 @@ patch:
   # 按 F4 或 Ctrl+` 可弹出方案选单来切换
   schema_list:
     - schema: luna_pinyin_simp      # 明月拼音·简化字（主力）
-    - schema: stroke                # 五笔画（手机端常用，也可反查生僻字）
+    - schema: stroke                # 笔画输入：按笔顺打 一丨丿丶乙（不是五笔字型）
 
   # ---------- 候选词显示 ----------
   menu:
