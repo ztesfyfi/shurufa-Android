@@ -1,0 +1,73 @@
+# ============================================================
+#  拼音方案定制  ·  luna_pinyin_simp.custom.yaml
+#  只写要改的部分，没写的自动沿用 RIME 官方默认值。
+#  这是最安全的方式：官方词库和拼写规则都保留，只调你要的。
+# ============================================================
+
+patch:
+
+  # 输入法状态栏上显示的名字
+  schema/name: 拼音
+
+  # ---------- 可切换的开关 ----------
+  switches:
+    - name: ascii_mode
+      reset: 0
+      states: [ 中文, 西文 ]
+    - name: full_shape
+      states: [ 半角, 全角 ]
+    - name: simplification
+      reset: 1                      # 1 = 默认输出简体
+      states: [ 繁体, 简体 ]
+    - name: ascii_punct
+      states: [ 。，, ．， ]
+
+  # ---------- 候选词行为 ----------
+  # 主词典换成「官方 + 搜狗常用词」的合并词典
+  # 想退回纯官方词库：把下一行改成 luna_pinyin，然后删掉 luna_pinyin.custom.dict.yaml
+  translator/dictionary: luna_pinyin.custom
+  translator/enable_user_dict: true   # 记住你选过的词，越用越顺
+  translator/enable_completion: true  # 支持简拼和不完整拼音
+  translator/enable_sentence: true    # 整句输入
+
+  # ---------- 自定义短语（邮箱 / 地址 / 术语）----------
+  # 注意：这一项会整体替换 translators 列表，所以必须写全
+  engine/translators:
+    - punct_translator
+    - script_translator
+    - table_translator@custom_phrase
+    - table_translator@emoji
+    - reverse_lookup_translator
+
+  custom_phrase:
+    dictionary: ""                    # 留空表示不使用外部词典
+    user_dict: custom_phrase          # 指向用户目录下的 custom_phrase.txt
+    db_class: stabledb
+    enable_completion: false
+    enable_sentence: false
+    initial_quality: 99               # 99 = 短语永远排在最前面
+
+  # ---------- Emoji 词库（emoji.dict.yaml）----------
+  # 用法：打 weixiao 出 😊，打 zan 出 👍，打 daku 出 😭
+  # 排序：initial_quality 越大越靠前（实测 -2 → 第 7 位，0 → 约第 4-5 位）
+  #   -2 = 第一页末位（再加一条候选就掉到第二页，位置不稳）
+  #    0 = 当前值，往前挪两三位的稳妥档
+  #    2 = 抢到第一页最前
+  #   -6 = 几乎不出现，只在没别的候选时露头
+  emoji:
+    dictionary: emoji
+    enable_user_dict: false           # 不记录词频，也不生成 userdb
+    enable_encoder: false
+    enable_completion: true           # 打 weix 也能出 😊
+    enable_sentence: false            # 表情不参与整句拼合
+    initial_quality: 0
+
+  # ---------- 用笔画反查拼音打不出的字 ----------
+  # 用法：先按 ` 键，再用 h 横 / s 竖 / p 撇 / n 捺 / z 折
+  reverse_lookup:
+    dictionary: stroke
+    prefix: "`"
+    suffix: "'"
+    tips: 〔笔画〕
+    preedit_format:
+      - xlit/hspnz/一丨丿丶乙/

@@ -1,0 +1,90 @@
+name: 打包我的输入法 APK
+
+# 两种触发：网页上手动点按钮，或推送文件后自动编译
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths: [ 'config/**', '.github/workflows/**' ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取出我的配置
+        uses: actions/checkout@v4
+
+      # 不编译源码：直接把配置替换进官方发布版 APK 的 assets，再重新签名
+      # 避开 NDK / CMake / 源码子模块，成功率高、耗时短
+      - name: 下载官方 Trime APK（arm64-v8a，覆盖绝大多数手机）
+        run: |
+          mkdir -p work && cd work
+          URL=$(curl -s https://api.github.com/repos/osfans/trime/releases/latest \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d['assets'] if 'arm64-v8a' in a['name'] and a['name'].endswith('.apk')))")
+          echo "下载地址: $URL"
+          curl -sSL --retry 3 -o base.apk "$URL"
+          ls -lh base.apk
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile('base.apk')
+          for n in [x for x in z.namelist() if x.endswith('default.yaml') or x.endswith('/trime.yaml')][:8]:
+              print('  内置配置路径:', n)
+          PY
+
+      - name: 注入我的 7 个配置文件
+        run: |
+          cd work
+          python3 - <<'PY'
+          import os, zipfile
+          SRC = '../config'
+          zin = zipfile.ZipFile('base.apk', 'r')
+          cands = [os.path.dirname(n) for n in zin.namelist()
+                   if n.endswith('/default.yaml') or n == 'default.yaml']
+          assert cands, '找不到官方内置配置目录，打包中止'
+          target = cands[0]
+          prefix = (target + '/') if target else ''
+          print('注入目录:', target or '(APK 根)')
+
+          mine = {f: open(os.path.join(SRC, f), 'rb').read() for f in os.listdir(SRC)}
+          out = zipfile.ZipFile('unsigned.apk', 'w')
+          replaced = added = 0
+          for item in zin.infolist():
+              data = zin.read(item.filename)
+              base = os.path.basename(item.filename)
+              if item.filename.startswith(prefix) and base in mine:
+                  data = mine.pop(base)
+                  replaced += 1
+              out.writestr(item, data)
+          for f, data in mine.items():
+              out.writestr(prefix + f, data)
+              added += 1
+          out.close(); zin.close()
+          print('覆盖', replaced, '个 / 新增', added, '个')
+
+          z = zipfile.ZipFile('unsigned.apk')
+          missing = [f for f in os.listdir(SRC) if (prefix + f) not in z.namelist()]
+          assert not missing, '注入校验失败: ' + str(missing)
+          print('校验通过：7 个配置全部已内置')
+          PY
+
+      - name: 生成签名并重新签名
+        run: |
+          cd work
+          keytool -genkeypair -v -keystore my.jks -storepass trime2026 -keypass trime2026 \
+            -alias myime -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=MyIME, OU=Personal, O=Personal, L=City, S=State, C=CN" 2>&1 | tail -2
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort | tail -1)
+          ZIPALIGN=$(ls $ANDROID_HOME/build-tools/*/zipalign | sort | tail -1)
+          "$ZIPALIGN" -f -p 4 unsigned.apk aligned.apk
+          "$APKSIGNER" sign --ks my.jks --ks-pass pass:trime2026 --key-pass pass:trime2026 \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out 我的输入法.apk aligned.apk
+          "$APKSIGNER" verify 我的输入法.apk && echo "签名验证通过"
+          ls -lh 我的输入法.apk
+
+      - name: 上传成品 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 我的输入法-可直接安装
+          path: work/我的输入法.apk
+          retention-days: 30

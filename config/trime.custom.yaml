@@ -1,0 +1,84 @@
+# ============================================================
+#  Android · 同文输入法（Trime）自定义
+# ------------------------------------------------------------
+#  本文件做三件事：
+#    1. 新增一套搜狗风格配色（搜狗白）
+#    2. 调整键盘高度、圆角、间距、字号，接近搜狗手感
+#    3. 保持 emoji 键盘（不影响表情输入）
+#
+#  放好后：打开同文输入法设置 → 部署 → 生效
+#  若某一项不生效，删掉那行即可，不影响其他配置
+# ============================================================
+
+patch:
+
+  # ---------- 默认使用新配色 ----------
+  style/color_scheme: sogou_light
+
+  # ---------- 键盘尺寸与手感 ----------
+  style/key_height: 52                  # 单行按键高度，手指粗可调到 58
+  style/round_corner: 8                 # 按键圆角，搜狗约 6-8
+  style/horizontal_gap: 4               # 按键左右间距
+  style/vertical_gap: 6                 # 按键上下间距
+  style/keyboard_padding_portrait: 4    # 键盘左右留白
+
+  # ---------- 字号 ----------
+  style/candidate_text_size: 20         # 候选词字号
+  style/key_text_size: 20               # 按键字母字号
+  style/comment_text_size: 12           # 拼音提示字号
+
+  # ============================================================
+  #  搜狗白 · 配色方案
+  #  颜色格式 0xAARRGGBB，前两位是透明度，FF 表示不透明
+  # ============================================================
+  "preset_color_schemes/sogou_light":
+    name: 搜狗白
+    author: 自用
+
+    # ---------- 候选栏 ----------
+    back_color: 0xFFFFFFFF              # 候选栏底色（白）
+    candidate_text_color: 0xFF1A1A1A    # 候选词文字（近黑）
+    comment_text_color: 0xFF9AA0A8      # 拼音注释（浅灰）
+    hilited_candidate_back_color: 0xFFE8F1FE   # 选中候选底色（淡蓝）
+    hilited_candidate_text_color: 0xFF1A7FF3   # 选中候选文字（搜狗蓝）
+    hilited_comment_text_color: 0xFF6BA6F5
+    candidate_separator_color: 0xFFEDEFF2      # 候选之间的细线
+
+    # ---------- 编码区（打拼音时上面那行）----------
+    text_color: 0xFF1A1A1A
+    hilited_text_color: 0xFF1A7FF3
+    hilited_back_color: 0xFFFFFFFF
+
+    # ---------- 键盘整体 ----------
+    keyboard_back_color: 0xFFF2F3F5     # 键盘背景（浅灰）
+    border_color: 0xFFE3E5E8
+    shadow_color: 0x1A000000            # 按键阴影，搜狗有一点悬浮感
+
+    # ---------- 字母键 ----------
+    main_back_color: 0xFFFFFFFF         # 字母键底色（白）
+    hilited_main_back_color: 0xFFE4E6EB # 按下时变灰
+    key_text_color: 0xFF1A1A1A          # 字母颜色
+    key_symbol_color: 0xFF8A8F99        # 键上角小符号
+    hilited_key_text_color: 0xFF1A1A1A
+
+    # ---------- 功能键（123、中英、符号）----------
+    off_key_back_color: 0xFFEDEFF2      # 功能键底色（比字母键深一档）
+    off_key_text_color: 0xFF5F6368
+    hilited_off_key_back_color: 0xFFDDE0E5
+
+    # ---------- 空格 ----------
+    space_back_color: 0xFFFFFFFF
+
+    # ---------- 回车（搜狗的标志性蓝）----------
+    enter_back_color: 0xFF1A7FF3
+    enter_text_color: 0xFFFFFFFF
+    hilited_enter_back_color: 0xFF0F6BD8
+
+    # ---------- Shift 锁定 ----------
+    on_key_back_color: 0xFF1A7FF3
+    on_key_text_color: 0xFFFFFFFF
+    hilited_on_key_back_color: 0xFF0F6BD8
+
+    # ---------- 数字键盘 ----------
+    k_n_b: 0xFFFFFFFF
+    h_k_n_b: 0xFFE4E6EB
