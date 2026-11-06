@@ -7,6 +7,10 @@ on:
     branches: [ main, master ]
     paths: [ 'config/**', '.github/workflows/**' ]
 
+# 允许编译完成后把 APK 发布到 Releases（否则只能躲在 Actions 的临时 Artifact 里）
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -82,9 +86,28 @@ jobs:
           "$APKSIGNER" verify 我的输入法.apk && echo "签名验证通过"
           ls -lh 我的输入法.apk
 
-      - name: 上传成品 APK
+      - name: 上传成品 APK（Actions 临时产物，30 天）
         uses: actions/upload-artifact@v4
         with:
           name: 我的输入法-可直接安装
           path: work/我的输入法.apk
           retention-days: 30
+
+      # 关键：发布成正式 Release，仓库右侧 Releases 里就能直接看到并下载，
+      # 不用登录、不用点进 Actions、不会 30 天过期。重复构建会覆盖同一份。
+      - name: 发布到 Releases（永久下载地址）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd work
+          TAG=v1.0
+          cp "我的输入法.apk" "MyIME.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，覆盖更新 APK"
+          else
+            gh release create "$TAG" \
+              --title "我的输入法 v1.0（内置词库 / emoji / 搜狗白主题）" \
+              --notes "自带配置版 Trime：内置常用词库、搜狗补充词库、emoji 词库和自定义短语。直接下载 APK 安装即可，不用插数据线、不用传配置文件。首次启用后等 20-60 秒编译词库。注意：与官方 Trime 签名不同，需先卸载官方版。两个附件内容完全相同，中文名更直观，MyIME.apk 便于分享链接。"
+          fi
+          gh release upload "$TAG" "我的输入法.apk" "MyIME.apk" --clobber
+          echo "下载页: https://github.com/${{ github.repository }}/releases/tag/$TAG"
