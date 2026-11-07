@@ -26,7 +26,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -754,8 +753,8 @@ public class MyImeService extends InputMethodService {
         return v;
     }
 
-    private Button key(String label, String code, int weight, View.OnClickListener special) {
-        Button b = new Button(this);
+    private TextView key(String label, String code, int weight, View.OnClickListener special) {
+        TextView b = new TextView(this);
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(label.length() > 2 ? 14 : 20);
@@ -766,9 +765,13 @@ public class MyImeService extends InputMethodService {
         // 所有按键统一文字渲染方式，避免两行/单行键的文字基线不齐
         b.setSingleLine(false);
         b.setMaxLines(2);
-        // 去掉字体自带的上下留白（含 CJK 字形的 ascent/descent），字才会在格子里真正居中
+        // 居中是水平+垂直都要：原生按钮控件默认带 letterSpacing（材质的 textAppearanceButton
+        // 是 0.089em），会让整行字偏左，这里清零；再去掉字体自带的上下留白，
+        // 让 CJK 字形也按字形盒居中，而不是按 ascent/descent 居中。
+        b.setLetterSpacing(0f);
         b.setIncludeFontPadding(false);
         b.setGravity(Gravity.CENTER);
+        b.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         b.setLineSpacing(0, 0.9f);
         GradientDrawable g = new GradientDrawable();
         g.setColor(cKeyBg);
@@ -784,9 +787,9 @@ public class MyImeService extends InputMethodService {
     }
 
     /** 搜狗键面：上行灰色小数字角标，下行黑色大笔画字；长按出数字。 */
-    private Button numKey(String num, String symbol, String code) {
+    private TextView numKey(String num, String symbol, String code) {
         String text = num + "\n" + symbol;
-        Button b = key(text, null, 3, null);
+        TextView b = key(text, null, 3, null);
         if (code != null) b.setOnClickListener(v -> onInput(code));
         b.setSingleLine(false);
         b.setMaxLines(2);
@@ -808,8 +811,8 @@ public class MyImeService extends InputMethodService {
     }
 
     /** 搜狗的功能键（标点列、退格/换行、底行）是浅灰底，与白色笔画键分组。 */
-    private Button grayKey(String label, int weight, View.OnClickListener listener) {
-        Button b = key(label, null, weight, listener);
+    private TextView grayKey(String label, int weight, View.OnClickListener listener) {
+        TextView b = key(label, null, weight, listener);
         GradientDrawable g = new GradientDrawable();
         g.setColor(cGrayBg);
         g.setCornerRadius(dp(8));
@@ -817,8 +820,8 @@ public class MyImeService extends InputMethodService {
         return b;
     }
 
-    private Button blueKey(String label, int weight, View.OnClickListener listener) {
-        Button b = key(label, null, weight, listener);
+    private TextView blueKey(String label, int weight, View.OnClickListener listener) {
+        TextView b = key(label, null, weight, listener);
         GradientDrawable g = new GradientDrawable();
         g.setColor(cAccent);
         g.setCornerRadius(dp(8));
@@ -849,8 +852,8 @@ public class MyImeService extends InputMethodService {
     }
 
     /** 退格：短按删一个笔画码，长按一次清空（搜狗同款）。 */
-    private Button backspaceKey(int weight) {
-        Button b = grayKey("⌫", weight, v -> backspace());
+    private TextView backspaceKey(int weight) {
+        TextView b = grayKey("⌫", weight, v -> backspace());
         b.setOnLongClickListener(v -> {
             composing.setLength(0);
             updateCandidates();
@@ -930,7 +933,7 @@ public class MyImeService extends InputMethodService {
         for (int r = 0; r < 2; r++) {
             LinearLayout row = panelRow(rowH);
             for (int c = 0; c < 6; c++) {
-                final int idx = r * 5 + c;
+                final int idx = r * 6 + c;
                 if (idx >= INPUT_MODES.length) {
                     row.addView(blankTile());
                     continue;
@@ -1008,7 +1011,7 @@ public class MyImeService extends InputMethodService {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
             final String em = items[i];
-            Button cell = key(em, null, 1, v -> commit(em));
+            TextView cell = key(em, null, 1, v -> commit(em));
             if (kaomoji) cell.setTextSize(12);
             row.addView(cell);
         }
@@ -1227,7 +1230,7 @@ public class MyImeService extends InputMethodService {
                             LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
                 }
                 final String p = phrases.get(i);
-                Button b = key(p.length() > 8 ? p.substring(0, 8) + "…" : p, null, 2,
+                TextView b = key(p.length() > 8 ? p.substring(0, 8) + "…" : p, null, 2,
                         v -> commitPlain(p));
                 b.setTextSize(14);
                 b.setOnLongClickListener(v -> {
@@ -1836,13 +1839,13 @@ public class MyImeService extends InputMethodService {
 
         LinearLayout row3 = newRow();
         row3.addView(grayKey("。", 2, v -> commit("。")));
-        Button fenci = numKey("7", "分词", null);
+        TextView fenci = numKey("7", "分词", null);
         fenci.setOnClickListener(v -> splitWord());
         row3.addView(fenci);
-        Button colon = numKey("8", "：", null);
+        TextView colon = numKey("8", "：", null);
         colon.setOnClickListener(v -> commit("："));
         row3.addView(colon);
-        Button semi = numKey("9", "；", null);
+        TextView semi = numKey("9", "；", null);
         semi.setOnClickListener(v -> commit("；"));
         row3.addView(semi);
         row3.addView(grayKey("0", 2, v -> commit("0")));
@@ -1893,8 +1896,14 @@ public class MyImeService extends InputMethodService {
             LinearLayout row = newRow();
             row.addView(spacer(1));
             for (int c = 0; c < 3; c++) {
-                String[] k = keys[r * 3 + c];
-                row.addView(t9Key(k[0], k[1]));
+                // 九键只有 2–9 共 8 个数字键，3×3 的第 9 格补一个「分词」，别让下标越界
+                int idx = r * 3 + c;
+                if (idx < keys.length) {
+                    String[] k = keys[idx];
+                    row.addView(t9Key(k[0], k[1]));
+                } else {
+                    row.addView(grayKey("分词", 6, v -> splitWord()));
+                }
             }
             row.addView(spacer(1));
         }
@@ -1907,9 +1916,9 @@ public class MyImeService extends InputMethodService {
     }
 
     /** 九键数字键：上行小写字母组，下行大数字。 */
-    private Button t9Key(String digits, String letters) {
+    private TextView t9Key(String digits, String letters) {
         String text = letters + "\n" + digits;
-        Button b = key(text, null, 6, null);
+        TextView b = key(text, null, 6, null);
         b.setOnClickListener(v -> onInput(digits));
         b.setTextSize(20);
         SpannableString s = new SpannableString(text);
@@ -1923,8 +1932,8 @@ public class MyImeService extends InputMethodService {
     }
 
     /** 九键的 0：短按上屏空格，长按出 0。 */
-    private Button t9SpaceKey(int weight) {
-        Button b = grayKey("空格", weight, v -> commitFirstOrSpace());
+    private TextView t9SpaceKey(int weight) {
+        TextView b = grayKey("空格", weight, v -> commitFirstOrSpace());
         b.setText("0\n空格");
         b.setTextSize(16);
         b.setOnLongClickListener(v -> {
@@ -1978,7 +1987,7 @@ public class MyImeService extends InputMethodService {
         row2.addView(spacer(1));
         LinearLayout row3 = newRow();
         // 这一格原来是「123」，英文输入用不上数字页，改成大小写切换；长按仍可唤出数字页
-        Button caps = enUpper
+        TextView caps = enUpper
                 ? blueKey("shift", 3, v -> toggleEnCase())
                 : grayKey("Shift", 3, v -> toggleEnCase());
         caps.setOnLongClickListener(v -> {
@@ -2017,7 +2026,7 @@ public class MyImeService extends InputMethodService {
             LinearLayout row = newRow();
             for (String label : strings) {
                 if (label.length() == 1 && label.charAt(0) >= '0' && label.charAt(0) <= '9') {
-                    Button b = key(label, null, 1, v -> commit(label));
+                    TextView b = key(label, null, 1, v -> commit(label));
                     b.setTextSize(22);
                     row.addView(b);
                 } else if ("⌫".equals(label)) {
@@ -2052,7 +2061,7 @@ public class MyImeService extends InputMethodService {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
             final String w = hits.get(i).word;
-            Button b = key(w, null, 1, v -> {
+            TextView b = key(w, null, 1, v -> {
                 page = PAGE_KEY;
                 buildKeyboard();
                 commit(w);
