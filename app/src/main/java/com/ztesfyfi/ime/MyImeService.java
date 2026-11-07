@@ -137,9 +137,11 @@ public class MyImeService extends InputMethodService {
 
     /** 输入方式面板。 */
     private static final String[][] INPUT_MODES = {
-            {"⌨", "常规输入", "normal"},
+            {"五", "五笔输入", "wubi"},
             {"一", "笔画输入", "stroke"},
-            {"拼", "拼音输入", "pinyin"},
+            {"拼", "拼音26键", "pinyin"},
+            {"双", "双拼输入", "shuangpin"},
+            {"9", "拼音9键", "pinyin9"},
             {"英", "英文输入", "english"},
             {"✳️", "符号", "symbol"},
             {"😊", "表情", "emoji"},
@@ -177,17 +179,32 @@ public class MyImeService extends InputMethodService {
             "ㄪ ㄫ ㄬ ㆠ ㆡ ㆢ ㆣ ㆤ ㆥ ㆦ ㆧ ㆨ ㆩ ㆪ ㆫ ㆬ ㆭ ㆮ ㆯ ㆰ ㆱ ㆲ ㆳ ㆴ ㆵ ㆶ ㆷ ㆸ ㆹ ㆺ ㆻ ㆼ ㆽ ㆾ ㆿ",
             "ཀ ཁ ག ང ཅ ཆ ཇ ཉ ཏ ཐ ད ན པ ཕ བ མ ཙ ཚ ཛ ཝ ཞ ཟ འ ཡ ར ལ ཤ ས ཧ ཨ ་ ། ༎ ༄ ༅ ༆ ༇ ༈ ༉ ༊"};
 
-    private static final String[] EMOJI_TABS = {"表情", "手势", "爱心", "动物", "食物", "活动", "自然", "符号"};
+    /** 表情分类与内容：从 assets/emoji.tsv 读，见 gen_emoji.py。 */
+    private String[] emojiTabs = {"表情"};
+    private String[] emojis = {""};
 
-    private static final String[] EMOJIS = {
-            "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😗 ☺️ 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 😤 😡 😠 🤬 😈 👿 💀 💩 🤡 👹 👺 👻 👽 👾 🤖",
-            "👋 🤚 🖐️ ✋ 🖖 👌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🦵 🦶 👂 👃 🧠 🦷 👀 👁️ 👅 👄 💋 🫶 🤌",
-            "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 💌 💤 💢 💥 💦 💨 💫 💬 💭 💯 💐 🌹 🌷 🌸 💐 🎁 🎀 🎊 🎉",
-            "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐔 🐧 🐦 🐤 🐣 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐜 🐢 🐍 🦎 🦖 🐙 🦑 🦐 🦞 🦀 🐡 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🦍 🐘 🦛 🦏 🐪 🐫 🦒 🦘 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🦙 🐐 🦌 🐕 🐩 🐈 🐓 🦃 🦜 🦢 🕊️ 🐇 🦔 🐁 🐀 🐿️",
-            "🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🍆 🥑 🥦 🥬 🥒 🌽 🥕 🧄 🧅 🥔 🍠 🥐 🥯 🍞 🥖 🥨 🧀 🥚 🍳 🧈 🥞 🧇 🥓 🥩 🍗 🍖 🌭 🍔 🍟 🍕 🥪 🥙 🧆 🌮 🌯 🥗 🥘 🥫 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🍤 🍙 🍚 🍘 🍥 🥠 🥮 🍢 🍡 🍧 🍨 🍦 🥧 🧁 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 🌰 🥜 🍯 🥛 🍼 ☕ 🍵 🧃 🥤 🍶 🍺 🍻 🥂 🍷 🥃 🍸 🍹 🧉 🍾",
-            "⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🏓 🏸 🏒 🏑 🥍 🏏 🥅 ⛳ 🪁 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸️ 🥌 🎿 ⛷️ 🏂 🪂 🏋️ 🤼 🤸 ⛹️ 🤺 🤾 🏌️ 🏇 🧘 🏄 🏊 🤽 🚣 🧗 🚵 🚴 🏆 🥇 🥈 🥉 🏅 🎖️ 🎗️ 🎫 🎟️ 🎪 🤹 🎭 🩰 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🪘 🎷 🎺 🪗 🎸 🪕 🎻 🎲 ♟️ 🎯 🎳 🎮 🎰 🧩",
-            "✨ ⭐ 🌟 💫 ⚡ 🔥 🌈 ☀️ 🌤️ ⛅ 🌥️ ☁️ 🌦️ 🌧️ ⛈️ 🌩️ 🌨️ ❄️ ☃️ ⛄ 🌬️ 💨 🌪️ 🌫️ 🌊 💧 💦 ☔ 🍂 🍁 🍃 🌸 🌺 🌻 🌼 🌱 🌲 🌳 🌴 🌵 🌾 🌿 ☘️ 🍀 🍄 🌙 🌛 🌜 🌚 🌝 🌞 🌍 🌎 🌏 🪐",
-            "✅ ❌ ⭕ ❗ ❓ ⚠️ ♻️ 🔰 💠 🔱 ⚜️ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🔺 🔻 🔸 🔹 🔶 🔷 🔳 🔲 ▪️ ▫️ ◾ ◽ 🟥 🟧 🟨 🟩 🟦 🟪 ✳️ ✴️ ❇️ ©️ ®️ ™️ ➰ ➿ 🔚 🔙 🔛 🔝 🔜 🔃 🔄 🔁 ▶️ ⏸️ ⏹️ ⏺️ 🔼 🔽 ⏫ ⏬"};
+    /** assets/emoji.tsv 每行「分类<TAB>表情 表情 ...」。 */
+    private void loadEmojiAssets() {
+        java.util.List<String> tabs = new java.util.ArrayList<>();
+        java.util.List<String> data = new java.util.ArrayList<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(
+                new java.io.InputStreamReader(getAssets().open("emoji.tsv"), "UTF-8"))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] p = line.split("\t", 2);
+                if (p.length < 2 || p[0].isEmpty()) continue;
+                tabs.add(p[0]);
+                data.add(p[1]);
+            }
+        } catch (java.io.IOException e) {
+            e.printStackTrace();
+        }
+        if (!tabs.isEmpty()) {
+            emojiTabs = tabs.toArray(new String[0]);
+            emojis = data.toArray(new String[0]);
+            if (emojiTab >= emojiTabs.length) emojiTab = 0;
+        }
+    }
 
     @Override
     public void onCreate() {
@@ -201,6 +218,7 @@ public class MyImeService extends InputMethodService {
         }
         keyHeight = prefs.getInt(KEY_HEIGHT, 56);
         loadUserFreq();
+        loadEmojiAssets();
         loadSkins();
         loadPhraseCounts();
         loadClipHistory();
@@ -654,7 +672,12 @@ public class MyImeService extends InputMethodService {
 
     private void switchInputMode(String key) {
         switch (key) {
-            case "normal":
+            case "wubi":
+            case "shuangpin":
+            case "pinyin9":
+                mode = key;
+                english = false;
+                prefs.edit().putString(KEY_MODE, mode).apply();
                 closeToKeyboard();
                 break;
             case "stroke":
@@ -887,10 +910,16 @@ public class MyImeService extends InputMethodService {
     /** 输入方式面板：笔画 / 拼音 / 英文 / 符号 / 表情 / 语音 / 剪贴板 / 常用语。 */
     private void buildImePanelPage() {
         int rowH = keyHeight * 3 / 2;
-        int current = english ? 3 : ("stroke".equals(mode) ? 1 : 2);
+        int current;
+        if (english) current = 5;
+        else if ("wubi".equals(mode)) current = 0;
+        else if ("stroke".equals(mode)) current = 1;
+        else if ("shuangpin".equals(mode)) current = 3;
+        else if ("pinyin9".equals(mode)) current = 4;
+        else current = 2;
         for (int r = 0; r < 2; r++) {
             LinearLayout row = panelRow(rowH);
-            for (int c = 0; c < 5; c++) {
+            for (int c = 0; c < 6; c++) {
                 final int idx = r * 5 + c;
                 if (idx >= INPUT_MODES.length) {
                     row.addView(blankTile());
@@ -920,9 +949,9 @@ public class MyImeService extends InputMethodService {
         tabs.setBackgroundColor(cKeyBg);
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < EMOJI_TABS.length; i++) {
+        for (int i = 0; i < emojiTabs.length; i++) {
             TextView tv = new TextView(this);
-            tv.setText(EMOJI_TABS[i]);
+            tv.setText(emojiTabs[i]);
             tv.setTextSize(14);
             tv.setPadding(dp(12), dp(7), dp(12), dp(7));
             if (i == emojiTab) {
@@ -954,10 +983,13 @@ public class MyImeService extends InputMethodService {
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        String[] items = EMOJIS[emojiTab].trim().split(" ");
+        String[] items = emojis[emojiTab].trim().split(" ");
+        // 颜文字比单个表情宽得多：一行两个、字号降下来，不然全被截成省略号
+        boolean kaomoji = "颜文字".equals(emojiTabs[emojiTab]);
+        int cols = kaomoji ? 2 : 6;
         LinearLayout row = null;
         for (int i = 0; i < items.length; i++) {
-            if (i % 6 == 0) {
+            if (i % cols == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setPadding(dp(4), 0, dp(4), 0);
@@ -966,11 +998,13 @@ public class MyImeService extends InputMethodService {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
             final String em = items[i];
-            row.addView(key(em, null, 1, v -> commit(em)));
+            Button cell = key(em, null, 1, v -> commit(em));
+            if (kaomoji) cell.setTextSize(12);
+            row.addView(cell);
         }
         if (row != null) {
-            int rest = items.length % 6;
-            for (int i = rest; i < 6 && rest != 0; i++) row.addView(spacer(1));
+            int rest = items.length % cols;
+            for (int i = rest; i < cols && rest != 0; i++) row.addView(spacer(1));
         }
         sv.addView(grid);
         // 底部那行（返回/删除/空格/确定）已去掉，靠顶部「← 键盘」返回；省下的高度给表情网格
@@ -1768,6 +1802,8 @@ public class MyImeService extends InputMethodService {
             default:
                 if (english) buildEnglishKeyboard();
                 else if ("stroke".equals(mode)) buildStrokeKeyboard();
+                else if ("wubi".equals(mode)) buildWubiKeyboard();
+                else if ("pinyin9".equals(mode)) buildT9Keyboard();
                 else buildPinyinKeyboard();
         }
     }
@@ -1809,6 +1845,85 @@ public class MyImeService extends InputMethodService {
         row4.addView(blueKey("搜索", 2, v -> enter()));
     }
 
+    /** 五笔 86：25 字母键 + z 万能键，编码直接查 wubi_words.tsv 的前缀。 */
+    private void buildWubiKeyboard() {
+        String[] rows = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+        LinearLayout row1 = newRow();
+        for (char c : rows[0].toCharArray()) {
+            String ch = String.valueOf(c);
+            row1.addView(key(ch, ch, 2, null));
+        }
+        LinearLayout row2 = newRow();
+        for (char c : rows[1].toCharArray()) {
+            String ch = String.valueOf(c);
+            row2.addView(key(ch, ch, 2, null));
+        }
+        row2.addView(backspaceKey(2));
+        LinearLayout row3 = newRow();
+        row3.addView(grayKey("符", 3, v -> openSymbols()));
+        for (char c : rows[2].toCharArray()) {
+            String ch = String.valueOf(c);
+            row3.addView(key(ch, ch, 2, null));
+        }
+        row3.addView(grayKey("分词", 3, v -> splitWord()));
+        LinearLayout row4 = newRow();
+        row4.addView(grayKey("中/英", 3, v -> toggleEnglish()));
+        row4.addView(grayKey("空格", 9, v -> commitFirstOrSpace()));
+        row4.addView(grayKey("，", 2, v -> commit("，")));
+        row4.addView(grayKey("。", 2, v -> commit("。")));
+        row4.addView(blueKey("搜索", 4, v -> enter()));
+    }
+
+    /** 拼音九键：2–9 对应字母组，0 上屏空格；编码是数字串，按全拼的九宫格编码前缀匹配。 */
+    private void buildT9Keyboard() {
+        String[][] keys = {{"2", "abc"}, {"3", "def"}, {"4", "ghi"},
+                {"5", "jkl"}, {"6", "mno"}, {"7", "pqrs"},
+                {"8", "tuv"}, {"9", "wxyz"}};
+        for (int r = 0; r < 3; r++) {
+            LinearLayout row = newRow();
+            row.addView(spacer(1));
+            for (int c = 0; c < 3; c++) {
+                String[] k = keys[r * 3 + c];
+                row.addView(t9Key(k[0], k[1]));
+            }
+            row.addView(spacer(1));
+        }
+        LinearLayout row4 = newRow();
+        row4.addView(grayKey("符", 4, v -> openSymbols()));
+        row4.addView(backspaceKey(4));
+        row4.addView(t9SpaceKey(4));
+        row4.addView(grayKey("中/英", 4, v -> toggleEnglish()));
+        row4.addView(blueKey("搜索", 4, v -> enter()));
+    }
+
+    /** 九键数字键：上行小写字母组，下行大数字。 */
+    private Button t9Key(String digits, String letters) {
+        String text = letters + "\n" + digits;
+        Button b = key(text, null, 6, null);
+        b.setOnClickListener(v -> onInput(digits));
+        b.setTextSize(20);
+        SpannableString s = new SpannableString(text);
+        s.setSpan(new RelativeSizeSpan(0.55f), 0, letters.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(cText == Color.parseColor("#1A1A1A")
+                ? Color.parseColor("#9AA0A8") : cText), 0, letters.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setText(s);
+        return b;
+    }
+
+    /** 九键的 0：短按上屏空格，长按出 0。 */
+    private Button t9SpaceKey(int weight) {
+        Button b = grayKey("空格", weight, v -> commitFirstOrSpace());
+        b.setText("0\n空格");
+        b.setTextSize(16);
+        b.setOnLongClickListener(v -> {
+            commit("0");
+            return true;
+        });
+        return b;
+    }
+
     /** 搜狗 26 键拼音布局：10 / 9 居中 / 123+7+退格 / 功能行，统一 20 份宽度。 */
     private void buildPinyinKeyboard() {
         String[] rows = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
@@ -1832,11 +1947,11 @@ public class MyImeService extends InputMethodService {
         }
         row3.addView(backspaceKey(3));
         LinearLayout row4 = newRow();
-        row4.addView(grayKey("符", 3, v -> openSymbols()));
-        row4.addView(key("中/英", null, 3, v -> toggleEnglish()));
-        row4.addView(key("空格", null, 8, v -> commit(" ")));
-        row4.addView(key("。", null, 3, v -> commit("。")));
-        row4.addView(blueKey("搜索", 3, v -> enter()));
+        row4.addView(grayKey("?123", 3, v -> openSymbols()));
+        row4.addView(key("中文", null, 3, v -> toggleEnglish()));
+        row4.addView(key("space", null, 8, v -> commit(" ")));
+        row4.addView(key(".", null, 3, v -> commit(".")));
+        row4.addView(blueKey("Go", 3, v -> enter()));
     }
 
     /** 「中/英」：切成 26 键英文键盘，按键直接上屏字母；第三行左端是「大写 / 小写」切换。 */
@@ -1857,8 +1972,8 @@ public class MyImeService extends InputMethodService {
         LinearLayout row3 = newRow();
         // 这一格原来是「123」，英文输入用不上数字页，改成大小写切换；长按仍可唤出数字页
         Button caps = enUpper
-                ? blueKey("小写", 3, v -> toggleEnCase())
-                : grayKey("大写", 3, v -> toggleEnCase());
+                ? blueKey("shift", 3, v -> toggleEnCase())
+                : grayKey("Shift", 3, v -> toggleEnCase());
         caps.setOnLongClickListener(v -> {
             openNumberPad();
             return true;
@@ -1956,11 +2071,25 @@ public class MyImeService extends InputMethodService {
     }
 
     private void onInput(String code) {
+        if ("wubi".equals(mode) && composing.length() >= 4) return;
+        if ("pinyin9".equals(mode) && composing.length() >= 16) return;
         associating = false;
         assocBase = "";
         assocSteps = 0;
         composing.append(code);
         updateCandidates();
+    }
+
+    /** 五笔、九键下空格上屏首选词（和搜狗一致），没有候选才当空格用。 */
+    private void commitFirstOrSpace() {
+        if (composing.length() > 0) {
+            List<Dictionary.Entry> hits = dict.lookup(mode, composing.toString(), userFreq);
+            if (!hits.isEmpty()) {
+                commit(hits.get(0).word);
+                return;
+            }
+        }
+        commit(" ");
     }
 
     private void backspace() {
@@ -2095,7 +2224,7 @@ public class MyImeService extends InputMethodService {
             case PAGE_CLIP: return "剪贴板 " + clipHistory.size() + "/" + CLIP_LIMIT;
             case PAGE_PANEL: return "设置";
             case PAGE_IME: return "输入方式";
-            case PAGE_EMOJI: return "表情 · " + EMOJI_TABS[emojiTab];
+            case PAGE_EMOJI: return "表情 · " + emojiTabs[emojiTab];
             case PAGE_PHRASE: return "常用语";
             case PAGE_SKIN: return "皮肤";
             case PAGE_LAYOUT: return "主题布局";
@@ -2111,8 +2240,7 @@ public class MyImeService extends InputMethodService {
             candidateRow.removeAllViews();
             // 「更多候选」页也把编码挂在上面，方便确认在挑哪一码的字
             String code = composing.toString();
-            showCode(page == PAGE_MORE && code.length() > 0
-                    ? ("stroke".equals(mode) ? prettyCode(code) : code) : null);
+            showCode(page == PAGE_MORE && code.length() > 0 ? codeLabel(code) : null);
             refreshHeader();
             return;
         }
@@ -2130,9 +2258,16 @@ public class MyImeService extends InputMethodService {
             return;
         }
         // 笔画/拼音编码放到键盘框上方那行胶囊里，不挤在候选行
-        showCode("stroke".equals(mode) ? prettyCode(code) : code);
+        showCode(codeLabel(code));
         candidateView(code);
         refreshHeader();
+    }
+
+    /** 编码胶囊里显示什么：笔画转符号，双拼显示还原后的全拼，其余原样。 */
+    private String codeLabel(String code) {
+        if ("stroke".equals(mode)) return prettyCode(code);
+        if ("shuangpin".equals(mode)) return ShuangPin.toPinyin(code);
+        return code;
     }
 
     /** 顶部编码胶囊：有编码就浮出来，没有就藏起来（位置留着，键盘高度不变）。 */

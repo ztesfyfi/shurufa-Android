@@ -30,11 +30,19 @@ public class Dictionary {
 
     private final List<Entry> pinyin = new ArrayList<>();
     private final List<Entry> stroke = new ArrayList<>();
+    private final List<Entry> wubi = new ArrayList<>();
+    /** 拼音全拼对应的九宫格数字串，和 pinyin 下标一一对应，避免每次击键重算。 */
+    private String[] t9Codes;
 
     public static Dictionary load(Context ctx) {
         Dictionary d = new Dictionary();
         d.read(ctx, "pinyin_words.tsv", d.pinyin);
         d.read(ctx, "stroke_words.tsv", d.stroke);
+        d.read(ctx, "wubi_words.tsv", d.wubi);
+        d.t9Codes = new String[d.pinyin.size()];
+        for (int i = 0; i < d.pinyin.size(); i++) {
+            d.t9Codes[i] = toT9(d.pinyin.get(i).code);
+        }
         return d;
     }
 
@@ -70,7 +78,11 @@ public class Dictionary {
         List<Entry> exact = new ArrayList<>();
         List<Entry> longer = new ArrayList<>();
         if (input == null || input.isEmpty()) return hot;
-        List<Entry> src = "stroke".equals(mode) ? stroke : pinyin;
+        if ("pinyin9".equals(mode)) return lookupT9(input, freq);
+        List<Entry> src;
+        if ("stroke".equals(mode)) src = stroke;
+        else if ("wubi".equals(mode)) src = wubi;
+        else src = pinyin;
         for (Entry e : src) {
             if (!matches(e.code, input)) continue;
             if (userCount(e.word, freq) >= 3) hot.add(e);
@@ -95,6 +107,59 @@ public class Dictionary {
             if (out.size() >= 24) break;
         }
         return out;
+    }
+
+    /** 拼音九键：数字串按全拼的九宫格编码做前缀匹配。 */
+    private List<Entry> lookupT9(String digits, Map<String, Integer> freq) {
+        List<Entry> hot = new ArrayList<>();
+        List<Entry> exact = new ArrayList<>();
+        List<Entry> longer = new ArrayList<>();
+        if (digits == null || digits.isEmpty() || t9Codes == null) return hot;
+        for (int i = 0; i < t9Codes.length; i++) {
+            String code = t9Codes[i];
+            if (code == null || code.length() < digits.length()
+                    || !code.startsWith(digits)) continue;
+            Entry e = pinyin.get(i);
+            if (userCount(e.word, freq) >= 3) hot.add(e);
+            else if (code.length() == digits.length()) exact.add(e);
+            else longer.add(e);
+        }
+        if (freq != null) {
+            hot.sort((a, b) -> Integer.compare(
+                    userCount(b.word, freq), userCount(a.word, freq)));
+        }
+        java.util.Comparator<Entry> byWeight =
+                (a, b) -> Integer.compare(score(b, freq), score(a, freq));
+        Collections.sort(exact, byWeight);
+        Collections.sort(longer, byWeight);
+        hot.addAll(exact);
+        hot.addAll(longer);
+        List<Entry> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Entry e : hot) {
+            if (seen.add(e.word)) out.add(e);
+            if (out.size() >= 24) break;
+        }
+        return out;
+    }
+
+    /** 全拼 → 九宫格数字：abc=2 def=3 ghi=4 jkl=5 mno=6 pqrs=7 tuv=8 wxyz=9。 */
+    static String toT9(String pinyin) {
+        StringBuilder sb = new StringBuilder(pinyin.length());
+        for (int i = 0; i < pinyin.length(); i++) {
+            char c = Character.toLowerCase(pinyin.charAt(i));
+            if (c >= 'a' && c <= 'c') sb.append('2');
+            else if (c >= 'd' && c <= 'f') sb.append('3');
+            else if (c >= 'g' && c <= 'i') sb.append('4');
+            else if (c >= 'j' && c <= 'l') sb.append('5');
+            else if (c >= 'm' && c <= 'o') sb.append('6');
+            else if (c >= 'p' && c <= 's') sb.append('7');
+            else if (c >= 't' && c <= 'v') sb.append('8');
+            else if (c >= 'w' && c <= 'z') sb.append('9');
+            else if (c == 'v') sb.append('8');
+            else sb.append('0');
+        }
+        return sb.toString();
     }
 
     private static int userCount(String word, Map<String, Integer> freq) {
