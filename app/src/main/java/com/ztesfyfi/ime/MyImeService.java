@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Bundle;
@@ -22,6 +23,7 @@ import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
+import android.view.Window;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -229,6 +231,12 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public View onCreateInputView() {
+        // 输入法窗口本身也要透明：不然上方那 26dp 编码行在没输入时会露出主题的白底
+        try {
+            Window win = getWindow() == null ? null : getWindow().getWindow();
+            if (win != null) win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        } catch (Throwable ignored) {
+        }
         try {
             return buildInputView();
         } catch (Throwable t) {

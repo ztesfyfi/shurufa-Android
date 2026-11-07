@@ -21,6 +21,7 @@
             android:name=".MyImeService"
             android:label="@string/ime_name"
             android:permission="android.permission.BIND_INPUT_METHOD"
+            android:theme="@style/ImeTheme"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
