@@ -694,6 +694,7 @@ public class MyImeService extends InputMethodService {
                 break;
             case "english":
                 english = true;
+                enUpper = false;
                 closeToKeyboard();
                 break;
             case "symbol":
@@ -728,6 +729,8 @@ public class MyImeService extends InputMethodService {
         page = PAGE_KEY;
         associating = false;
         english = !english;
+        // 英文键盘一律从小写开始，不沿用上次大写状态
+        enUpper = false;
         composing.setLength(0);
         buildKeyboard();
         updateCandidates();
@@ -763,6 +766,8 @@ public class MyImeService extends InputMethodService {
         // 所有按键统一文字渲染方式，避免两行/单行键的文字基线不齐
         b.setSingleLine(false);
         b.setMaxLines(2);
+        // 去掉字体自带的上下留白（含 CJK 字形的 ascent/descent），字才会在格子里真正居中
+        b.setIncludeFontPadding(false);
         b.setGravity(Gravity.CENTER);
         b.setLineSpacing(0, 0.9f);
         GradientDrawable g = new GradientDrawable();
@@ -820,6 +825,11 @@ public class MyImeService extends InputMethodService {
         b.setBackground(g);
         b.setTextColor(Color.WHITE);
         return b;
+    }
+
+    /** 键面文字用大写字母，编码仍按小写提交。 */
+    private static String upper(char c) {
+        return String.valueOf(Character.toUpperCase(c));
     }
 
     /** 笔画码在编码区显示成笔画符号，不再显示 h/s/p/n/z 字母。 */
@@ -1929,29 +1939,26 @@ public class MyImeService extends InputMethodService {
         String[] rows = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
         LinearLayout row1 = newRow();
         for (char c : rows[0].toCharArray()) {
-            String ch = String.valueOf(c);
-            row1.addView(key(ch, ch, 2, null));
+            row1.addView(key(upper(c), String.valueOf(c), 2, null));
         }
         LinearLayout row2 = newRow();
         row2.addView(spacer(1));
         for (char c : rows[1].toCharArray()) {
-            String ch = String.valueOf(c);
-            row2.addView(key(ch, ch, 2, null));
+            row2.addView(key(upper(c), String.valueOf(c), 2, null));
         }
         row2.addView(spacer(1));
         LinearLayout row3 = newRow();
         row3.addView(key("123", null, 3, v -> openNumberPad()));
         for (char c : rows[2].toCharArray()) {
-            String ch = String.valueOf(c);
-            row3.addView(key(ch, ch, 2, null));
+            row3.addView(key(upper(c), String.valueOf(c), 2, null));
         }
         row3.addView(backspaceKey(3));
         LinearLayout row4 = newRow();
-        row4.addView(grayKey("?123", 3, v -> openSymbols()));
-        row4.addView(key("中文", null, 3, v -> toggleEnglish()));
-        row4.addView(key("space", null, 8, v -> commit(" ")));
-        row4.addView(key(".", null, 3, v -> commit(".")));
-        row4.addView(blueKey("Go", 3, v -> enter()));
+        row4.addView(grayKey("符号", 3, v -> openSymbols()));
+        row4.addView(key("中/英", null, 3, v -> toggleEnglish()));
+        row4.addView(key("空格", null, 8, v -> commit(" ")));
+        row4.addView(key("，", null, 3, v -> commit("，")));
+        row4.addView(blueKey("搜索", 3, v -> enter()));
     }
 
     /** 「中/英」：切成 26 键英文键盘，按键直接上屏字母；第三行左端是「大写 / 小写」切换。 */
@@ -1985,11 +1992,11 @@ public class MyImeService extends InputMethodService {
         }
         row3.addView(backspaceKey(3));
         LinearLayout row4 = newRow();
-        row4.addView(grayKey("符", 3, v -> openSymbols()));
-        row4.addView(key("中/英", null, 3, v -> toggleEnglish()));
-        row4.addView(key("空格", null, 8, v -> commit(" ")));
-        row4.addView(key("。", null, 3, v -> commit("。")));
-        row4.addView(blueKey("搜索", 3, v -> enter()));
+        row4.addView(grayKey("?123", 3, v -> openSymbols()));
+        row4.addView(key("中文", null, 3, v -> toggleEnglish()));
+        row4.addView(key("space", null, 8, v -> commit(" ")));
+        row4.addView(key(".", null, 3, v -> commit(".")));
+        row4.addView(blueKey("Go", 3, v -> enter()));
     }
 
     /** 英文大小写切换：切完立刻重绘键盘，字母键跟着变。 */
