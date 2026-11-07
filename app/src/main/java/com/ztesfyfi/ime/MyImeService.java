@@ -62,7 +62,9 @@ public class MyImeService extends InputMethodService {
     private static final int CODE_STRIP_HEIGHT = 26;
     /** 同一句话连续打满 3 次，自动收进常用语。 */
     private static final int LEARN_MIN_COUNT = 3;
-    private static final int PHRASE_LIMIT = 60;
+    private static final int PHRASE_LIMIT = 200;
+    private static final String KEY_RECENT_SYMBOLS = "recent_symbols";
+    private static final int RECENT_SYMBOL_LIMIT = 30;
 
     /** 键盘当前显示的页。 */
     private static final int PAGE_KEY = 0;
@@ -89,6 +91,9 @@ public class MyImeService extends InputMethodService {
     private int symbolTab = 0;
     private int symbolTabScrollX = 0;
     private int emojiTab = 0;
+    private int emojiTabScrollX = 0;
+    /** 最近点过的符号，常用分类里排最前。 */
+    private final java.util.List<String> recentSymbols = new java.util.ArrayList<>();
     private boolean associating = false;
     private String assocBase = "";
     /** 联想链累计起来的整句，如「你」+「死我活」，用来对齐词库里的整词。 */
@@ -101,8 +106,6 @@ public class MyImeService extends InputMethodService {
     private final java.util.HashMap<String, Integer> userFreq = new java.util.HashMap<>();
     /** 自动学习：连续上屏内容的出现次数。 */
     private final java.util.HashMap<String, Integer> phraseCounts = new java.util.HashMap<>();
-    private final StringBuilder learnBuf = new StringBuilder();
-    private long lastCommitAt = 0L;
     private final StringBuilder composing = new StringBuilder();
 
     private int keyHeight = 56;
@@ -222,6 +225,7 @@ public class MyImeService extends InputMethodService {
         loadEmojiAssets();
         loadSkins();
         loadPhraseCounts();
+        loadRecentSymbols();
         loadClipHistory();
         clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (clipboard != null) {
@@ -431,6 +435,9 @@ public class MyImeService extends InputMethodService {
         associating = false;
         assocSteps = 0;
         assocBase = "";
+        // 上次没上屏的编码不留到这次，重新进入键盘一律从干净状态开始
+        composing.setLength(0);
+        assocChain = "";
         stopVoice();
         voiceStatus = "";
         voicePartial = "";
@@ -464,7 +471,7 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onFinishInput() {
         stopVoice();
-        settlePhrase();
+        savePhraseCounts();
         super.onFinishInput();
     }
 
@@ -981,6 +988,7 @@ public class MyImeService extends InputMethodService {
             }
             final int idx = i;
             tv.setOnClickListener(v -> {
+                emojiTabScrollX = tabs.getScrollX();
                 emojiTab = idx;
                 buildKeyboard();
                 updateCandidates();
@@ -990,11 +998,9 @@ public class MyImeService extends InputMethodService {
         tabs.addView(tabRow);
         keyboardArea.addView(tabs, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
-        // 点哪个分类，哪个分类就滚到最左边当第一个，后面的分类顺序跟着走
-        tabs.post(() -> {
-            View sel = tabRow.getChildAt(emojiTab);
-            if (sel != null) tabs.scrollTo(Math.max(0, sel.getLeft() - dp(6)), 0);
-        });
+        // 分类栏位置固定：点分类只换下面的表情，分类条本身不跟着滚
+        final int savedScroll = emojiTabScrollX;
+        tabs.post(() -> tabs.scrollTo(savedScroll, 0));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
@@ -1061,18 +1067,14 @@ public class MyImeService extends InputMethodService {
         tabs.addView(tabRow);
         keyboardArea.addView(tabs, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
+        // 分类栏位置固定：点分类只换下面的符号，分类条本身不跟着滚
         final int savedScroll = symbolTabScrollX;
-        tabs.post(() -> {
-            // 选中的分类滚到最左边当第一个，不跳回「常用」
-            View selected = tabRow.getChildAt(symbolTab);
-            int target = selected != null ? Math.max(0, selected.getLeft() - dp(6)) : savedScroll;
-            tabs.scrollTo(target, 0);
-        });
+        tabs.post(() -> tabs.scrollTo(savedScroll, 0));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        String[] items = SYMBOLS[symbolTab].trim().split(" ");
+        String[] items = symbolsForTab(symbolTab);
         LinearLayout row = null;
         for (int i = 0; i < items.length; i++) {
             if (i % 5 == 0) {
@@ -1084,7 +1086,10 @@ public class MyImeService extends InputMethodService {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
             final String sym = items[i];
-            row.addView(key(sym, null, 2, v -> commit(sym)));
+            row.addView(key(sym, null, 2, v -> {
+                noteSymbol(sym);
+                commit(sym);
+            }));
         }
         if (row != null) {
             int rest = items.length % 5;
@@ -1175,16 +1180,59 @@ public class MyImeService extends InputMethodService {
         bottom.addView(blueKey("确定", 2, v -> closeClipboard()));
     }
 
+    // ---------------- 最近用过的符号 ----------------
+
+    private void loadRecentSymbols() {
+        recentSymbols.clear();
+        String raw = prefs.getString(KEY_RECENT_SYMBOLS, "");
+        if (raw.isEmpty()) return;
+        for (String s : raw.split("\u0001")) {
+            if (!s.isEmpty() && !recentSymbols.contains(s)) recentSymbols.add(s);
+        }
+    }
+
+    private void saveRecentSymbols() {
+        StringBuilder sb = new StringBuilder();
+        for (String s : recentSymbols) {
+            if (sb.length() > 0) sb.append('\u0001');
+            sb.append(s);
+        }
+        prefs.edit().putString(KEY_RECENT_SYMBOLS, sb.toString()).apply();
+    }
+
+    /** 点过的符号插到最前，最多留 30 个；下次打开符号页就在「常用」第一排。 */
+    private void noteSymbol(String sym) {
+        if (sym == null || sym.isEmpty()) return;
+        recentSymbols.remove(sym);
+        recentSymbols.add(0, sym);
+        while (recentSymbols.size() > RECENT_SYMBOL_LIMIT) {
+            recentSymbols.remove(recentSymbols.size() - 1);
+        }
+        saveRecentSymbols();
+    }
+
+    /** 常用分类：最近用过的排前面，其余照原顺序补在后面。 */
+    private String[] symbolsForTab(int tab) {
+        String[] base = SYMBOLS[tab].trim().split(" ");
+        if (tab != 0 || recentSymbols.isEmpty()) return base;
+        java.util.List<String> out = new ArrayList<>(recentSymbols);
+        java.util.Set<String> seen = new java.util.HashSet<>(out);
+        for (String s : base) {
+            if (seen.add(s)) out.add(s);
+        }
+        return out.toArray(new String[0]);
+    }
+
     /** 常用语：就在键盘这块区域里，点一条直接上屏，长按删掉。 */
     private void buildPhrasePage() {
-        List<String> phrases = loadPhrases();
+        List<String> phrases = sortedPhrases();
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setBackgroundColor(cKeyBg);
         head.setPadding(dp(8), 0, dp(4), 0);
         TextView label = new TextView(this);
-        label.setText("常用语 " + phrases.size() + " 条 · 常打的话自动收进来");
+        label.setText("常用语 " + phrases.size() + "/" + PHRASE_LIMIT + " · 按使用次数排序");
         label.setTextColor(cAccent);
         label.setTextSize(12);
         label.setLayoutParams(new LinearLayout.LayoutParams(0,
@@ -1216,7 +1264,7 @@ public class MyImeService extends InputMethodService {
         list.setOrientation(LinearLayout.VERTICAL);
         if (phrases.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("还没有常用语。\n同一句话连着打 3 次，会自动收到这里；\n也可以先在输入框里打好，再点右上角「＋存当前」。");
+            empty.setText("还没有常用语。\n同一段话打满 3 次会自动收进来，\n按使用次数排序、最多留 200 条；\n也可以先在输入框里打好，再点右上角「＋存当前」。");
             empty.setTextColor(cText);
             empty.setTextSize(13);
             empty.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -1276,6 +1324,14 @@ public class MyImeService extends InputMethodService {
         updateCandidates();
     }
 
+    /** 常用语按使用次数降序，次数一样的保持加入顺序。 */
+    private List<String> sortedPhrases() {
+        List<String> list = loadPhrases();
+        list.sort((a, b) -> Integer.compare(
+                phraseCounts.getOrDefault(b, 1), phraseCounts.getOrDefault(a, 1)));
+        return list;
+    }
+
     private List<String> loadPhrases() {
         List<String> out = new ArrayList<>();
         String raw = prefs.getString(KEY_PHRASES, "");
@@ -1299,6 +1355,7 @@ public class MyImeService extends InputMethodService {
     private void addPhrase(String s) {
         if (s == null || s.trim().isEmpty()) return;
         String v = s.trim();
+        if (!phraseCounts.containsKey(v)) phraseCounts.put(v, 1);
         List<String> list = loadPhrases();
         list.remove(v);
         list.add(0, v);
@@ -1314,28 +1371,14 @@ public class MyImeService extends InputMethodService {
 
     // ---------------- 常用语自动学习 ----------------
 
-    /** 每次上屏都记一笔；停顿超过 8 秒或打了句末标点，就把这一段当成一句话结算。 */
+    /**
+     * 常用语学习：每次上屏都按「这一段文字」计数，同一段打满 3 次就收进来。
+     * 只统计 2–20 个字、含中文/邮箱/长数字的片段，标点和单字不占位。
+     */
     private void learnCommit(String text) {
-        if (text == null || text.isEmpty()) return;
-        long now = SystemClock.uptimeMillis();
-        if (now - lastCommitAt > 8000L) learnBuf.setLength(0);
-        lastCommitAt = now;
-        learnBuf.append(text);
-        if (learnBuf.length() > 80) {
-            learnBuf.delete(0, learnBuf.length() - 80);
-        }
-        if (learnBuf.length() >= 30 || text.endsWith("\n")
-                || "。！？!?，,；;".contains(text)) {
-            settlePhrase();
-        }
-    }
-
-    private void settlePhrase() {
-        String raw = learnBuf.toString();
-        learnBuf.setLength(0);
-        String s = raw.replace('\n', ' ').trim();
-        while (s.length() > 40) s = s.substring(s.length() - 40).trim();
-        if (s.length() < 4 || s.length() > 40) return;
+        if (text == null) return;
+        String s = text.replace('\n', ' ').trim();
+        if (s.length() < 3 || s.length() > 20) return;
         if (!worthSaving(s)) return;
         int n = phraseCounts.containsKey(s) ? phraseCounts.get(s) : 0;
         n++;
@@ -1344,7 +1387,7 @@ public class MyImeService extends InputMethodService {
         if (n < LEARN_MIN_COUNT) return;
         if (loadPhrases().contains(s)) return;
         addPhrase(s);
-        Toast.makeText(this, "常用语已自动收录：" + s, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "常用语已收录：" + s, Toast.LENGTH_SHORT).show();
     }
 
     /** 值得收藏的：一句中文，或者像邮箱/地址/号码这种带 @ 和长数字的。 */
@@ -2043,7 +2086,7 @@ public class MyImeService extends InputMethodService {
 
     /** 更多候选：当前编码的全部候选铺成 4 列网格，点一个上屏并回到键盘。 */
     private void buildMorePage() {
-        List<Dictionary.Entry> hits = dict.lookup(mode, composing.toString(), userFreq);
+        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), userFreq);
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
@@ -2075,7 +2118,7 @@ public class MyImeService extends InputMethodService {
     }
 
     private void splitWord() {
-        List<Dictionary.Entry> hits = dict.lookup(mode, composing.toString());
+        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()));
         if (!hits.isEmpty()) commit(hits.get(0).word);
         else {
             composing.setLength(0);
@@ -2096,7 +2139,7 @@ public class MyImeService extends InputMethodService {
     /** 五笔、九键下空格上屏首选词（和搜狗一致），没有候选才当空格用。 */
     private void commitFirstOrSpace() {
         if (composing.length() > 0) {
-            List<Dictionary.Entry> hits = dict.lookup(mode, composing.toString(), userFreq);
+            List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), userFreq);
             if (!hits.isEmpty()) {
                 commit(hits.get(0).word);
                 return;
@@ -2226,7 +2269,6 @@ public class MyImeService extends InputMethodService {
             ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
             ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
         }
-        settlePhrase();
     }
 
     private String pageTitle() {
@@ -2276,6 +2318,11 @@ public class MyImeService extends InputMethodService {
         refreshHeader();
     }
 
+    /** 查词用的编码：双拼必须还原成全拼，其余原样。 */
+    private String queryCode(String code) {
+        return "shuangpin".equals(mode) ? ShuangPin.toPinyin(code) : code;
+    }
+
     /** 编码胶囊里显示什么：笔画转符号，双拼显示还原后的全拼，其余原样。 */
     private String codeLabel(String code) {
         if ("stroke".equals(mode)) return prettyCode(code);
@@ -2305,7 +2352,7 @@ public class MyImeService extends InputMethodService {
 
     /** 按编码铺候选词。 */
     private void candidateView(String code) {
-        List<Dictionary.Entry> hits = dict.lookup(mode, code, userFreq);
+        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(code), userFreq);
         for (Dictionary.Entry e : hits) {
             TextView tv = new TextView(this);
             tv.setText(e.word);
