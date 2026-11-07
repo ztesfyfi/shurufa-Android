@@ -82,6 +82,8 @@ public class MyImeService extends InputMethodService {
     private SharedPreferences prefs;
     private String mode;
     private boolean english = false;
+    /** 英文键盘当前是否大写（「大写」键切换，状态保持到再点一次）。 */
+    private boolean enUpper = false;
     private int page = PAGE_KEY;
     private int symbolTab = 0;
     private int symbolTabScrollX = 0;
@@ -1780,14 +1782,14 @@ public class MyImeService extends InputMethodService {
         row1.addView(backspaceKey(2));
 
         LinearLayout row2 = newRow();
-        row2.addView(grayKey("。", 2, v -> commit("。")));
+        row2.addView(grayKey("?", 2, v -> commit("?")));
         row2.addView(numKey("4", "丶", "n"));
         row2.addView(numKey("5", "∠", "z"));
         row2.addView(numKey("6", "通配", "?"));
         row2.addView(grayKey("换行", 2, v -> enter()));
 
         LinearLayout row3 = newRow();
-        row3.addView(grayKey("?", 2, v -> commit("?")));
+        row3.addView(grayKey("。", 2, v -> commit("。")));
         Button fenci = numKey("7", "分词", null);
         fenci.setOnClickListener(v -> splitWord());
         row3.addView(fenci);
@@ -1837,25 +1839,33 @@ public class MyImeService extends InputMethodService {
         row4.addView(blueKey("搜索", 3, v -> enter()));
     }
 
-    /** 「中/英」：切成 26 键英文键盘，按键直接上屏字母。 */
+    /** 「中/英」：切成 26 键英文键盘，按键直接上屏字母；第三行左端是「大写 / 小写」切换。 */
     private void buildEnglishKeyboard() {
         String[] rows = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
         LinearLayout row1 = newRow();
         for (char c : rows[0].toCharArray()) {
-            final String ch = String.valueOf(c);
+            final String ch = String.valueOf(enUpper ? Character.toUpperCase(c) : c);
             row1.addView(key(ch, null, 2, v -> commit(ch)));
         }
         LinearLayout row2 = newRow();
         row2.addView(spacer(1));
         for (char c : rows[1].toCharArray()) {
-            final String ch = String.valueOf(c);
+            final String ch = String.valueOf(enUpper ? Character.toUpperCase(c) : c);
             row2.addView(key(ch, null, 2, v -> commit(ch)));
         }
         row2.addView(spacer(1));
         LinearLayout row3 = newRow();
-        row3.addView(key("123", null, 3, v -> openNumberPad()));
+        // 这一格原来是「123」，英文输入用不上数字页，改成大小写切换；长按仍可唤出数字页
+        Button caps = enUpper
+                ? blueKey("小写", 3, v -> toggleEnCase())
+                : grayKey("大写", 3, v -> toggleEnCase());
+        caps.setOnLongClickListener(v -> {
+            openNumberPad();
+            return true;
+        });
+        row3.addView(caps);
         for (char c : rows[2].toCharArray()) {
-            final String ch = String.valueOf(c);
+            final String ch = String.valueOf(enUpper ? Character.toUpperCase(c) : c);
             row3.addView(key(ch, null, 2, v -> commit(ch)));
         }
         row3.addView(backspaceKey(3));
@@ -1865,6 +1875,12 @@ public class MyImeService extends InputMethodService {
         row4.addView(key("空格", null, 8, v -> commit(" ")));
         row4.addView(key("。", null, 3, v -> commit("。")));
         row4.addView(blueKey("搜索", 3, v -> enter()));
+    }
+
+    /** 英文大小写切换：切完立刻重绘键盘，字母键跟着变。 */
+    private void toggleEnCase() {
+        enUpper = !enUpper;
+        buildKeyboard();
     }
 
     /** 数字九宫格：4 行 × 5 列，1-9 居中三列，0 在第四行正中，其余位置用功能键补齐。 */
