@@ -295,12 +295,8 @@ public class MyImeService extends InputMethodService {
         candidateBarWrap = new LinearLayout(this);
         candidateBarWrap.setOrientation(LinearLayout.HORIZONTAL);
         candidateBarWrap.setGravity(Gravity.CENTER_VERTICAL);
-        // 浮起来的一行：圆角卡片 + 阴影，像负一屏那样轻轻压在键盘上沿
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(cKeyBg);
-        cardBg.setCornerRadius(dp(12));
-        cardBg.setStroke(1, cStroke);
-        candidateBarWrap.setBackground(cardBg);
+        // 浮起来的一行：不铺底色，候选词直接透出下层，像负一屏那样轻轻压在键盘上沿
+        candidateBarWrap.setBackgroundColor(Color.TRANSPARENT);
         candidateBarWrap.setPadding(dp(6), 0, 0, 0);
 
         candidateBarView = new HorizontalScrollView(this);
@@ -337,7 +333,6 @@ public class MyImeService extends InputMethodService {
                 FrameLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT + 4));
         candLp.leftMargin = dp(6);
         candLp.rightMargin = dp(6);
-        candidateBarWrap.setElevation(dp(8));
         headerBox.addView(candidateBarWrap, candLp);
         candidateBarWrap.setVisibility(View.GONE);
 
@@ -1534,13 +1529,7 @@ public class MyImeService extends InputMethodService {
         applyPanelBg();
         if (codeStrip != null) codeStrip.setBackgroundColor(Color.TRANSPARENT);
         if (toolbarBar != null) toolbarBar.setBackgroundColor(cKeyBg);
-        if (candidateBarWrap != null) {
-            GradientDrawable card = new GradientDrawable();
-            card.setColor(cKeyBg);
-            card.setCornerRadius(dp(12));
-            card.setStroke(1, cStroke);
-            candidateBarWrap.setBackground(card);
-        }
+        if (candidateBarWrap != null) candidateBarWrap.setBackgroundColor(Color.TRANSPARENT);
         if (candidateBarView != null) candidateBarView.setBackgroundColor(Color.TRANSPARENT);
         if (titleBar != null) titleBar.setBackgroundColor(cKeyBg);
         if (composingView != null) applyingChipBg();
