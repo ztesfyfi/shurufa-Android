@@ -161,6 +161,7 @@ python -c "import secrets;print(secrets.token_hex(24))"
 **Token 填写规则**
 
 - Cloudflare 的 Secret 名称必须是 `SYNC_TOKEN`，大小写完全一致。
+- 这里的 Token 是你自己设置的**同步密码**，不是 Cloudflare 账户 API Token，也不是 Global API Key。
 - Secret 的值只填密码本身，不要加引号、不要在前后加空格。
 - Android 设置页和网页管理页建议也只填密码本身。
 - 新版 Worker 同时兼容误把 `Bearer ` 前缀复制进去的情况；但仍建议统一只填 Token 本体。
