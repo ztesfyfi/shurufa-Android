@@ -2,13 +2,21 @@ package com.ztesfyfi.ime;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.InputType;
+import android.view.View;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -24,13 +32,44 @@ import android.widget.Toast;
 public class SettingsActivity extends Activity {
 
     private static final int REQ_SKIN = 1001;
+    private static final int ACCENT = 0xFF1A7FF3;
 
     private TextView statusView;
     private TextView micView;
     private SharedPreferences prefs;
+    /** 电视包（或检测到电视）：字号整体放大、控件要能在触摸模式下聚焦。 */
+    private boolean tv;
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
+    }
+
+    private static boolean detectTv(Context c) {
+        try {
+            Configuration cfg = c.getResources().getConfiguration();
+            if ((cfg.uiMode & Configuration.UI_MODE_TYPE_MASK)
+                    == Configuration.UI_MODE_TYPE_TELEVISION) {
+                return true;
+            }
+            PackageManager pm = c.getPackageManager();
+            return pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                    && !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        tv = detectTv(base);
+        if (!tv) {
+            super.attachBaseContext(base);
+            return;
+        }
+        // 电视离得远，整页字号统一放大，不用一个控件一个控件改
+        Configuration cfg = new Configuration(base.getResources().getConfiguration());
+        cfg.fontScale = Math.max(cfg.fontScale, 1.3f);
+        super.attachBaseContext(base.createConfigurationContext(cfg));
     }
 
     @Override
@@ -47,13 +86,13 @@ public class SettingsActivity extends Activity {
         scroll.setBackgroundColor(Color.WHITE);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(24), dp(20), dp(24));
+        box.setPadding(dp(tv ? 56 : 20), dp(tv ? 28 : 24), dp(tv ? 56 : 20), dp(24));
         scroll.addView(box);
 
         TextView title = new TextView(this);
         title.setText("我的输入法 · 设置");
         title.setTextSize(22);
-        title.setTextColor(Color.parseColor("#1A7FF3"));
+        title.setTextColor(ACCENT);
         box.addView(title);
 
         TextView versionTop = new TextView(this);
@@ -66,7 +105,7 @@ public class SettingsActivity extends Activity {
         // ---- 启用状态自检 + 一键入口 ----
         statusView = new TextView(this);
         statusView.setTextSize(14);
-        statusView.setTextColor(Color.parseColor("#1A7FF3"));
+        statusView.setTextColor(ACCENT);
         statusView.setPadding(0, dp(12), 0, dp(12));
         box.addView(statusView);
 
@@ -77,7 +116,7 @@ public class SettingsActivity extends Activity {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         });
-        box.addView(enable);
+        box.addView(touchable(enable));
 
         Button pick = new Button(this);
         pick.setText("② 弹出输入法切换框");
@@ -86,8 +125,44 @@ public class SettingsActivity extends Activity {
                     (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (imm != null) imm.showInputMethodPicker();
         });
-        box.addView(pick);
+        box.addView(touchable(pick));
         box.addView(info("顺序：先点 ① 打开「我的输入法」开关 → 返回 → 点 ② 选「我的输入法」→ 再点任意输入框。"));
+
+        // ---- 试打区：电视上没地方点输入框，这里留一个专门试键盘的格子 ----
+        section(box, "试打区（下面这个框点一下就会弹键盘）");
+        final EditText testBox = new EditText(this);
+        testBox.setHint(tv ? "遥控器按 OK 在这里试打几个字" : "在这里试打几个字");
+        testBox.setTextSize(tv ? 20 : 16);
+        testBox.setSingleLine(false);
+        testBox.setMinLines(2);
+        testBox.setInputType(InputType.TYPE_CLASS_TEXT);
+        testBox.setBackground(editBoxBg());
+        testBox.setPadding(dp(12), dp(10), dp(12), dp(10));
+        box.addView(testBox);
+        // 电视上没有「点一下就弹输入法」的默认行为，点一次框就主动弹一次
+        testBox.setOnClickListener(v -> {
+            InputMethodManager imm =
+                    (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(testBox, InputMethodManager.SHOW_IMPLICIT);
+        });
+        Button showIme = new Button(this);
+        showIme.setText("弹出键盘");
+        showIme.setOnClickListener(v -> {
+            testBox.requestFocus();
+            InputMethodManager imm =
+                    (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(testBox, InputMethodManager.SHOW_IMPLICIT);
+        });
+        box.addView(touchable(showIme));
+        // 遥控器把焦点移到框上时也直接弹键盘，不用再按一次 OK
+        testBox.setOnFocusChangeListener((v, has) -> {
+            if (!has) return;
+            v.postDelayed(() -> {
+                InputMethodManager imm =
+                        (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT);
+            }, 120);
+        });
 
         section(box, "默认输入方案");
         RadioGroup group = new RadioGroup(this);
@@ -97,8 +172,8 @@ public class SettingsActivity extends Activity {
         RadioButton pinyin = new RadioButton(this);
         pinyin.setId(2);
         pinyin.setText("拼音输入");
-        group.addView(stroke);
-        group.addView(pinyin);
+        group.addView(touchable(stroke));
+        group.addView(touchable(pinyin));
         group.check("pinyin".equals(prefs.getString("default_mode", "stroke")) ? 2 : 1);
         group.setOnCheckedChangeListener((g, id) ->
                 prefs.edit().putString("default_mode", id == 2 ? "pinyin" : "stroke").apply());
@@ -127,7 +202,7 @@ public class SettingsActivity extends Activity {
         Button mic = new Button(this);
         mic.setText("申请麦克风权限");
         mic.setOnClickListener(v -> requestMic());
-        box.addView(mic);
+        box.addView(touchable(mic));
 
         section(box, "皮肤 / 键盘高度");
         box.addView(info("键盘首行点「设置(APP图标)」→「皮肤」直接切换，立即生效。\n"
@@ -154,17 +229,19 @@ public class SettingsActivity extends Activity {
         Button importSkin = new Button(this);
         importSkin.setText("导入搜狗皮肤（.ssf / .zip）");
         importSkin.setOnClickListener(v -> pickSkinFile());
-        box.addView(importSkin);
+        box.addView(touchable(importSkin));
         box.addView(info("导入后会自动切换到这套皮肤，并记住它；在皮肤页长按可删除。"));
 
         section(box, "Cloudflare 同步（参数先保存，同步逻辑后续接入）");
         EditText url = new EditText(this);
         url.setHint("Worker 地址，例如 https://xxx.workers.dev");
         url.setText(prefs.getString("cf_url", ""));
+        url.setBackground(editBoxBg());
         box.addView(url);
         EditText token = new EditText(this);
         token.setHint("Token");
         token.setText(prefs.getString("cf_token", ""));
+        token.setBackground(editBoxBg());
         box.addView(token);
         Button save = new Button(this);
         save.setText("保存同步设置");
@@ -175,16 +252,24 @@ public class SettingsActivity extends Activity {
                     .apply();
             Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
         });
-        box.addView(save);
+        box.addView(touchable(save));
 
-        section(box, "怎么启用");
-        box.addView(info("1. 系统设置 → 键盘与输入法 → 管理输入法 → 打开「我的输入法」\n"
-                + "2. 点任意输入框 → 选择输入法 → 我的输入法\n"
-                + "3. 若提示「应用未安装」，先卸载同文输入法（签名不同，不能覆盖）。"));
+        section(box, tv ? "电视上怎么用" : "怎么启用");
+        if (tv) {
+            box.addView(info("1. 系统设置 → 设备偏好设置 → 键盘 → 管理键盘 → 打开「我的输入法 TV」\n"
+                    + "2. 再选「当前键盘」→ 我的输入法 TV\n"
+                    + "3. 回到任意输入框，按遥控器 OK 就会弹出键盘\n"
+                    + "方向键在键盘格子上走，OK 上屏；返回键先退编码、再退面板、最后才收键盘。"));
+        } else {
+            box.addView(info("1. 系统设置 → 键盘与输入法 → 管理输入法 → 打开「我的输入法」\n"
+                    + "2. 点任意输入框 → 选择输入法 → 我的输入法\n"
+                    + "3. 若提示「应用未安装」，先卸载同文输入法（签名不同，不能覆盖）。"));
+        }
         box.addView(info("笔画键位：一=h、丨=s、丿=p、丶=n、乙=z，? 是任意笔画。例：「十」打 h s，「人」打 p n。"));
 
         TextView version = new TextView(this);
-        version.setText("我的输入法 " + versionText() + " · 本地编译版");
+        version.setText("我的输入法 " + versionText()
+                + " · 本地编译版");
         version.setTextColor(Color.parseColor("#9AA0A8"));
         version.setTextSize(12);
         version.setPadding(0, dp(24), 0, 0);
@@ -193,6 +278,14 @@ public class SettingsActivity extends Activity {
         setContentView(scroll);
         refreshStatus();
         refreshMic();
+
+        // 电视：进页面就把焦点放在「弹出键盘」上，一下 OK 就能验证
+        if (tv) {
+            showIme.post(() -> {
+                showIme.requestFocus();
+                scroll.smoothScrollTo(0, testBox.getTop() - dp(20));
+            });
+        }
 
         // 从键盘「语音输入」跳过来时直接申请权限
         if (savedInstanceState == null && getIntent() != null
@@ -218,6 +311,45 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    /**
+     * 让控件在电视上也能被遥控器选中：
+     * 系统一直处于触摸模式，只加 focusable 是拿不到焦点的，必须再加 focusableInTouchMode，
+     * 同时画一圈描边，否则按了方向键也看不出焦点在哪。
+     */
+    private <T extends View> T touchable(T v) {
+        v.setFocusable(true);
+        if (tv) {
+            v.setFocusableInTouchMode(true);
+            if (Build.VERSION.SDK_INT >= 26) v.setDefaultFocusHighlightEnabled(false);
+            if (v.getForeground() == null) v.setForeground(focusRing());
+        }
+        return v;
+    }
+
+    /** 焦点框只在被选中时显示，平时透明，不然整页控件都套着蓝框。 */
+    private Drawable focusRing() {
+        GradientDrawable on = new GradientDrawable();
+        on.setColor(Color.TRANSPARENT);
+        on.setCornerRadius(dp(8));
+        on.setStroke(Math.max(2, dp(tv ? 4 : 2)), ACCENT);
+        GradientDrawable off = new GradientDrawable();
+        off.setColor(Color.TRANSPARENT);
+        off.setCornerRadius(dp(8));
+        StateListDrawable sl = new StateListDrawable();
+        sl.addState(new int[]{android.R.attr.state_focused}, on);
+        sl.addState(new int[]{android.R.attr.state_pressed}, on);
+        sl.addState(new int[]{}, off);
+        return sl;
+    }
+
+    private Drawable editBoxBg() {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.WHITE);
+        g.setCornerRadius(dp(8));
+        g.setStroke(dp(1), tv ? ACCENT : 0xFFD0D4DA);
+        return g;
+    }
+
     /** 让系统文件选择器挑一个 .ssf 皮肤包。 */
     private void pickSkinFile() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -226,7 +358,7 @@ public class SettingsActivity extends Activity {
         try {
             startActivityForResult(i, REQ_SKIN);
         } catch (Exception e) {
-            Toast.makeText(this, "这台手机没有文件选择器：" + e, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "这台电视没有文件选择器：" + e, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -275,7 +407,7 @@ public class SettingsActivity extends Activity {
         boolean ok = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
         micView.setText(ok ? "麦克风权限：已授予 ✅" : "麦克风权限：未授予 ❎　点下面按钮申请");
-        micView.setTextColor(ok ? Color.parseColor("#1A7FF3") : Color.parseColor("#D9534F"));
+        micView.setTextColor(ok ? ACCENT : Color.parseColor("#D9534F"));
     }
 
     private void refreshStatus() {

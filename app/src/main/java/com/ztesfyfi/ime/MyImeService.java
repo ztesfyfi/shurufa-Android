@@ -14,6 +14,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Bundle;
@@ -28,6 +29,7 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.Window;
+import android.view.WindowManager;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -127,6 +129,7 @@ public class MyImeService extends InputMethodService {
     private boolean navBusy = false;
     /** 被输入法吞掉的硬件按键，抬起时一并吞掉，避免应用再收到一次。 */
     private int hwKey = 0;
+    /** 电视上只提示一次「去开无障碍」，不然每次弹键盘都弹个 Toast 很烦。 */
     /** 当前皮肤 id；皮肤清单来自 assets/skins + filesDir/skins（导入的搜狗皮肤）。 */
     private String skinId = "";
     private List<Skin> skins = new ArrayList<>();
@@ -249,12 +252,14 @@ public class MyImeService extends InputMethodService {
 
     @Override
     protected void attachBaseContext(Context base) {
+        // 电视包强制走电视尺寸；手机包只在真的检测到电视时才自适应
         tv = detectTv(base);
         if (!tv) {
             super.attachBaseContext(base);
             return;
         }
-        heightBoost = 115;
+        // 电视上键盘大约占下面一半屏幕（1080 屏约 550px），再高就顶掉应用内容了
+        heightBoost = 96;
         Configuration cfg = new Configuration(base.getResources().getConfiguration());
         cfg.fontScale = Math.max(cfg.fontScale, 1.25f);
         super.attachBaseContext(base.createConfigurationContext(cfg));
@@ -467,13 +472,20 @@ public class MyImeService extends InputMethodService {
         });
     }
 
-    /** 焦点框：一圈描边，透明底，压在格子最上层（不影响底色和文字）。 */
+    /** 焦点框：只在被方向键选中时描一圈，平时完全透明（不能常亮，否则满屏蓝框）。 */
     private Drawable focusRing(int color) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.TRANSPARENT);
-        g.setCornerRadius(dp(8));
-        g.setStroke(Math.max(2, dp(tv ? 3 : 2)), color);
-        return g;
+        GradientDrawable on = new GradientDrawable();
+        on.setColor(Color.TRANSPARENT);
+        on.setCornerRadius(dp(8));
+        on.setStroke(Math.max(2, dp(tv ? 4 : 2)), color);
+        GradientDrawable off = new GradientDrawable();
+        off.setColor(Color.TRANSPARENT);
+        off.setCornerRadius(dp(8));
+        StateListDrawable sl = new StateListDrawable();
+        sl.addState(new int[]{android.R.attr.state_focused}, on);
+        sl.addState(new int[]{android.R.attr.state_pressed}, on);
+        sl.addState(new int[]{}, off);
+        return sl;
     }
 
     private boolean isFocusTarget(View v) {
@@ -502,6 +514,8 @@ public class MyImeService extends InputMethodService {
     private void prepFocus(View v) {
         if (v.getForeground() == null) v.setForeground(focusRing(cAccent));
         if (!v.isFocusable()) v.setFocusable(true);
+        // 电视上系统一直处于「触摸模式」，只加 focusable 是拿不到焦点的（遥控器按了没反应）
+        if (tv && !v.isFocusableInTouchMode()) v.setFocusableInTouchMode(true);
         if (Build.VERSION.SDK_INT >= 26) v.setDefaultFocusHighlightEnabled(false);
         v.setOnFocusChangeListener(focusMemo);
     }
@@ -715,6 +729,43 @@ public class MyImeService extends InputMethodService {
     @Override
     public boolean onEvaluateFullscreenMode() {
         return false;
+    }
+
+    /**
+     * 电视上遥控器经常被系统识别成「硬件键盘」，AOSP 的默认实现遇到硬件键盘就直接
+     * 拒绝弹软键盘（正是「点输入框没反应」的根因）。电视版一律强制显示。
+     */
+    @Override
+    public boolean onShowInputRequested(int flags, boolean configChange) {
+        if (tv) return true;
+        return super.onShowInputRequested(flags, configChange);
+    }
+
+    /** 同上：硬件键盘接上时系统默认不显示输入区，电视上要无视这个判断。 */
+    @Override
+    public boolean onEvaluateInputViewShown() {
+        if (tv) return true;
+        return super.onEvaluateInputViewShown();
+    }
+
+    /**
+     * 电视专用：键盘弹出后，把系统给键盘窗口的焦点补一次。
+     * 注意不能去掉窗口的 FLAG_NOT_FOCUSABLE——去掉之后键盘会把应用窗口的焦点抢走，
+     * 应用一失焦系统又把键盘收起，表现就是「闪一下就没了」。
+     */
+    private void grabKeyFocus() {
+        if (!tv || rootView == null) return;
+        try {
+            if (navRows.isEmpty()) collectRows();
+            ensureFocus(false);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onWindowShown() {
+        super.onWindowShown();
+        grabKeyFocus();
     }
 
     @Override
@@ -2302,7 +2353,13 @@ public class MyImeService extends InputMethodService {
                     String[] k = keys[idx];
                     row.addView(t9Key(k[0], k[1]));
                 } else {
-                    row.addView(grayKey("分词", 6, v -> splitWord()));
+                    TextView split = grayKey("分词", 6, v -> splitWord());
+                    LinearLayout.LayoutParams lp =
+                            (LinearLayout.LayoutParams) split.getLayoutParams();
+                    lp.setMargins(dp(tv ? 12 : 7), dp(tv ? 4 : 2),
+                            dp(tv ? 12 : 7), dp(tv ? 4 : 2));
+                    split.setLayoutParams(lp);
+                    row.addView(split);
                 }
             }
             row.addView(spacer(1));
@@ -2321,6 +2378,11 @@ public class MyImeService extends InputMethodService {
         TextView b = key(text, null, 6, null);
         b.setOnClickListener(v -> onInput(digits));
         b.setTextSize(20);
+        // 九宫格：三列撑满整行（跟第一行等宽），列间留白比普通键稍大一点，看着不糊成一片
+        // —— 只对电视版生效，手机版保持原来的紧凑间距
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
+        if (tv) lp.setMargins(dp(12), dp(4), dp(12), dp(4));
+        b.setLayoutParams(lp);
         SpannableString s = new SpannableString(text);
         s.setSpan(new RelativeSizeSpan(0.55f), 0, letters.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

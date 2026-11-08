@@ -3,20 +3,6 @@
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
-    <!-- 电视 / 盒子：没有触摸屏也要能装，用遥控器方向键操作 -->
-    <uses-feature
-        android:name="android.hardware.touchscreen"
-        android:required="false" />
-    <uses-feature
-        android:name="android.hardware.faketouch"
-        android:required="false" />
-    <uses-feature
-        android:name="android.hardware.microphone"
-        android:required="false" />
-    <uses-feature
-        android:name="android.software.leanback"
-        android:required="false" />
-
     <!-- Android 11+ 需要声明可见性，才能检测到系统语音识别服务 -->
     <queries>
         <intent>
@@ -26,7 +12,6 @@
 
     <application
         android:allowBackup="true"
-        android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/AppTheme"
@@ -48,14 +33,11 @@
 
         <activity
             android:name=".SettingsActivity"
-            android:banner="@drawable/tv_banner"
             android:exported="true"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <!-- 电视桌面上也要有入口，否则装的输入法在电视上找不到设置页 -->
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
     </application>
