@@ -306,16 +306,9 @@ https://sync.你的域名.com
 
 浏览器直接打开这个域名，还是原来那个「RIME 配置同步」网页。
 
-### 做法二：挂到已有域名的子路径
+### 子路径部署（当前版本不建议）
 
-比如想用 `https://example.com/myime`，用 **Route**：模式填 `example.com/myime/*`，
-该主机名要有一条**开启代理（橙色云）**的 DNS 记录。
-
-> ⚠️ 这条路要改 Worker：现在代码是从路径开头匹配 `/api/files/`，
-> 前面多一段 `/myime` 就匹配不上，会返回 404。
-> 需要把 `worker/index.js` 里
-> `const m = p.match(/^\/api\/files\/(.+)$/);`
-> 改成允许前缀（或用 `p.indexOf('/api/files/')` 截取），重新部署一次。
+当前 Worker 按根路径 `/api/...` 处理请求，不支持直接挂载到 `https://example.com/myime` 这类子路径。请使用上面的 **Custom Domain 自定义子域名**，例如 `https://sync.example.com`，不要在 Base URL 后面添加额外路径。
 
 ### 注意事项
 
