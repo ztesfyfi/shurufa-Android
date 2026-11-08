@@ -80,8 +80,18 @@ export default {
 
     // 自用可以完全不要密码：没设 SYNC_TOKEN 这个变量就等于「免密模式」；
     // 设了才校验，两种模式都不用改代码。
-    const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
-    if (env.SYNC_TOKEN && !constEq(token, env.SYNC_TOKEN)) {
+    // 兼容纯 Token 和误带 "Bearer " 前缀的填写方式。
+    // 客户端会自动添加 Bearer，因此这里去掉所有重复前缀后再比较。
+    const normalizeToken = (value) => {
+      let result = typeof value === "string" ? value.trim() : "";
+      while (/^Bearer\s+/i.test(result)) {
+        result = result.replace(/^Bearer\s+/i, "").trim();
+      }
+      return result;
+    };
+    const token = normalizeToken(request.headers.get("Authorization"));
+    const expectedToken = normalizeToken(env.SYNC_TOKEN);
+    if (expectedToken && !constEq(token, expectedToken)) {
       return json({ error: "unauthorized" }, 401);
     }
 
