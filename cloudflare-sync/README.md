@@ -196,6 +196,14 @@ curl -i "https://你的-worker-地址/api/health" \
 
 ## 第六步：验证部署成功
 
+先访问 `https://你的-worker-地址/api/health`：
+
+- 未设置 `SYNC_TOKEN`：应返回 HTTP 200，JSON 中 `auth` 为 `disabled`。
+- 设置了 `SYNC_TOKEN`：浏览器直接访问会返回 HTTP 401；带正确 Bearer Token 的请求返回 HTTP 200，且 `auth` 为 `enabled`。
+- 返回 HTTP 500 且提示 `KV 未绑定`：检查 Worker 的 KV Namespace 绑定变量名是否为 `RIME_KV`。
+
+
+
 浏览器打开：
 
 ```
@@ -275,6 +283,8 @@ bash clients/macos/sync.sh
 
 ## 可选：换成自己的域名
 
+**自定义域名仍然支持，且不需要把域名写进 Worker 代码。** Worker 根据 URL 路径处理接口，Cloudflare 会把绑定到该 Worker 的自定义域名请求转发过来；绑定完成后，Android 和其他客户端只需把 Base URL 改为你的自定义域名。
+
 `xxx.workers.dev` 能用，但不好记。可以挂自己的域名，**Worker 代码一行都不用改**——
 它只按路径匹配（`/api/files/...`、`/api/manifest`…），不看域名；客户端也只是在网址后面拼
 `/api/files/myime-prefs.txt`。所以换域名只需要改「填网址」这一处。
@@ -349,7 +359,7 @@ https://sync.你的域名.com
 |---|---|---|
 | 提示「连不上云端」 | 网址写错、或 Worker 被删了 | 浏览器打开 worker 网址确认能访问 |
 | 网页输入密码后提示「密码不对」 | `SYNC_TOKEN` 填错 | 回第五步重新设置，注意别有空格 |
-| 手机端提示「云端要求校验（401）」 | Worker 设了 `SYNC_TOKEN`，但 App 里 Token 空着或填错了 | 要么把 Token 填成一致，要么去 Cloudflare 删掉 `SYNC_TOKEN` 改成免密 |
+| 手机端提示「云端校验失败（401）」 | Worker 已配置非空 `SYNC_TOKEN`，但 App 里 Token 空着或填错了 | 填入一致的同步密码，或删除 `SYNC_TOKEN` Secret 并重新部署以恢复免密模式 |
 | 显示 500「KV 未绑定」 | 变量名不是 `RIME_KV`，或类型选成了 Text（值里填了 `rime-kv` 这个字符串） | 回第四步：类型必须是 **KV Namespace** 绑定，变量名一字不差 |
 | 自定义域名打开是 404 | 用了子路径但 Worker 没改匹配规则，或 DNS 没开代理 | 见「换成自己的域名」；子域方式不需要改代码 |
 | 同步成功但输入法没变化 | 没重新部署 | 右键图标 → 重新部署 |
@@ -414,8 +424,8 @@ cloudflare-sync/
 | GET | `/api/files/<名字>` | 下载文件 |
 | PUT | `/api/files/<名字>` | 上传文件 |
 | DELETE | `/api/files/<名字>` | 删除文件 |
-| GET | `/api/health` | 健康检查 |
+| GET | `/api/health` | 健康检查（返回鉴权启用状态） |
 
-除首页外都需要请求头 `Authorization: Bearer <SYNC_TOKEN>`。
+默认不强制鉴权：没有配置非空 `SYNC_TOKEN` 时，API 免密访问，Android Token 留空即可。只有你主动在 Cloudflare 中添加非空 `SYNC_TOKEN` Secret 时，API 才要求请求头 `Authorization: Bearer <SYNC_TOKEN>`。首页本身不要求登录，但文件列表和读写接口仍按上述规则鉴权。
 
 内容不变时 PUT 会返回 `changed:false`，不消耗 KV 写入额度。
