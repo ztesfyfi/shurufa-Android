@@ -11,8 +11,8 @@ android {
         applicationId = "com.ztesfyfi.ime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 36
-        versionName = "1.26"
+        versionCode = 37
+        versionName = "1.27"
     }
 
     buildFeatures {
@@ -29,4 +29,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // 后台定时同步：只有这一个第三方依赖（WorkManager 及其传递依赖）
+    implementation("androidx.work:work-runtime:2.12.0")
 }

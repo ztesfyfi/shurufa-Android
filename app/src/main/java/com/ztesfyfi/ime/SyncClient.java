@@ -52,6 +52,11 @@ final class SyncClient {
     private SyncClient() {
     }
 
+    /** 配过网址就算「可用」：Token 可以留空（Worker 免密模式）。 */
+    static boolean isConfigured(SharedPreferences sp) {
+        return sp != null && !trim(sp.getString(KEY_URL, "")).isEmpty();
+    }
+
     static void syncAsync(Context ctx, Callback cb) {
         Context app = ctx.getApplicationContext();
         new Thread(() -> {

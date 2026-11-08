@@ -317,6 +317,13 @@ public class MyImeService extends InputMethodService {
         if (clipboard != null) {
             clipboard.addPrimaryClipChangedListener(() -> captureClip());
         }
+        // 后台定时同步：按设置挂上/取消周期任务。幂等，放子线程避免拖慢第一次弹键盘
+        new Thread(() -> {
+            try {
+                SyncScheduler.apply(this);
+            } catch (Throwable ignored) {
+            }
+        }, "myime-schedule").start();
     }
 
     @Override

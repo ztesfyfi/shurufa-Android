@@ -19,12 +19,15 @@ import android.text.InputType;
 import android.view.View;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -269,6 +272,54 @@ public class SettingsActivity extends Activity {
         token.setText(prefs.getString("cf_token", ""));
         token.setBackground(editBoxBg());
         box.addView(token);
+
+        // 后台定时同步：WorkManager 周期任务，改完立刻重排
+        final CheckBox autoSync = new CheckBox(this);
+        autoSync.setText("后台定时自动同步");
+        autoSync.setChecked(SyncScheduler.autoEnabled(prefs));
+        box.addView(autoSync);
+
+        final Spinner autoHours = new Spinner(this);
+        final String[] hourLabels = {"每 1 小时", "每 6 小时", "每 12 小时", "每 24 小时"};
+        ArrayAdapter<String> ad = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, hourLabels);
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        autoHours.setAdapter(ad);
+        int curHours = SyncScheduler.hours(prefs);
+        int sel = 1;
+        for (int i = 0; i < SyncScheduler.HOURS_CHOICES.length; i++) {
+            if (SyncScheduler.HOURS_CHOICES[i] == curHours) sel = i;
+        }
+        autoHours.setSelection(sel);
+        autoSync.setEnabled(true);
+        autoHours.setEnabled(autoSync.isChecked());
+        box.addView(autoHours);
+
+        autoSync.setOnCheckedChangeListener((b, checked) -> {
+            prefs.edit().putBoolean(SyncScheduler.PREF_AUTO, checked).apply();
+            autoHours.setEnabled(checked);
+            SyncScheduler.apply(this);
+            Toast.makeText(this, checked ? "已开启后台自动同步" : "已关闭后台自动同步",
+                    Toast.LENGTH_SHORT).show();
+        });
+        autoHours.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                int h = SyncScheduler.HOURS_CHOICES[Math.max(0,
+                        Math.min(pos, SyncScheduler.HOURS_CHOICES.length - 1))];
+                if (h != SyncScheduler.hours(prefs)) {
+                    prefs.edit().putInt(SyncScheduler.PREF_HOURS, h).apply();
+                    SyncScheduler.apply(SettingsActivity.this);
+                }
+            }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {
+            }
+        });
+        box.addView(info("后台同步由系统调度：加了「需要网络」约束，没网时不跑、有网再补；"
+                + "深睡或省电模式下可能被顺延，实际间隔会比设定值长一些。\n"
+                + "想立刻同步就在键盘面板点「同步数据」。后台跑完的结果同样记在下面「上次同步」里。"));
 
         final TextView cfStatus = new TextView(this);
         cfStatus.setTextSize(13);
