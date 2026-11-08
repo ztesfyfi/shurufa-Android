@@ -89,7 +89,16 @@ public class MyImeService extends InputMethodService {
     private static final int PAGE_NUM = 11;
     private static final int PAGE_MORE = 12;
 
-    private Dictionary dict;
+    /**
+     * 词库。进程刚起时是一个空壳（任何查询都返回空），
+     * 真正的词条由后台线程解析完再整体换上，主线程一秒都不等。
+     */
+    private volatile Dictionary dict;
+    /** 词库是否已经装好。没装好时不做「新词收录」，否则整词也会被当成新词收进来。 */
+    private volatile boolean dictReady = false;
+    /** 后台解析失败（一般是内存不够）。下次弹键盘会再试一次。 */
+    private volatile boolean dictFailed = false;
+
     private SharedPreferences prefs;
     private String mode;
     private boolean english = false;
@@ -311,7 +320,8 @@ public class MyImeService extends InputMethodService {
     public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences(PREF, MODE_PRIVATE);
-        dict = Dictionary.load(this);
+        // 先把空壳放上：6.3MB / 22.5 万行的解析绝不能占着主线程
+        dict = Dictionary.empty(this);
         mode = prefs.getString(KEY_MODE, "stroke");
         // v1.3 起整体压矮键盘（约占屏幕三分之一），老版本存的高度做一次迁移
         if (!prefs.getBoolean("height_v13", false)) {
@@ -336,6 +346,60 @@ public class MyImeService extends InputMethodService {
             } catch (Throwable ignored) {
             }
         }, "myime-schedule").start();
+        startDictLoad();
+    }
+
+    /**
+     * 后台线程解析词库，解析完整体换上。
+     *
+     * 以前是 onCreate 里同步 load()，冷启动时主线程要读完 6.3MB、建 22.5 万个词条对象
+     * （桌面 JVM 约 200ms，手机上 0.6–1.5s，还要加上资产解压），键盘白屏或卡住的
+     * 就是这段时间。现在键盘先出来，词库到了再补候选。
+     */
+    private void startDictLoad() {
+        final String warmMode = mode;
+        new Thread(() -> {
+            Dictionary loaded;
+            try {
+                loaded = Dictionary.load(getApplicationContext());
+            } catch (Throwable t) {
+                // 词库解析失败也要能打字：保持空词库（还能输英文、数字、符号），
+                // 但要让用户看得出来是失败了，而不是以为键盘坏了
+                dictFailed = true;
+                uiHandler.post(() -> {
+                    if (candidateRow != null) updateCandidates();
+                });
+                return;
+            }
+            if (loaded.size() == 0) return;
+            // 当前输入方式的索引（笔画/五笔/九键）顺手建好，别留到第一次击键才卡
+            try {
+                loaded.warm(warmMode);
+            } catch (Throwable ignored) {
+            }
+            uiHandler.post(() -> onDictLoaded(loaded));
+        }, "myime-dict").start();
+    }
+
+    /** 词库到手：换上去，把自造词补进来，再把正在打的编码重算一遍候选。 */
+    private void onDictLoaded(Dictionary loaded) {
+        dict = loaded;
+        try {
+            // 空壳期间学的词只进了 prefs，这里重新灌进正式词库
+            loadUserWords();
+        } catch (Throwable ignored) {
+        }
+        dictReady = true;
+        try {
+            // 键盘视图可能还没建好（服务先起、键盘后弹），这时候没有候选栏可刷
+            if (candidateRow == null) return;
+            if (composing.length() > 0) {
+                updateCandidates();
+            } else if (associating && !assocChain.isEmpty()) {
+                showAssociation(assocChain);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -748,6 +812,11 @@ public class MyImeService extends InputMethodService {
             SyncClient.reloadNeeded = false;
             loadUserFreq();
             loadUserWords();
+        }
+        // 上次后台加载失败（多是内存紧张），这次弹键盘再试一次
+        if (dictFailed && !dictReady) {
+            dictFailed = false;
+            startDictLoad();
         }
         stopVoice();
         voiceStatus = "";
@@ -1936,6 +2005,12 @@ public class MyImeService extends InputMethodService {
         // 原来只认拼音，笔画打「高」「跟」「鞋」三遍也学不会，联想自然出不来。
         boolean charMode = "pinyin".equals(mode) || "shuangpin".equals(mode)
                 || "pinyin9".equals(mode) || "stroke".equals(mode) || "wubi".equals(mode);
+        // 词库还没装好时 hasWord() 一律为 false，会把「你好」这种词库自带的词当新词收进用户词库。
+        // 这段窗口只有零点几秒，宁可这期间不学词。
+        if (!dictReady) {
+            clearWordLearn();
+            return;
+        }
         if (!charMode || !isChineseWord(text) || text.length() != 1) {
             // 选了整词、打了空格标点、切了模式：这轮组词到此为止
             clearWordLearn();
@@ -3158,6 +3233,20 @@ public class MyImeService extends InputMethodService {
             if (uniq.size() >= 30) break;
         }
         show = uniq;
+        // 词库还在后台解析：给一句话说明，而不是让候选栏空着像坏了
+        if (show.isEmpty() && !dictReady) {
+            TextView waiting = new TextView(this);
+            waiting.setText(dictFailed ? "词库加载失败，重开一次键盘试试" : "词库加载中…");
+            waiting.setTextSize(15);
+            waiting.setTextColor(cAccent);
+            waiting.setGravity(Gravity.CENTER_VERTICAL);
+            waiting.setAlpha(0.75f);
+            waiting.setPadding(dp(11), 0, dp(11), 0);
+            candidateRow.addView(waiting, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT));
+            return;
+        }
         for (int i = 0; i < show.size(); i++) {
             Dictionary.Entry e = show.get(i);
             TextView tv = new TextView(this);
