@@ -2830,7 +2830,10 @@ public class MyImeService extends InputMethodService {
         }
         if (composing.length() > 0) {
             composing.deleteCharAt(composing.length() - 1);
-                updateCandidates();
+            // 删了一位，九键的拼音组合就对不上新的数字串了，回到默认组合
+            t9Combo = "";
+            t9ComboIdx = -1;
+            updateCandidates();
         } else if (ic != null) {
             ic.deleteSurroundingText(1, 0);
             // 回删说明在改错，上一轮组词作废

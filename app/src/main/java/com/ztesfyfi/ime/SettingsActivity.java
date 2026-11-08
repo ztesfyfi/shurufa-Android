@@ -385,6 +385,8 @@ public class SettingsActivity extends Activity {
         box.addView(version);
 
         setContentView(scroll);
+        // 进设置页就按当前设置重排一次后台同步：填了网址但没动开关时也要挂上
+        SyncScheduler.apply(this);
         refreshStatus();
         refreshMic();
 
