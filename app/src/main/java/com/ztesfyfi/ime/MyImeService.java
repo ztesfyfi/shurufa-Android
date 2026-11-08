@@ -2,16 +2,20 @@ package com.ztesfyfi.ime;
 
 import android.Manifest;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.speech.RecognitionListener;
@@ -26,6 +30,7 @@ import android.view.Gravity;
 import android.view.Window;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
@@ -109,6 +114,19 @@ public class MyImeService extends InputMethodService {
     private final StringBuilder composing = new StringBuilder();
 
     private int keyHeight = 56;
+    /** 电视模式：没有触摸屏，全靠遥控器方向键，键位要更大、可聚焦、有焦点框。 */
+    private boolean tv;
+    /** 电视上按键高度放大 25%，坐着两米外也看得清。 */
+    private int heightBoost = 100;
+    /** 方向键导航用的行列表，每一行是从左到右可聚焦的格子。 */
+    private final List<List<View>> navRows = new ArrayList<>();
+    /** navRows 里第几行开始是键盘本体（前面是工具栏/候选栏/标题栏）。 */
+    private int navKeyStart = 0;
+    /** 上一次焦点落在哪个键上（按文字记），重绘键盘后能回到原处。 */
+    private String lastFocusLabel;
+    private boolean navBusy = false;
+    /** 被输入法吞掉的硬件按键，抬起时一并吞掉，避免应用再收到一次。 */
+    private int hwKey = 0;
     /** 当前皮肤 id；皮肤清单来自 assets/skins + filesDir/skins（导入的搜狗皮肤）。 */
     private String skinId = "";
     private List<Skin> skins = new ArrayList<>();
@@ -210,6 +228,38 @@ public class MyImeService extends InputMethodService {
         }
     }
 
+    /**
+     * 电视（Android TV / 盒子）单独调一套尺寸：UI 模式是 TELEVISION，或者有 Leanback
+     * 又没有触摸屏。字体整体放大一档，键高再涨 25%，离着两米也看得清。
+     */
+    private static boolean detectTv(Context c) {
+        try {
+            Configuration cfg = c.getResources().getConfiguration();
+            if ((cfg.uiMode & Configuration.UI_MODE_TYPE_MASK)
+                    == Configuration.UI_MODE_TYPE_TELEVISION) {
+                return true;
+            }
+            PackageManager pm = c.getPackageManager();
+            return pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                    && !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        tv = detectTv(base);
+        if (!tv) {
+            super.attachBaseContext(base);
+            return;
+        }
+        heightBoost = 115;
+        Configuration cfg = new Configuration(base.getResources().getConfiguration());
+        cfg.fontScale = Math.max(cfg.fontScale, 1.25f);
+        super.attachBaseContext(base.createConfigurationContext(cfg));
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -220,7 +270,7 @@ public class MyImeService extends InputMethodService {
         if (!prefs.getBoolean("height_v13", false)) {
             prefs.edit().putInt(KEY_HEIGHT, 56).putBoolean("height_v13", true).apply();
         }
-        keyHeight = prefs.getInt(KEY_HEIGHT, 56);
+        keyHeight = prefs.getInt(KEY_HEIGHT, 56) * heightBoost / 100;
         loadUserFreq();
         loadEmojiAssets();
         loadSkins();
@@ -271,12 +321,12 @@ public class MyImeService extends InputMethodService {
         applyingChipBg();
         composingView.setElevation(dp(6));
         FrameLayout.LayoutParams chipLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(24));
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(24 * heightBoost / 100));
         chipLp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL;
         codeStrip.addView(composingView, chipLp);
         composingView.setVisibility(View.GONE);
         root.addView(codeStrip, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(CODE_STRIP_HEIGHT)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(CODE_STRIP_HEIGHT * heightBoost / 100)));
 
         // ---- 键盘框（自己的底色，和上面的编码胶囊分成两层） ----
         panel = new LinearLayout(this);
@@ -288,7 +338,7 @@ public class MyImeService extends InputMethodService {
         // 顶部只占一行：工具栏 / 候选栏 / 面板标题，三者叠放互相覆盖
         headerBox = new FrameLayout(this);
         panel.addView(headerBox, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT * heightBoost / 100)));
 
         // ① 首行工具栏：设置(APP图标) / 表情 / 输入方式 / 语音 / 收起
         toolbarBar = new LinearLayout(this);
@@ -342,7 +392,7 @@ public class MyImeService extends InputMethodService {
         headerBox.setClipChildren(false);
         root.setClipChildren(false);
         FrameLayout.LayoutParams candLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT + 4));
+                FrameLayout.LayoutParams.MATCH_PARENT, dp((HEADER_HEIGHT + 4) * heightBoost / 100));
         candLp.leftMargin = dp(6);
         candLp.rightMargin = dp(6);
         headerBox.addView(candidateBarWrap, candLp);
@@ -383,7 +433,193 @@ public class MyImeService extends InputMethodService {
 
         buildKeyboard();
         updateCandidates();
+        // 电视遥控器 / 实体键盘：每个格子都要能被方向键选中，并按格子排好上下左右
+        installFocusSupport(root);
         return root;
+    }
+
+    /** 键盘左右留白：手机 4dp 贴边，电视留宽一点，键不顶到屏幕边缘。 */
+    private int sidePad() {
+        return dp(tv ? 48 : 4);
+    }
+
+    // ---------------- 方向键（遥控器）聚焦 ----------------
+
+    /**
+     * 装上焦点支持：布局一变就重新扫一遍整棵树。
+     *
+     * 遥控器场景的关键是「所有能点的都能聚焦」，否则方向键会直接跳过整个键盘；
+     * 其次要有可见的焦点框（setForeground 画一圈描边，不覆盖键底色），
+     * 最后是上下左右要按格子走，不能让系统的几何搜索把焦点甩到别处去。
+     */
+    private void installFocusSupport(View root) {
+        if (Build.VERSION.SDK_INT >= 26) root.setFocusableInTouchMode(true);
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            if (navBusy || rootView == null) return;
+            navBusy = true;
+            try {
+                collectRows();
+                ensureFocus(false);
+            } catch (Throwable ignored) {
+            } finally {
+                navBusy = false;
+            }
+        });
+    }
+
+    /** 焦点框：一圈描边，透明底，压在格子最上层（不影响底色和文字）。 */
+    private Drawable focusRing(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.TRANSPARENT);
+        g.setCornerRadius(dp(8));
+        g.setStroke(Math.max(2, dp(tv ? 3 : 2)), color);
+        return g;
+    }
+
+    private boolean isFocusTarget(View v) {
+        return v.isClickable() && v.isEnabled() && v.getVisibility() == View.VISIBLE
+                && !hasFocusTargetChild(v);
+    }
+
+    private boolean hasFocusTargetChild(View v) {
+        if (!(v instanceof ViewGroup)) return false;
+        ViewGroup g = (ViewGroup) v;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View c = g.getChildAt(i);
+            if (isFocusTarget(c)) return true;
+        }
+        return false;
+    }
+
+    /** 记住焦点落在哪个键上：键盘重绘（切大小写、换分类）后能回到同一个位置。 */
+    private final View.OnFocusChangeListener focusMemo = (x, hasFocus) -> {
+        if (!hasFocus) return;
+        CharSequence t = x instanceof TextView ? ((TextView) x).getText() : null;
+        if (t != null) lastFocusLabel = t.toString();
+    };
+
+    /** 把一个可点的格子挂上焦点能力 + 焦点框。 */
+    private void prepFocus(View v) {
+        if (v.getForeground() == null) v.setForeground(focusRing(cAccent));
+        if (!v.isFocusable()) v.setFocusable(true);
+        if (Build.VERSION.SDK_INT >= 26) v.setDefaultFocusHighlightEnabled(false);
+        v.setOnFocusChangeListener(focusMemo);
+    }
+
+    private static boolean isHorizontalGroup(View v) {
+        return v instanceof LinearLayout
+                && ((LinearLayout) v).getOrientation() == LinearLayout.HORIZONTAL;
+    }
+
+    /** 一行里所有格子，从左到右（横向滚动条里的内容算同一行）。 */
+    private void flatRow(View v, List<View> out) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (isFocusTarget(v)) {
+            prepFocus(v);
+            out.add(v);
+            return;
+        }
+        if (!(v instanceof ViewGroup)) return;
+        ViewGroup g = (ViewGroup) v;
+        for (int i = 0; i < g.getChildCount(); i++) flatRow(g.getChildAt(i), out);
+    }
+
+    /** 容器拆成若干行：竖着的容器每个子项各算一行，横着的容器合并成一行。 */
+    private void rowsOf(View v, List<List<View>> out) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return;
+        if (isHorizontalGroup(v)) {
+            List<View> row = new ArrayList<>();
+            flatRow(v, row);
+            if (!row.isEmpty()) out.add(row);
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) rowsOf(g.getChildAt(i), out);
+            return;
+        }
+        if (isFocusTarget(v)) {
+            prepFocus(v);
+            List<View> one = new ArrayList<>();
+            one.add(v);
+            out.add(one);
+        }
+    }
+
+    /** 重新扫描行 → 分配 id → 接上下左右。 */
+    private void collectRows() {
+        if (rootView == null) return;
+        navRows.clear();
+        navKeyStart = 0;
+        // 顶部那一行：候选栏盖住工具栏的时候，方向键只能到候选词
+        if (page == PAGE_KEY) {
+            boolean cand = candidateBarWrap != null
+                    && candidateBarWrap.getVisibility() == View.VISIBLE;
+            List<View> head = new ArrayList<>();
+            flatRow(cand ? candidateRow : toolbarBar, head);
+            if (!head.isEmpty()) navRows.add(head);
+        } else {
+            List<View> head = new ArrayList<>();
+            flatRow(titleBar, head);
+            if (!head.isEmpty()) navRows.add(head);
+        }
+        navKeyStart = navRows.size();
+        if (keyboardArea != null) {
+            List<List<View>> rows = new ArrayList<>();
+            for (int i = 0; i < keyboardArea.getChildCount(); i++) {
+                rowsOf(keyboardArea.getChildAt(i), rows);
+            }
+            navRows.addAll(rows);
+        }
+        for (List<View> row : navRows) {
+            for (View v : row) {
+                if (v.getId() == View.NO_ID) v.setId(View.generateViewId());
+            }
+        }
+        for (int r = 0; r < navRows.size(); r++) {
+            List<View> row = navRows.get(r);
+            List<View> up = r > 0 ? navRows.get(r - 1) : null;
+            List<View> down = r + 1 < navRows.size() ? navRows.get(r + 1) : null;
+            for (int i = 0; i < row.size(); i++) {
+                View v = row.get(i);
+                v.setNextFocusLeftId(i > 0 ? row.get(i - 1).getId() : v.getId());
+                v.setNextFocusRightId(i + 1 < row.size() ? row.get(i + 1).getId() : v.getId());
+                v.setNextFocusUpId(up == null ? v.getId()
+                        : up.get(Math.min(i, up.size() - 1)).getId());
+                v.setNextFocusDownId(down == null ? v.getId()
+                        : down.get(Math.min(i, down.size() - 1)).getId());
+            }
+        }
+    }
+
+    /** 键盘本体第一个格子：进输入法时把焦点放这儿，遥控器一按就有反应。 */
+    private View firstKeyView() {
+        for (int r = navKeyStart; r < navRows.size(); r++) {
+            List<View> row = navRows.get(r);
+            if (!row.isEmpty()) return row.get(0);
+        }
+        return null;
+    }
+
+    /** 焦点落回来：优先回上次那个键，找不到就落在键盘第一格。 */
+    private void ensureFocus(boolean force) {
+        if (rootView == null) return;
+        if (!force && !tv) return;
+        View focused = rootView.findFocus();
+        if (focused != null && focused != rootView) return;
+        if (lastFocusLabel != null) {
+            for (List<View> row : navRows) {
+                for (View v : row) {
+                    if (v instanceof TextView && lastFocusLabel.contentEquals(((TextView) v).getText())
+                            && v.requestFocus()) {
+                        return;
+                    }
+                }
+            }
+        }
+        View first = firstKeyView();
+        if (first != null && first.requestFocus()) return;
+        rootView.requestFocus();
     }
 
     /** 工具栏一项：图标 + 小字，等分宽度。 */
@@ -466,6 +702,114 @@ public class MyImeService extends InputMethodService {
             }
         }
         updateCandidates();
+        // 遥控器 / 实体键盘：进来先给键盘一个焦点，第一下方向键才有的走
+        if (rootView != null) {
+            rootView.post(() -> {
+                collectRows();
+                ensureFocus(false);
+            });
+        }
+    }
+
+    /** 电视上键盘占满下半屏时不要把应用顶掉：强制不用全屏编辑模式。 */
+    @Override
+    public boolean onEvaluateFullscreenMode() {
+        return false;
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (handleHardwareKey(keyCode, event)) {
+            hwKey = keyCode;
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (hwKey == keyCode) {
+            hwKey = 0;
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
+    }
+
+    private boolean isPasswordField(EditorInfo info) {
+        if (info == null) return false;
+        int type = info.inputType;
+        int cls = type & InputType.TYPE_MASK_CLASS;
+        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) return true;
+        int variation = type & InputType.TYPE_MASK_VARIATION;
+        return cls == InputType.TYPE_CLASS_TEXT
+                && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD);
+    }
+
+    /**
+     * 实体键盘 / 带键盘的遥控器（电视盒子很常见）：
+     * 中文模式下字母不进文本框，先拼进编码里；英文模式原样交给应用。
+     * 退格、空格、回车在有编码时也在这里消化，不然会出现「框里打了字母又跳出空格」。
+     */
+    private boolean handleHardwareKey(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (page != PAGE_KEY) {
+                closeToKeyboard();
+                return true;
+            }
+            if (associating) {
+                associating = false;
+                assocBase = "";
+                assocSteps = 0;
+                updateCandidates();
+                return true;
+            }
+            if (composing.length() > 0) {
+                composing.setLength(0);
+                updateCandidates();
+                return true;
+            }
+            // 键盘已经没东西可退，返回键交还给应用
+            return false;
+        }
+        if (page != PAGE_KEY) return false;
+
+        boolean typing = composing.length() > 0;
+        if (keyCode == KeyEvent.KEYCODE_DEL) {
+            if (typing || associating) {
+                backspace();
+                return true;
+            }
+            return false;
+        }
+        if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER
+                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (typing) {
+                commitFirstOrSpace();
+                return true;
+            }
+            return false;
+        }
+        if (isPasswordField(getCurrentInputEditorInfo())) return false;
+        if (english) return false;
+
+        boolean chinese = "pinyin".equals(mode) || "shuangpin".equals(mode)
+                || "wubi".equals(mode) || "pinyin9".equals(mode);
+        if (!chinese) return false;
+
+        if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) {
+            String s = String.valueOf((char) ('a' + (keyCode - KeyEvent.KEYCODE_A)));
+            // 九键只认数字，字母先按九宫格映射过去
+            onInput("pinyin9".equals(mode) ? Dictionary.toT9(s) : s);
+            return true;
+        }
+        if ("pinyin9".equals(mode) && keyCode >= KeyEvent.KEYCODE_0
+                && keyCode <= KeyEvent.KEYCODE_9) {
+            onInput(String.valueOf(keyCode - KeyEvent.KEYCODE_0));
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -750,7 +1094,7 @@ public class MyImeService extends InputMethodService {
     private LinearLayout newRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(dp(4), 0, dp(4), 0);
+        row.setPadding(sidePad(), 0, sidePad(), 0);
         row.setGravity(Gravity.CENTER_VERTICAL);
         keyboardArea.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
@@ -837,6 +1181,8 @@ public class MyImeService extends InputMethodService {
         g.setCornerRadius(dp(8));
         b.setBackground(g);
         b.setTextColor(Color.WHITE);
+        // 蓝底上用白框，遥控器焦点才看得出来
+        b.setForeground(focusRing(Color.WHITE));
         return b;
     }
 
@@ -882,6 +1228,7 @@ public class MyImeService extends InputMethodService {
         g.setCornerRadius(dp(10));
         g.setStroke(1, active ? cAccent : cStroke);
         box.setBackground(g);
+        if (active) box.setForeground(focusRing(Color.WHITE));
         TextView ic = new TextView(this);
         ic.setText(icon);
         ic.setTextSize(icon.length() > 3 ? 14 : (icon.length() > 1 ? 19 : 21));
@@ -906,7 +1253,7 @@ public class MyImeService extends InputMethodService {
     private LinearLayout panelRow(int height) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(dp(4), 0, dp(4), 0);
+        row.setPadding(sidePad(), 0, sidePad(), 0);
         keyboardArea.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(height)));
         return row;
@@ -983,6 +1330,7 @@ public class MyImeService extends InputMethodService {
                 g.setCornerRadius(dp(14));
                 tv.setBackground(g);
                 tv.setTextColor(Color.WHITE);
+                tv.setForeground(focusRing(Color.WHITE));
             } else {
                 tv.setTextColor(cText);
             }
@@ -1014,7 +1362,7 @@ public class MyImeService extends InputMethodService {
             if (i % cols == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setPadding(dp(4), 0, dp(4), 0);
+                row.setPadding(sidePad(), 0, sidePad(), 0);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
@@ -1051,6 +1399,7 @@ public class MyImeService extends InputMethodService {
                 g.setCornerRadius(dp(14));
                 tv.setBackground(g);
                 tv.setTextColor(Color.WHITE);
+                tv.setForeground(focusRing(Color.WHITE));
             } else {
                 tv.setTextColor(cText);
             }
@@ -1080,7 +1429,7 @@ public class MyImeService extends InputMethodService {
             if (i % 5 == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setPadding(dp(4), 0, dp(4), 0);
+                row.setPadding(sidePad(), 0, sidePad(), 0);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
@@ -1276,12 +1625,12 @@ public class MyImeService extends InputMethodService {
                 if (i % perRow == 0) {
                     row = new LinearLayout(this);
                     row.setOrientation(LinearLayout.HORIZONTAL);
-                    row.setPadding(dp(4), 0, dp(4), 0);
+                    row.setPadding(sidePad(), 0, sidePad(), 0);
                     list.addView(row, new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
                 }
                 final String p = phrases.get(i);
-                TextView b = key(p.length() > 8 ? p.substring(0, 8) + "…" : p, null, 2,
+                TextView b = key(p.length() > 8 ? p.substring(0, 8) + "…" : p, null, tv ? 6 : 2,
                         v -> commitPlain(p));
                 b.setTextSize(14);
                 b.setOnLongClickListener(v -> {
@@ -1292,8 +1641,17 @@ public class MyImeService extends InputMethodService {
                     return true;
                 });
                 row.addView(b);
+                // 遥控器没有长按：电视上直接给一个删除键，不然常用语删不掉
+                if (tv) {
+                    row.addView(grayKey("×", 1, v -> {
+                        removePhrase(p);
+                        Toast.makeText(this, "已删除这条常用语", Toast.LENGTH_SHORT).show();
+                        buildKeyboard();
+                        updateCandidates();
+                    }));
+                }
             }
-            if (row != null && phrases.size() % perRow != 0) row.addView(spacer(2));
+            if (row != null && phrases.size() % perRow != 0) row.addView(spacer(tv ? 7 : 2));
         }
         sv.addView(list);
         keyboardArea.addView(sv, new LinearLayout.LayoutParams(
@@ -1594,9 +1952,11 @@ public class MyImeService extends InputMethodService {
         for (int i = 0; i < HEIGHT_VALUES.length; i++) {
             final int idx = i;
             row.addView(tile(idx == 0 ? "▁" : (idx == 1 ? "▄" : "█"),
-                    HEIGHT_NAMES[i], HEIGHT_VALUES[i] == keyHeight, v -> {
+                    HEIGHT_NAMES[i], HEIGHT_VALUES[i] * heightBoost / 100 == keyHeight, v -> {
                         keyHeight = HEIGHT_VALUES[idx];
                         prefs.edit().putInt(KEY_HEIGHT, keyHeight).apply();
+                        // 电视上存的是标准值，实际高度按电视档位放大
+                        keyHeight = keyHeight * heightBoost / 100;
                         buildKeyboard();
                         updateCandidates();
                     }));
@@ -2095,7 +2455,7 @@ public class MyImeService extends InputMethodService {
             if (i % 4 == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setPadding(dp(4), 0, dp(4), 0);
+                row.setPadding(sidePad(), 0, sidePad(), 0);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));

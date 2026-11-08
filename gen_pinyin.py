@@ -5,6 +5,9 @@
 来源：
   - rime-ice cn_dicts/8105.dict.yaml（单字，带字频）
   - rime-ice cn_dicts/base.dict.yaml（华宇野风 + THUOCL 等，多字词为主）
+  - rime-ice cn_dicts/ext.dict.yaml（扩展词，补专业词 / 地名 / 人名）
+  - rime-ice cn_dicts/tencent.dict.yaml（腾讯词向量词表，覆盖面最广，无词频）
+  - rime-ice cn_dicts/41448.dict.yaml（大字库补充字）
   - rime-ice cn_dicts/others.dict.yaml（补充词，无权重）
   - pinyin_extra.tsv：自建词库（地方名 / 游戏 / 网络等），第一次运行时从旧
     pinyin_words.tsv 自动备份出来
@@ -21,35 +24,52 @@ Java 端读的时候会去掉空格得到全拼（前缀匹配），同时拿音
 import argparse
 import math
 import os
+import sys
 import urllib.request
 from collections import defaultdict
 
 BASE = "https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/"
-FILES = ["8105.dict.yaml", "base.dict.yaml", "others.dict.yaml"]
+FILES = ["8105.dict.yaml", "base.dict.yaml", "ext.dict.yaml",
+         "tencent.dict.yaml", "41448.dict.yaml", "others.dict.yaml"]
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "app", "src", "main", "assets", "pinyin_words.tsv")
 MAX_WEIGHT = 15000
 MAX_CODE_LEN = 42
 # 每个词长档的条数上限：常用词按权重从高到低取，生僻的扔掉
-QUOTA = {1: 25000, 2: 35000, 3: 28000, 4: 18000, 5: 7000, 6: 7000}
+QUOTA = {1: 30000, 2: 68000, 3: 55000, 4: 42000, 5: 18000, 6: 18000}
+# 没有词频的词表（tencent / others）统一给这个权重：能查到，但排在带频次的词后面
+FLOOR_WEIGHT = 30
 
 
 def download(dict_dir):
+    """下载缺的词表；已存在但明显偏小（上次被截断）的也重下。"""
     os.makedirs(dict_dir, exist_ok=True)
     for name in FILES:
         path = os.path.join(dict_dir, name)
-        if os.path.exists(path) and os.path.getsize(path) > 200000:
+        if os.path.exists(path) and os.path.getsize(path) > 5000:
             continue
         url = BASE + name
-        print("下载", url)
-        try:
-            with urllib.request.urlopen(url, timeout=600) as r:
-                data = r.read()
-            with open(path, "wb") as f:
-                f.write(data)
-            print("  %.1f MB" % (len(data) / 1024.0 / 1024.0))
-        except Exception as e:
-            print("  失败：%s（%s）" % (name, e))
+        for attempt in range(1, 4):
+            print("下载 %s（第 %d 次）" % (name, attempt))
+            try:
+                with urllib.request.urlopen(url, timeout=900) as r:
+                    want = int(r.headers.get("Content-Length") or 0)
+                    data = r.read()
+                if want and len(data) != want:
+                    print("  只拿到 %d/%d 字节，重试" % (len(data), want))
+                    continue
+                if len(data) < 5000:
+                    print("  文件太小，重试")
+                    continue
+                with open(path, "wb") as f:
+                    f.write(data)
+                print("  %.1f MB" % (len(data) / 1024.0 / 1024.0))
+                break
+            except Exception as e:
+                print("  失败：%s" % e)
+        else:
+            print("  %s 放弃了，跳过" % name)
+
 
 
 def read_rime(path):
@@ -96,9 +116,14 @@ def ok_word(word):
     return True
 
 
-def scale(rows):
-    """按 log 压到 0–MAX_WEIGHT，避免 8105 的千万级字频把词组全压死。"""
-    top = max((w for _, _, w in rows), default=0)
+def scale(rows, top=None):
+    """按 log 压到 0–MAX_WEIGHT，避免 8105 的千万级字频把词组全压死。
+
+    top 是所有带词频词表的全局最大值：几张表量级差很多，必须放在一个尺子上压，
+    否则 tencent 那种没有词频的表会把顺序搅乱。
+    """
+    if top is None:
+        top = max((w for _, _, w in rows), default=0)
     if top <= 0:
         return [(wd, sy, 1) for wd, sy, _ in rows]
     denom = math.log(1 + top)
@@ -114,15 +139,28 @@ def main():
 
     download(args.dict_dir)
 
+    paths = [os.path.join(args.dict_dir, name) for name in FILES]
+
+    # 第一遍只求全局最大词频，不留在内存里（几个词表加起来上百万行）
+    top = 0
+    for path in paths:
+        for _, _, w in read_rime(path):
+            if w > top:
+                top = w
+    print("全局最大词频 %d" % top)
+
     # key = (无空格全拼, 词) -> [音节列表, 权重]
     merged = {}
 
-    for name in FILES:
-        rows = read_rime(os.path.join(args.dict_dir, name))
+    for path in paths:
+        rows = read_rime(path)
         if not rows:
             continue
-        rows = scale(rows)
-        for word, syl, weight in rows:
+        # 有词频的放一个尺子上压；没词频的（tencent / others）统一给地板权重，
+        # 保证能查到，但不抢常用词的位置
+        weighted = [(w, s, x) for (w, s, x) in rows if x > 0]
+        plain = [(w, s, FLOOR_WEIGHT) for (w, s, x) in rows if x <= 0]
+        for word, syl, weight in scale(weighted, top) + plain:
             syl = [x for x in (norm_syllable(s) for s in syl) if x]
             if not syl or not ok_word(word):
                 continue
@@ -135,7 +173,7 @@ def main():
                 merged[key] = [syl, weight]
             elif weight > old[1]:
                 old[1] = weight
-        print("%s：累计 %d 条" % (name, len(merged)))
+        print("%s：累计 %d 条" % (os.path.basename(path), len(merged)))
 
     # 自建词库：权重以它为准，音节信息优先用 rime 的
     extra = os.path.join(HERE, "pinyin_extra.tsv")
