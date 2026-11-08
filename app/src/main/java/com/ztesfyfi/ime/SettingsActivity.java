@@ -308,6 +308,7 @@ public class SettingsActivity extends Activity {
         });
         box.addView(touchable(syncNow));
         box.addView(info("同步完再弹出键盘就生效（键盘会自动重新加载词频和自造词）。\n"
+                + "键盘里也能同步：首行「设置」→ 面板里的「同步数据」，进度和结果会显示在面板标题上。\n"
                 + "第一次用：一台设备先同步一次把本机数据传上去，另一台再同步就会合并下来。"));
 
         section(box, tv ? "电视上怎么用" : "怎么启用");

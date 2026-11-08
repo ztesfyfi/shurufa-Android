@@ -187,7 +187,8 @@ public class MyImeService extends InputMethodService {
     /** 首行工具栏 + 设置面板的图标。 */
     private static final String[][] PANEL_ITEMS = {
             {"⚙️", "设置"}, {"💬", "常用语"}, {"📋", "剪贴板"}, {"🎤", "语音输入"}, {"🎨", "皮肤"},
-            {"🧩", "主题布局"}, {"✳️", "符号"}, {"😊", "表情"}, {"⌨️", "输入方式"}, {"ℹ️", "关于"}};
+            {"🧩", "主题布局"}, {"✳️", "符号"}, {"😊", "表情"}, {"⌨️", "输入方式"}, {"🔄", "同步数据"},
+            {"ℹ️", "关于"}};
 
     /** 输入方式面板。 */
     private static final String[][] INPUT_MODES = {
@@ -1109,8 +1110,65 @@ public class MyImeService extends InputMethodService {
             case 6: openSymbols(); break;
             case 7: openEmoji(); break;
             case 8: openImePanel(); break;
+            case 9: doCloudSync(); break;
             default: openAbout(); break;
         }
+    }
+
+    // ---------------- 键盘内云同步 ----------------
+
+    /** 同步正在进行：避免连点触发多次合并（KV 同一键每秒只能写一次）。 */
+    private boolean syncing = false;
+    /** 同步结果先临时顶在标题栏上，几秒后再还原成面板标题。 */
+    private final Runnable restorePanelTitle = () -> {
+        if (page == PAGE_PANEL && titleView != null) {
+            titleView.setTextColor(cText);
+            titleView.setText(pageTitle());
+        }
+    };
+
+    /**
+     * 面板里点「同步数据」：一键把词频/常用语/自造词跟云端双向合并。
+     * 成功和失败都给明确反馈——标题栏写结果，Toast 再提示一次（面板挡住键盘时也能看见）。
+     */
+    private void doCloudSync() {
+        if (syncing) {
+            Toast.makeText(this, "正在同步，稍等一下", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String url = prefs.getString("cf_url", "").trim();
+        String token = prefs.getString("cf_token", "").trim();
+        if (url.isEmpty() || token.isEmpty()) {
+            Toast.makeText(this, "还没配置：先去设置里填 Worker 网址和 Token", Toast.LENGTH_LONG).show();
+            openSettings();
+            return;
+        }
+        syncing = true;
+        showSyncBanner("⏳ 正在同步…", false);
+        Toast.makeText(this, "正在同步…", Toast.LENGTH_SHORT).show();
+        SyncClient.syncAsync(this, (ok, msg) -> {
+            syncing = false;
+            if (ok) {
+                // 云端数据已经写回 prefs，立刻换到内存：不用等下次弹键盘
+                loadUserFreq();
+                loadUserWords();
+                SyncClient.reloadNeeded = false;
+                showSyncBanner("✅ " + msg, true);
+            } else {
+                showSyncBanner("❌ 同步失败：" + msg, false);
+            }
+            Toast.makeText(this, (ok ? "✅ " : "❌ ") + msg,
+                    ok ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+        });
+    }
+
+    /** 标题栏临时显示同步进度/结果；6 秒后自己退回面板标题。 */
+    private void showSyncBanner(String text, boolean ok) {
+        if (page != PAGE_PANEL || titleView == null) return;
+        titleView.setTextColor(ok ? cAccent : Color.parseColor("#D9534F"));
+        titleView.setText(text);
+        uiHandler.removeCallbacks(restorePanelTitle);
+        uiHandler.postDelayed(restorePanelTitle, 6000);
     }
 
     private void switchInputMode(String key) {
@@ -1354,10 +1412,15 @@ public class MyImeService extends InputMethodService {
     /** 设置面板：两行，每行 5 个。整块高度与键盘一致（4 行按键）。 */
     private void buildPanelPage() {
         int rowH = keyHeight * 3 / 2;
+        // 6 列 2 行：跟「输入方式」面板一致，多出来的一格留空
         for (int r = 0; r < 2; r++) {
             LinearLayout row = panelRow(rowH);
-            for (int c = 0; c < 5; c++) {
-                final int idx = r * 5 + c;
+            for (int c = 0; c < 6; c++) {
+                final int idx = r * 6 + c;
+                if (idx >= PANEL_ITEMS.length) {
+                    row.addView(blankTile());
+                    continue;
+                }
                 row.addView(tile(PANEL_ITEMS[idx][0], PANEL_ITEMS[idx][1], false,
                         v -> onPanelItem(idx)));
             }

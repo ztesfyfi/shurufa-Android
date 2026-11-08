@@ -125,6 +125,36 @@ https://rime-sync.你的账号.workers.dev
 
 5. 保存后，Worker 会自动重新部署一下，等 10 秒
 
+### 变量名速查（最容易填错的地方）
+
+这两个名字是**代码里直接读的**（`env.RIME_KV` / `env.SYNC_TOKEN`），大小写都不能变，
+填错一个字母等于没设。
+
+| 用途 | 在 Cloudflare 里选什么类型 | 变量名 / Name | 值 / Value |
+|---|---|---|---|
+| 存文件的 KV | **KV Namespace** 绑定 | `RIME_KV` | 选第一步建的 namespace（如 `rime-kv`） |
+| 同步密码 | **Secret**（或 Text，等价） | `SYNC_TOKEN` | 你自己编的随机串，跟手机端填的一致 |
+
+**改还是加？**
+
+- 第一次部署 / 列表里还没有这两项 → 点 `Add` 新建
+- 列表里已经有了 → 点那一行的 `Edit` 改
+  - `RIME_KV`：通常只改它指向的 namespace，变量名本身别动
+  - `SYNC_TOKEN`：Secret 的原值**看不到**，`Edit` 只能填新值覆盖；换密码后记得把手机设置页、`clients/` 里三个脚本一起改掉
+
+**想生成一个够强的密码**
+
+```bash
+python -c "import secrets;print(secrets.token_hex(24))"
+```
+
+输出 48 位十六进制，直接粘进去。
+
+**保存后怎么确认对了**
+
+- 浏览器打开 Worker 首页，输入 `SYNC_TOKEN`，能看到文件列表 → 两项都对
+- 或 `curl "https://你的域名/api/health" -H "Authorization: Bearer 你的token"` → 返回 `{"ok":true,...}`
+
 ---
 
 ## 第六步：验证部署成功
@@ -206,6 +236,50 @@ bash clients/macos/sync.sh
 
 ---
 
+## 可选：换成自己的域名
+
+`xxx.workers.dev` 能用，但不好记。可以挂自己的域名，**Worker 代码一行都不用改**——
+它只按路径匹配（`/api/files/...`、`/api/manifest`…），不看域名；客户端也只是在网址后面拼
+`/api/files/myime-prefs.txt`。所以换域名只需要改「填网址」这一处。
+
+### 做法一：自定义子域（推荐，零改动）
+
+前提：域名的 DNS 托管在 Cloudflare（NS 指过去，不是随便一个外部域名指过来）。
+
+1. 控制台 → `Workers & Pages` → 选中你的 Worker
+2. `Settings` → **Domains & Routes**（域名与路由）→ `Add` → **Custom Domain**
+3. 填 `sync.你的域名.com` → 保存
+4. 等 1–2 分钟，Cloudflare 会自动建 DNS 记录并签发证书
+
+然后把各端的网址换成：
+
+```
+https://sync.你的域名.com
+```
+
+浏览器直接打开这个域名，还是原来那个「RIME 配置同步」网页。
+
+### 做法二：挂到已有域名的子路径
+
+比如想用 `https://example.com/myime`，用 **Route**：模式填 `example.com/myime/*`，
+该主机名要有一条**开启代理（橙色云）**的 DNS 记录。
+
+> ⚠️ 这条路要改 Worker：现在代码是从路径开头匹配 `/api/files/`，
+> 前面多一段 `/myime` 就匹配不上，会返回 404。
+> 需要把 `worker/index.js` 里
+> `const m = p.match(/^\/api\/files\/(.+)$/);`
+> 改成允许前缀（或用 `p.indexOf('/api/files/')` 截取），重新部署一次。
+
+### 注意事项
+
+- 必须 `https`：Android 9+ 默认禁止明文 HTTP，客户端也只接受 http/https 开头
+- 只填到域名，**不要带结尾 `/`**（带了会自动去掉），更不要填成 `.../api/files/...`
+- 原来的 `workers.dev` 可以继续用，两者并存，KV 数据和 Token 都是同一份
+- 换域名不影响鉴权：`SYNC_TOKEN` 不变
+- `clients/` 里 macOS / Windows / Android 三个脚本的 `BASE_URL` 同样改一下就行
+
+---
+
 ## 日常怎么用
 
 ### 改短语库（最常用）
@@ -238,7 +312,9 @@ bash clients/macos/sync.sh
 |---|---|---|
 | 提示「连不上云端」 | 网址写错、或 Worker 被删了 | 浏览器打开 worker 网址确认能访问 |
 | 网页输入密码后提示「密码不对」 | `SYNC_TOKEN` 填错 | 回第五步重新设置，注意别有空格 |
-| 显示 500「KV 未绑定」 | 变量名不是 `RIME_KV` | 回第四步，一个字一个字对 |
+| 手机端提示「Token 不对（云端返回 401）」 | `SYNC_TOKEN` 不一致或复制时多了空格/换行 | 两端用同一个值，重新完整复制一次 |
+| 显示 500「KV 未绑定」 | 变量名不是 `RIME_KV`，或类型选成了 Text（值里填了 `rime-kv` 这个字符串） | 回第四步：类型必须是 **KV Namespace** 绑定，变量名一字不差 |
+| 自定义域名打开是 404 | 用了子路径但 Worker 没改匹配规则，或 DNS 没开代理 | 见「换成自己的域名」；子域方式不需要改代码 |
 | 同步成功但输入法没变化 | 没重新部署 | 右键图标 → 重新部署 |
 | 中文变乱码 | 文件编码不对 | 用 VS Code 另存为 UTF-8（无 BOM） |
 | 提示写入失败 | 同一个文件 1 秒内改了两次 | 等 2 秒重试（KV 限制同一键每秒写 1 次） |
