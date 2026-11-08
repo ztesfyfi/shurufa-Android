@@ -441,7 +441,8 @@ public class MyImeService extends InputMethodService {
         composingView.setElevation(dp(6));
         FrameLayout.LayoutParams chipLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, dp(24 * heightBoost / 100));
-        chipLp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL;
+        chipLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
+        chipLp.leftMargin = dp(8);
         codeStrip.addView(composingView, chipLp);
         composingView.setVisibility(View.GONE);
         // 九键：点胶囊切换拼音组合（de → fen → …）
@@ -498,8 +499,9 @@ public class MyImeService extends InputMethodService {
 
         // 倒三角：显示更多待选词（没输入时才用来收起键盘）
         TextView moreBtn = new TextView(this);
-        moreBtn.setText("▾");
-        moreBtn.setTextSize(15);
+        moreBtn.setText("∨");
+        moreBtn.setTextSize(18);
+        moreBtn.setMinWidth(dp(42));
         moreBtn.setTextColor(cText);
         moreBtn.setGravity(Gravity.CENTER);
         moreBtn.setOnClickListener(v -> {
@@ -2855,8 +2857,39 @@ public class MyImeService extends InputMethodService {
 
     /** 更多候选：当前编码的全部候选铺成 4 列网格，点一个上屏并回到键盘。 */
     private void buildMorePage() {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), freqModel);
+        String rawCode = composing.toString();
+        List<Dictionary.Entry> hits;
+        if ("pinyin9".equals(mode)) {
+            List<String> combos = dict.t9Combos(rawCode);
+            String pinyinCode = t9Combo.isEmpty()
+                    ? (combos.isEmpty() ? "" : combos.get(0).replace(" ", ""))
+                    : t9Combo.replace(" ", "");
+            hits = pinyinCode.isEmpty()
+                    ? dict.lookup(mode, rawCode, freqModel)
+                    : dict.lookup("pinyin", pinyinCode, freqModel);
+        } else {
+            hits = dict.lookup(mode, queryCode(rawCode), freqModel);
+        }
+        // 拼音逐字候选也进入完整候选页。
+        if ("pinyin".equals(mode) && rawCode.length() >= 2) {
+            int cut = syllableCut(rawCode);
+            if (cut > 0 && cut < rawCode.length()) {
+                List<Dictionary.Entry> singles = dict.singleChars(rawCode.substring(0, cut), freqModel);
+                java.util.HashSet<String> seen = new java.util.HashSet<>();
+                List<Dictionary.Entry> merged = new ArrayList<>();
+                boolean chaining = wordLearnChars.length() > 0;
+                if (chaining) {
+                    for (Dictionary.Entry e : singles) if (seen.add(e.word)) merged.add(e);
+                }
+                for (Dictionary.Entry e : hits) if (seen.add(e.word)) merged.add(e);
+                if (!chaining) {
+                    for (Dictionary.Entry e : singles) if (seen.add(e.word)) merged.add(e);
+                }
+                hits = merged;
+            }
+        }
         ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(false);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = null;
@@ -3219,18 +3252,11 @@ public class MyImeService extends InputMethodService {
         if (singles != null && chaining) show.addAll(singles);
         show.addAll(hits);
         if (singles != null && !chaining) show.addAll(singles);
-        // 去重 + 限量
+        // 去重但不在查询层截断；常驻候选栏只渲染前 50 个，展开页使用完整集合。
         List<Dictionary.Entry> uniq = new ArrayList<>();
+        java.util.HashSet<String> seenWords = new java.util.HashSet<>();
         for (Dictionary.Entry e : show) {
-            boolean dup = false;
-            for (Dictionary.Entry h : uniq) {
-                if (h.word.equals(e.word)) {
-                    dup = true;
-                    break;
-                }
-            }
-            if (!dup) uniq.add(e);
-            if (uniq.size() >= 30) break;
+            if (seenWords.add(e.word)) uniq.add(e);
         }
         show = uniq;
         // 词库还在后台解析：给一句话说明，而不是让候选栏空着像坏了
@@ -3247,7 +3273,8 @@ public class MyImeService extends InputMethodService {
                     LinearLayout.LayoutParams.MATCH_PARENT));
             return;
         }
-        for (int i = 0; i < show.size(); i++) {
+        int visibleCount = Math.min(50, show.size());
+        for (int i = 0; i < visibleCount; i++) {
             Dictionary.Entry e = show.get(i);
             TextView tv = new TextView(this);
             tv.setText(e.word);
