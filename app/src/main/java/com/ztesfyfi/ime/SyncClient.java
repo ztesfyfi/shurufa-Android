@@ -103,7 +103,7 @@ final class SyncClient {
             } else if (code == 404) {
                 cloudHasData = false;    // 云端还没传过，第一次同步
             } else if (code == 401) {
-                throw new IllegalStateException("云端要求校验（401）：这个 Worker 设了 SYNC_TOKEN，Token 要么填对要么去 Cloudflare 删掉它");
+                throw new IllegalStateException("云端校验失败（401）：请核对 Cloudflare 的 SYNC_TOKEN 与本机 Token 是否完全一致，并确认修改 Secret 后已点击 Deploy。只需填写 Token 本体；新版本也兼容误带 Bearer 前缀的填写方式。");
             } else {
                 throw new IllegalStateException("读取云端失败（HTTP " + code + "）"
                         + snippet(get));
