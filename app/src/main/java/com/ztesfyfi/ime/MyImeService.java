@@ -511,7 +511,8 @@ public class MyImeService extends InputMethodService {
                 requestHideSelf(0);
             }
         });
-        candidateBarWrap.addView(moreBtn, new LinearLayout.LayoutParams(dp(34),
+        // 下拉键独立于 HorizontalScrollView，固定占据最右侧，不参与候选横向滚动。
+        candidateBarWrap.addView(moreBtn, new LinearLayout.LayoutParams(dp(42),
                 LinearLayout.LayoutParams.MATCH_PARENT));
         // 卡片比这一行略高，盖住键盘上沿一点点，形成浮起的一行
         headerBox.setClipChildren(false);
