@@ -253,27 +253,62 @@ public class SettingsActivity extends Activity {
         box.addView(touchable(importSkin));
         box.addView(info("导入后会自动切换到这套皮肤，并记住它；在皮肤页长按可删除。"));
 
-        section(box, "Cloudflare 同步（参数先保存，同步逻辑后续接入）");
+        section(box, "Cloudflare 同步");
+        box.addView(info("把「词频 / 常用语 / 自造词」同步到 Cloudflare，多台设备共用一套打字习惯。\n"
+                + "先在 Cloudflare 部署本项目 cloudflare-sync/worker 里的 Worker（见那份 README），"
+                + "把 Worker 网址和 SYNC_TOKEN 填到这里。\n"
+                + "同步是双向合并：词频取两边大的、常用语和自造词取并集，两台设备谁都不会覆盖谁。"));
         EditText url = new EditText(this);
         url.setHint("Worker 地址，例如 https://xxx.workers.dev");
         url.setText(prefs.getString("cf_url", ""));
         url.setBackground(editBoxBg());
         box.addView(url);
         EditText token = new EditText(this);
-        token.setHint("Token");
+        token.setHint("Token（Worker 里的 SYNC_TOKEN）");
         token.setText(prefs.getString("cf_token", ""));
         token.setBackground(editBoxBg());
         box.addView(token);
+
+        final TextView cfStatus = new TextView(this);
+        cfStatus.setTextSize(13);
+        cfStatus.setPadding(0, dp(4), 0, dp(8));
+        cfStatus.setText(SyncClient.lastSyncText(prefs));
+        box.addView(cfStatus);
+
         Button save = new Button(this);
         save.setText("保存同步设置");
         save.setOnClickListener(v -> {
             prefs.edit()
-                    .putString("cf_url", url.getText().toString())
-                    .putString("cf_token", token.getText().toString())
+                    .putString("cf_url", url.getText().toString().trim())
+                    .putString("cf_token", token.getText().toString().trim())
                     .apply();
             Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
         });
         box.addView(touchable(save));
+
+        Button syncNow = new Button(this);
+        syncNow.setText("立即同步（双向合并）");
+        syncNow.setOnClickListener(v -> {
+            // 顺手把输入框里的值存下来，避免改了没点保存就同步
+            prefs.edit()
+                    .putString("cf_url", url.getText().toString().trim())
+                    .putString("cf_token", token.getText().toString().trim())
+                    .apply();
+            syncNow.setEnabled(false);
+            syncNow.setText("同步中…");
+            cfStatus.setTextColor(ACCENT);
+            cfStatus.setText("正在连接云端…");
+            SyncClient.syncAsync(this, (ok, msg) -> {
+                syncNow.setEnabled(true);
+                syncNow.setText("立即同步（双向合并）");
+                cfStatus.setText((ok ? "✅ " : "❌ ") + msg);
+                cfStatus.setTextColor(ok ? ACCENT : Color.parseColor("#D9534F"));
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            });
+        });
+        box.addView(touchable(syncNow));
+        box.addView(info("同步完再弹出键盘就生效（键盘会自动重新加载词频和自造词）。\n"
+                + "第一次用：一台设备先同步一次把本机数据传上去，另一台再同步就会合并下来。"));
 
         section(box, tv ? "电视上怎么用" : "怎么启用");
         if (tv) {

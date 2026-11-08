@@ -254,6 +254,34 @@ public class Dictionary {
         return charPinyin.get(c);
     }
 
+    /**
+     * 有没有编码完全一样的词条。
+     * 拼音「逐字选择」靠它判断：youhuashi 一个整词都没有，就该切成 you/hua/shi 一个个选。
+     */
+    public boolean hasExactCode(String code) {
+        if (code == null || code.isEmpty()) return false;
+        List<Entry> bucket = pinyinBuckets.get(code.charAt(0));
+        if (bucket == null) return false;
+        for (Entry e : bucket) {
+            if (e.code.equals(code)) return true;
+        }
+        return false;
+    }
+
+    /** 这个音节能出哪些单字（按权重），给「逐字选择」铺候选。 */
+    public List<Entry> singleChars(String code) {
+        List<Entry> out = new ArrayList<>();
+        if (code == null || code.isEmpty()) return out;
+        List<Entry> bucket = pinyinBuckets.get(code.charAt(0));
+        if (bucket == null) return out;
+        for (Entry e : bucket) {
+            if (e.word.length() == 1 && e.code.equals(code)) out.add(e);
+        }
+        out.sort((a, b) -> Integer.compare(b.weight, a.weight));
+        if (out.size() > 12) return new ArrayList<>(out.subList(0, 12));
+        return out;
+    }
+
     private void buildCharPinyin() {
         Map<Character, Entry> best = new HashMap<>();
         for (Entry e : pinyin) {

@@ -120,8 +120,12 @@ public class MyImeService extends InputMethodService {
     /** 与上面一一对应的音节，用空格分开，如 you hua shi。 */
     private final StringBuilder wordLearnCode = new StringBuilder();
     private long wordLearnAt = 0;
-    /** 两次单字上屏间隔超过这个时间就不算同一次组词。 */
-    private static final long WORD_LEARN_GAP = 5000;
+    /**
+     * 两次单字上屏间隔超过这么久就不算同一次组词。
+     * 给得宽一点：选完一个字再去打下一个拼音，正常情况下 10 秒内打不完。
+     * 真正的断句靠空格/标点/回删/整词上屏来判定。
+     */
+    private static final long WORD_LEARN_GAP = 90000;
     private static final String USER_WORDS_KEY = "user_words";
     /** 自造词上限，超了先丢最早收的。 */
     private static final int USER_WORDS_MAX = 1500;
@@ -129,6 +133,8 @@ public class MyImeService extends InputMethodService {
     private final java.util.LinkedHashMap<String, String> userWords = new java.util.LinkedHashMap<>();
     private long learnToastAt = 0;
     private final StringBuilder composing = new StringBuilder();
+    /** 拼音逐字选择：这次上屏只吃掉前几个字母（0 = 整串都吃掉）。 */
+    private int composingCut = 0;
 
     private int keyHeight = 56;
     /** 电视模式：没有触摸屏，全靠遥控器方向键，键位要更大、可聚焦、有焦点框。 */
@@ -703,8 +709,15 @@ public class MyImeService extends InputMethodService {
         assocBase = "";
         // 上次没上屏的编码不留到这次，重新进入键盘一律从干净状态开始
         composing.setLength(0);
+        composingCut = 0;
         assocChain = "";
         clearWordLearn();
+        // 刚做过云同步：把内存里的词频和自造词换成本地新数据
+        if (SyncClient.reloadNeeded) {
+            SyncClient.reloadNeeded = false;
+            loadUserFreq();
+            loadUserWords();
+        }
         stopVoice();
         voiceStatus = "";
         voicePartial = "";
@@ -1906,9 +1919,9 @@ public class MyImeService extends InputMethodService {
         saveUserWords();
         // 一句话里逐字打会连续造好几个词，Toast 限流，8 秒最多一条
         long now = SystemClock.elapsedRealtime();
-        if (now - learnToastAt > 8000) {
+        if (now - learnToastAt > 2500) {
             learnToastAt = now;
-            Toast.makeText(this, "已记住新词：" + word, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "已组词并记住：" + word, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -2717,6 +2730,7 @@ public class MyImeService extends InputMethodService {
         }
         if (composing.length() > 0) {
             composing.deleteCharAt(composing.length() - 1);
+            composingCut = 0;
             updateCandidates();
         } else if (ic != null) {
             ic.deleteSurroundingText(1, 0);
@@ -2728,18 +2742,33 @@ public class MyImeService extends InputMethodService {
     private void commit(String text) {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(text, 1);
+        int cut = composingCut;
+        composingCut = 0;
         String codeBefore = composing.toString();
-        composing.setLength(0);
+        // 逐字选择：只吃掉这一个音节的编码，剩下的接着选
+        String sylCode = codeBefore;
+        if (cut > 0 && cut <= composing.length()) {
+            sylCode = composing.substring(0, cut);
+            composing.delete(0, cut);
+        } else {
+            composing.setLength(0);
+        }
+        boolean more = composing.length() > 0;
         associating = false;
         assocBase = "";
         assocChain = "";
         learnCommit(text);
         // 拼音逐字上屏 → 攒成一个词收进用户词库（下次能整词打出来）
-        learnNewWord(text, codeBefore);
+        learnNewWord(text, sylCode);
         if (isChineseWord(text)) {
             bumpFreq(text);
-            assocChain = text;
-            showAssociation(text);
+            if (more) {
+                // 还有编码没选完：直接铺下一音节的候选，不打断
+                updateCandidates();
+            } else {
+                assocChain = text;
+                showAssociation(text);
+            }
         } else {
             updateCandidates();
         }
@@ -2749,6 +2778,7 @@ public class MyImeService extends InputMethodService {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(s, 1);
         composing.setLength(0);
+        composingCut = 0;
         associating = false;
         assocSteps = 0;
         clearWordLearn();
@@ -2801,6 +2831,7 @@ public class MyImeService extends InputMethodService {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(w, 1);
         composing.setLength(0);
+        composingCut = 0;
         clearWordLearn();
         // 联想上屏也进高频词：片段本身记一次，连起来的那整句也记一次（对齐词库词条）
         bumpFreq(w);
@@ -2917,7 +2948,21 @@ public class MyImeService extends InputMethodService {
 
     /** 按编码铺候选词。 */
     private void candidateView(String code) {
+        composingCut = 0;
         List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(code), userFreq);
+        // 拼音「逐字选择」：youhuashi 这种整串一个候选都没有的，按音节切开只给第一音节的单字。
+        // 选完一个字，剩下的编码留着，下一音节的候选会自己出来。
+        // 只在「一个候选都没有」时启用，否则打到 youh 时会把「优化」这类半截词挤掉。
+        if ("pinyin".equals(mode) && hits.isEmpty() && code.length() >= 2) {
+            int cut = syllableCut(code);
+            if (cut > 0 && cut < code.length()) {
+                List<Dictionary.Entry> singles = dict.singleChars(code.substring(0, cut));
+                if (!singles.isEmpty()) {
+                    composingCut = cut;
+                    hits = singles;
+                }
+            }
+        }
         for (Dictionary.Entry e : hits) {
             TextView tv = new TextView(this);
             tv.setText(e.word);
@@ -2930,6 +2975,18 @@ public class MyImeService extends InputMethodService {
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
         }
+    }
+
+    /**
+     * 从长到短试，找出第一个音节的长度：youhuashi → 3（you）。
+     * 用「这个前缀能不能出单字」当判据，简单又够准（词库里没有 y / yo 这种单字编码）。
+     */
+    private int syllableCut(String code) {
+        int max = Math.min(6, code.length());
+        for (int len = max; len >= 1; len--) {
+            if (!dict.singleChars(code.substring(0, len)).isEmpty()) return len;
+        }
+        return 0;
     }
 
     /** 顶部那一行到底显示哪一个：工具栏 / 候选栏 / 面板标题。 */
