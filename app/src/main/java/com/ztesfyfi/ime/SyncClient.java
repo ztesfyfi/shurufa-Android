@@ -76,8 +76,8 @@ final class SyncClient {
         SharedPreferences sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
         String base = trim(sp.getString(KEY_URL, ""));
         String token = trim(sp.getString(KEY_TOKEN, ""));
-        if (base.isEmpty() || token.isEmpty()) {
-            throw new IllegalStateException("先填 Worker 网址和 Token");
+        if (base.isEmpty()) {
+            throw new IllegalStateException("先填 Worker 网址（Token 可以不填）");
         }
         if (!base.startsWith("https://") && !base.startsWith("http://")) {
             throw new IllegalStateException("网址要以 https:// 开头");
@@ -98,7 +98,7 @@ final class SyncClient {
             } else if (code == 404) {
                 cloudHasData = false;    // 云端还没传过，第一次同步
             } else if (code == 401) {
-                throw new IllegalStateException("Token 不对（云端返回 401）");
+                throw new IllegalStateException("云端要求校验（401）：这个 Worker 设了 SYNC_TOKEN，Token 要么填对要么去 Cloudflare 删掉它");
             } else {
                 throw new IllegalStateException("读取云端失败（HTTP " + code + "）"
                         + snippet(get));
@@ -211,7 +211,10 @@ final class SyncClient {
         c.setRequestMethod(method);
         c.setConnectTimeout(8000);
         c.setReadTimeout(10000);
-        c.setRequestProperty("Authorization", "Bearer " + token);
+        // 免密模式：Worker 没设 SYNC_TOKEN 时不该带空 Authorization 头
+        if (token != null && !token.isEmpty()) {
+            c.setRequestProperty("Authorization", "Bearer " + token);
+        }
         c.setRequestProperty("Accept", "text/plain");
         if ("PUT".equals(method)) c.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
         return c;

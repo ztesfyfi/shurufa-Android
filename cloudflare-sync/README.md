@@ -37,7 +37,7 @@
 
 ### 手机输入法（App 内建）怎么用
 
-1. 按下面第一到第六步把 Worker 部署好，记下网址和 `SYNC_TOKEN`
+1. 按下面第一到第六步把 Worker 部署好，记下网址（`SYNC_TOKEN` 可设可不设）
 2. 打开 App → 设置 → 最下面 **Cloudflare 同步** → 填网址和 Token
 3. 点「立即同步（双向合并）」
 
@@ -113,7 +113,15 @@ https://rime-sync.你的账号.workers.dev
 
 ---
 
-## 第五步：设置密码
+## 第五步：设置密码（可选，自己用可以跳过）
+
+> **这一整步都可以不做。** 不设 `SYNC_TOKEN` 就是**免密模式**：Worker 收到请求不校验，
+> 谁拿到这个网址谁都能读写。自己一个人用、网址又不公开（比如随手起的
+> `rime-sync-a7f3.你的账号.workers.dev`，或者挂在自己域名下），这样最省事，
+> App 里 Token 留空就行。
+>
+> 想稳一点再照下面设一个：多一层保险，代价是三个端都要填这个密码。
+> 注意网址是 `https://`，不要用 `http://`，否则密码在网络上是明文。
 
 1. 还在 **Settings** 页面，找 **Variables and Secrets**（变量和机密）
 2. 点 **Add**，Type 选 **Secret**（机密）
@@ -133,7 +141,7 @@ https://rime-sync.你的账号.workers.dev
 | 用途 | 在 Cloudflare 里选什么类型 | 变量名 / Name | 值 / Value |
 |---|---|---|---|
 | 存文件的 KV | **KV Namespace** 绑定 | `RIME_KV` | 选第一步建的 namespace（如 `rime-kv`） |
-| 同步密码 | **Secret**（或 Text，等价） | `SYNC_TOKEN` | 你自己编的随机串，跟手机端填的一致 |
+| 同步密码（可选） | **Secret**（或 Text，等价） | `SYNC_TOKEN` | 你自己编的随机串，跟手机端填的一致；**不设 = 免密模式** |
 
 **改还是加？**
 
@@ -153,6 +161,7 @@ python -c "import secrets;print(secrets.token_hex(24))"
 **保存后怎么确认对了**
 
 - 浏览器打开 Worker 首页，输入 `SYNC_TOKEN`，能看到文件列表 → 两项都对
+- 免密模式下：直接打开首页就该看到文件列表，不用输密码
 - 或 `curl "https://你的域名/api/health" -H "Authorization: Bearer 你的token"` → 返回 `{"ok":true,...}`
 
 ---
@@ -312,7 +321,7 @@ https://sync.你的域名.com
 |---|---|---|
 | 提示「连不上云端」 | 网址写错、或 Worker 被删了 | 浏览器打开 worker 网址确认能访问 |
 | 网页输入密码后提示「密码不对」 | `SYNC_TOKEN` 填错 | 回第五步重新设置，注意别有空格 |
-| 手机端提示「Token 不对（云端返回 401）」 | `SYNC_TOKEN` 不一致或复制时多了空格/换行 | 两端用同一个值，重新完整复制一次 |
+| 手机端提示「云端要求校验（401）」 | Worker 设了 `SYNC_TOKEN`，但 App 里 Token 空着或填错了 | 要么把 Token 填成一致，要么去 Cloudflare 删掉 `SYNC_TOKEN` 改成免密 |
 | 显示 500「KV 未绑定」 | 变量名不是 `RIME_KV`，或类型选成了 Text（值里填了 `rime-kv` 这个字符串） | 回第四步：类型必须是 **KV Namespace** 绑定，变量名一字不差 |
 | 自定义域名打开是 404 | 用了子路径但 Worker 没改匹配规则，或 DNS 没开代理 | 见「换成自己的域名」；子域方式不需要改代码 |
 | 同步成功但输入法没变化 | 没重新部署 | 右键图标 → 重新部署 |

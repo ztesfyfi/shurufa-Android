@@ -1137,9 +1137,9 @@ public class MyImeService extends InputMethodService {
             return;
         }
         String url = prefs.getString("cf_url", "").trim();
-        String token = prefs.getString("cf_token", "").trim();
-        if (url.isEmpty() || token.isEmpty()) {
-            Toast.makeText(this, "还没配置：先去设置里填 Worker 网址和 Token", Toast.LENGTH_LONG).show();
+        // Token 可以不填：Worker 没设 SYNC_TOKEN 时就是免密模式
+        if (url.isEmpty()) {
+            Toast.makeText(this, "还没配置：先去设置里填 Worker 网址（Token 可留空）", Toast.LENGTH_LONG).show();
             openSettings();
             return;
         }

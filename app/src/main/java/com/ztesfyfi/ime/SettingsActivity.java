@@ -257,14 +257,15 @@ public class SettingsActivity extends Activity {
         box.addView(info("把「词频 / 常用语 / 自造词」同步到 Cloudflare，多台设备共用一套打字习惯。\n"
                 + "先在 Cloudflare 部署本项目 cloudflare-sync/worker 里的 Worker（见那份 README），"
                 + "把 Worker 网址和 SYNC_TOKEN 填到这里。\n"
-                + "同步是双向合并：词频取两边大的、常用语和自造词取并集，两台设备谁都不会覆盖谁。"));
+                + "同步是双向合并：词频取两边大的、常用语和自造词取并集，两台设备谁都不会覆盖谁。\n"
+                + "自己用嫌麻烦可以完全不要密码：Cloudflare 里不要设 SYNC_TOKEN，Token 这里留空即可（走免密模式）。"));
         EditText url = new EditText(this);
         url.setHint("Worker 地址，例如 https://xxx.workers.dev");
         url.setText(prefs.getString("cf_url", ""));
         url.setBackground(editBoxBg());
         box.addView(url);
         EditText token = new EditText(this);
-        token.setHint("Token（Worker 里的 SYNC_TOKEN）");
+        token.setHint("Token（可留空：Worker 没设 SYNC_TOKEN 就免密）");
         token.setText(prefs.getString("cf_token", ""));
         token.setBackground(editBoxBg());
         box.addView(token);

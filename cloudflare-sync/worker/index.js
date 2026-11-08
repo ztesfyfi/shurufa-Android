@@ -78,8 +78,10 @@ export default {
 
     if (!env.RIME_KV) return json({ error: "KV 未绑定，请检查变量名是否为 RIME_KV" }, 500);
 
+    // 自用可以完全不要密码：没设 SYNC_TOKEN 这个变量就等于「免密模式」；
+    // 设了才校验，两种模式都不用改代码。
     const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
-    if (!env.SYNC_TOKEN || !constEq(token, env.SYNC_TOKEN)) {
+    if (env.SYNC_TOKEN && !constEq(token, env.SYNC_TOKEN)) {
       return json({ error: "unauthorized" }, 401);
     }
 
@@ -163,7 +165,7 @@ textarea{width:100%;height:340px;padding:11px;border:1px solid #d0d0d0;border-ra
 <h1>RIME 配置同步</h1>
 <p class="sub">在这里改完，三端下次同步就能拿到。改完记得点"保存当前文件"。</p>
 <div class="row">
-  <input type="password" id="token" placeholder="粘贴同步密码（只存本机浏览器）">
+  <input type="password" id="token" placeholder="同步密码（Worker 没设 SYNC_TOKEN 就留空，只存本机浏览器）">
   <button onclick="saveToken()">记住</button>
 </div>
 <div class="warn">KV 写入后各区域生效有延迟，保存后建议等 30 秒再让其他设备同步。</div>
@@ -182,12 +184,12 @@ var cur = "";
 function tok(){ return document.getElementById("token").value.trim(); }
 function setStatus(s){ document.getElementById("status").textContent = s; }
 function saveToken(){ localStorage.setItem("rime_token", tok()); loadList(); }
-function authH(){ return { Authorization: "Bearer " + tok() }; }
+// 免密模式下不带 Authorization 头也能用；服务端没设 SYNC_TOKEN 就不校验
+function authH(){ return tok() ? { Authorization: "Bearer " + tok() } : {}; }
 function loadList(){
-  if(!tok()) return;
   setStatus("加载中…");
   fetch("/api/manifest", { headers: authH() }).then(function(r){
-    if(r.status === 401){ setStatus("密码不对"); return null; }
+    if(r.status === 401){ setStatus("密码不对（这个 Worker 开了校验，需要填 SYNC_TOKEN）"); return null; }
     return r.json();
   }).then(function(d){
     if(!d) return;
@@ -237,5 +239,5 @@ function download(){
   URL.revokeObjectURL(a.href);
 }
 document.getElementById("token").value = localStorage.getItem("rime_token") || "";
-if(tok()) loadList();
+loadList();   // 免密模式下直接进，不用先输密码
 </script></body></html>`;
