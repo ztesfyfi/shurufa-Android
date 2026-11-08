@@ -213,7 +213,7 @@ public class MyImeService extends InputMethodService {
 
     /** 搜狗符号面板的 20 个分类，另起一页显示。 */
     private static final String[] SYMBOL_TABS = {
-            "常用", "中文", "英文", "网络", "数字", "角标", "序号", "音标", "拼音", "平假",
+            "常用", "中文", "英文", "网络", "数学", "角标", "序号", "音标", "拼音", "平假",
             "片假", "箭头", "特殊", "注音", "部首", "俄文", "希腊", "制表", "土音", "藏文"};
 
     private static final String[] SYMBOLS = {
@@ -221,7 +221,15 @@ public class MyImeService extends InputMethodService {
             "， 。 、 ； ： ？ ！ “ ” ‘ ’ （ ） 《 》 【 】 〔 〕 〖 〗 「 」 『 』 〈 〉 ﹏ … — ～ · 〃 々 〆 〇",
             ", . ? ! ; : ( ) [ ] { } < > / - _ + = & * # % @ ~ | $ ^",
             "@ # ￥ % & * ~ ° ℃ ℉ € £ ¤ § ¶ † ‡ ※ ◎ ○ ● △ ▲ ▽ ▼ □ ■ ☆ ★ ♡ ♥ ✓ ✗ © ® ™",
-            "0 1 2 3 4 5 6 7 8 9 ⓪ ① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ ⑴ ⑵ ⑶ ⑷ ⑸ ⑹ ⑺ ⑻ ⑼ ⑽ ⅓ ½ ¼ ¾ ⅔",
+            // 数学：先放原来「数字」分类的全部内容（带圈/括号数字、分数一个不少），
+            // 再按「运算符 → 关系 → 集合 → 微积分 → 几何 → 希腊字母」补常规数学字符
+            "0 1 2 3 4 5 6 7 8 9 ⓪ ① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ ⑴ ⑵ ⑶ ⑷ ⑸ ⑹ ⑺ ⑻ ⑼ ⑽ "
+                    + "⅓ ½ ¼ ¾ ⅔ ⅛ ⅜ ⅝ ⅞ "
+                    + "+ − × ÷ ± ∓ = ≠ ≈ ≡ ≢ ∼ ≅ < > ≤ ≥ ≪ ≫ "
+                    + "∞ ∝ % ‰ ∴ ∵ √ ∛ ∜ ² ³ ⁿ "
+                    + "∑ ∏ ∫ ∬ ∮ ∂ ∆ ∇ ∈ ∉ ∋ ∌ ⊂ ⊃ ⊆ ⊇ ∪ ∩ ∅ ∧ ∨ ¬ ∀ ∃ ∄ "
+                    + "∠ ⊥ ∥ ° ′ ″ ⌈ ⌉ ⌊ ⌋ ⟨ ⟩ "
+                    + "π Π Δ Ω μ σ α β γ θ λ φ ω",
             "⁰ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉ ⁺ ⁻ ⁼ ⁽ ⁾ ⁿ ™ ℠ ® ©",
             "① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ ⒈ ⒉ ⒊ ⒋ ⒌ ⒍ ⒎ ⒏ ⒐ ⒑ Ⅰ Ⅱ Ⅲ Ⅳ Ⅴ Ⅵ Ⅶ Ⅷ Ⅸ Ⅹ ㈠ ㈡ ㈢ ㈣ ㈤",
             "ɑ ɒ ɔ ə ɛ ɪ ʊ ʌ æ θ ð ʃ ʒ ŋ ʧ ʤ ˈ ˌ ː ˑ ʰ ʲ ʷ ʼ ʔ ʕ ʙ ʦ ʣ",
@@ -2721,7 +2729,13 @@ public class MyImeService extends InputMethodService {
         buildKeyboard();
     }
 
-    /** 数字九宫格：4 行 × 5 列，1-9 居中三列，0 在第四行正中，其余位置用功能键补齐。 */
+    /**
+     * 数字键盘：4 行 × 5 列，完全照笔画键盘的格子来。
+     *
+     * 左列标点、右列功能键各占 2，中间三列数字占 3（第 4 行为了 0 和上面的 8 对齐，
+     * 中间给 6、两侧给 5，比例正好落在同一列线上），这样每一格都比以前那种
+     * 五等分的按钮更宽，跟笔画键一样大、一样好按。
+     */
     private void buildNumberPad() {
         String[][] grid = {
                 {"，", "1", "2", "3", "⌫"},
@@ -2729,25 +2743,38 @@ public class MyImeService extends InputMethodService {
                 {"-", "7", "8", "9", "+"},
                 {"返回键盘", ".", "0", "空格", "收起"}
         };
-        for (String[] strings : grid) {
+        for (int r = 0; r < grid.length; r++) {
             LinearLayout row = newRow();
-            for (String label : strings) {
-                if (label.length() == 1 && label.charAt(0) >= '0' && label.charAt(0) <= '9') {
-                    TextView b = key(label, null, 1, v -> commit(label));
-                    b.setTextSize(22);
-                    row.addView(b);
-                } else if ("⌫".equals(label)) {
-                    row.addView(backspaceKey(1));
+            for (int c = 0; c < grid[r].length; c++) {
+                String label = grid[r][c];
+                boolean digit = label.length() == 1
+                        && label.charAt(0) >= '0' && label.charAt(0) <= '9';
+                if (digit) {
+                    // 第 4 行的 0 居中，权重取 6，跟上面中间那列对齐
+                    row.addView(numPadKey(label, r == 3 ? 6 : 3));
                 } else {
-                    row.addView(grayKey(label, 1, v -> {
-                        if ("换行".equals(label)) enter();
-                        else if ("空格".equals(label)) commit(" ");
-                        else if ("返回键盘".equals(label)) closeToKeyboard();
-                        else if ("收起".equals(label)) requestHideSelf(0);
-                        else commit(label);
-                    }));
+                    row.addView(grayKey(label, r == 3 ? 5 : 2, padAction(label)));
                 }
             }
+        }
+    }
+
+    /** 数字键盘上的数字键：跟笔画键同宽同高，只是字更大更好点。 */
+    private TextView numPadKey(String digit, int weight) {
+        TextView b = key(digit, null, weight, v -> commit(digit));
+        b.setTextSize(24);
+        return b;
+    }
+
+    /** 数字键盘的功能键：退格/换行/空格/返回/收起，直接上屏的标点走 commit。 */
+    private View.OnClickListener padAction(String label) {
+        switch (label) {
+            case "⌫": return v -> backspace();
+            case "换行": return v -> enter();
+            case "空格": return v -> commit(" ");
+            case "返回键盘": return v -> closeToKeyboard();
+            case "收起": return v -> requestHideSelf(0);
+            default: return v -> commit(label);
         }
     }
 
