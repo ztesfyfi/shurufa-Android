@@ -1,149 +1,266 @@
 /**
- * RIME 配置同步 Worker
- * ------------------------------------------------------------------
- * 单用户自用设计：一个 Token 管全部，不做多账号。
+ * RIME / 我的输入法 Cloudflare 同步 Worker
  *
- * KV 结构：
- *   键      rime/<文件名>
- *   值      文件原始内容（纯文本）
- *   元数据   { h: 内容哈希前16位, t: 写入时间戳 }
+ * KV binding: RIME_KV
+ * Optional secret: SYNC_TOKEN
  *
- * 为什么不用单独的 manifest 键：
- *   KV 同一个键每秒只能写 1 次。若把清单单独存一个键，
- *   连续上传多个文件会撞上这个限制。改用 KV 自带的
- *   键元数据 + list 接口，天然避开冲突。
+ * SYNC_TOKEN 未设置或为空：免密模式（默认）。
+ * SYNC_TOKEN 设置为非空字符串：API 开启 Bearer Token 校验。
+ *
+ * 域名不写死在代码中。workers.dev、自定义域名均可直接使用同一份 Worker。
  */
 
 const PREFIX = "rime/";
 const MAX_BYTES = 2 * 1024 * 1024;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+const TOKEN_PREFIX_RE = /^Bearer\s+/i;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,PUT,DELETE,OPTIONS",
   "Access-Control-Allow-Headers": "Authorization,Content-Type",
   "Access-Control-Max-Age": "86400",
+  "Vary": "Origin",
 };
 
-const json = (obj, status = 200) =>
-  new Response(JSON.stringify(obj), {
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json;charset=utf-8", ...CORS },
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...CORS,
+      ...extraHeaders,
+    },
   });
+}
 
-async function sha16(text) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
+function text(data, status = 200, extraHeaders = {}) {
+  return new Response(data, {
+    status,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...CORS,
+      ...extraHeaders,
+    },
+  });
+}
+
+function normalizeToken(value) {
+  let token = typeof value === "string" ? value.trim() : "";
+  while (TOKEN_PREFIX_RE.test(token)) {
+    token = token.replace(TOKEN_PREFIX_RE, "").trim();
+  }
+  return token;
+}
+
+/** 定长比较，避免直接使用普通字符串相等比较。 */
+function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const length = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < length; i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+function authorized(request, env) {
+  const expected = normalizeToken(env.SYNC_TOKEN);
+  if (!expected) return true; // 默认免密；只有显式配置非空 Secret 才启用鉴权。
+  const supplied = normalizeToken(request.headers.get("Authorization"));
+  return constantTimeEqual(supplied, expected);
+}
+
+function getFileName(pathname) {
+  const prefix = "/api/files/";
+  if (!pathname.startsWith(prefix)) return null;
+  const encoded = pathname.slice(prefix.length);
+  if (!encoded || encoded.includes("/")) return "";
+  try {
+    const name = decodeURIComponent(encoded);
+    return NAME_RE.test(name) ? name : "";
+  } catch {
+    return "";
+  }
+}
+
+async function sha16(value) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value)
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")
     .slice(0, 16);
 }
 
-/** 定长比较，避免通过响应时间猜测 Token */
-function constEq(a, b) {
-  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
-  let r = 0;
-  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return r === 0;
-}
-
-async function listAll(env) {
-  const out = [];
+async function listAll(kv) {
+  const files = [];
   let cursor;
-  for (;;) {
-    const page = await env.RIME_KV.list({ prefix: PREFIX, cursor, limit: 1000 });
-    for (const k of page.keys) {
-      out.push({
-        name: k.name.slice(PREFIX.length),
-        hash: (k.metadata && k.metadata.h) || "",
-        updated: (k.metadata && k.metadata.t) || 0,
+
+  do {
+    const page = await kv.list({
+      prefix: PREFIX,
+      limit: 1000,
+      ...(cursor ? { cursor } : {}),
+    });
+
+    for (const item of page.keys) {
+      files.push({
+        name: item.name.slice(PREFIX.length),
+        hash: item.metadata?.h || "",
+        updated: item.metadata?.t || 0,
       });
     }
-    if (page.list_complete) break;
-    cursor = page.cursor;
+
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+
+  return files.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function handleApi(request, env, url) {
+  const { pathname } = url;
+  const method = request.method.toUpperCase();
+
+  if (!env.RIME_KV) {
+    return json({
+      ok: false,
+      error: "kv_not_bound",
+      message: "KV 未绑定，请将 KV Namespace 绑定到变量 RIME_KV",
+    }, 500);
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+
+  if (!authorized(request, env)) {
+    return json({
+      ok: false,
+      error: "unauthorized",
+      message: "SYNC_TOKEN 不匹配",
+    }, 401);
+  }
+
+  if (pathname === "/api/health") {
+    if (method !== "GET") {
+      return json({ ok: false, error: "method_not_allowed" }, 405, { Allow: "GET" });
+    }
+    return json({
+      ok: true,
+      service: "rime-sync",
+      auth: normalizeToken(env.SYNC_TOKEN) ? "enabled" : "disabled",
+      ts: Date.now(),
+    });
+  }
+
+  if (pathname === "/api/manifest" || pathname === "/api/manifest.txt") {
+    if (method !== "GET") {
+      return json({ ok: false, error: "method_not_allowed" }, 405, { Allow: "GET" });
+    }
+    const files = await listAll(env.RIME_KV);
+
+    if (pathname === "/api/manifest.txt") {
+      const rows = files.map((file) => file.name + "\t" + file.hash).join("\n");
+      return text(rows ? rows + "\n" : "");
+    }
+    return json({ ok: true, files });
+  }
+
+  const name = getFileName(pathname);
+  if (name !== null) {
+    if (!name) {
+      return json({ ok: false, error: "invalid_filename" }, 400);
+    }
+
+    const key = PREFIX + name;
+
+    if (method === "GET") {
+      const result = await env.RIME_KV.getWithMetadata(key);
+      if (result.value === null) {
+        // 这是唯一代表“云端文件尚不存在”的 404 响应。
+        return json({ ok: false, error: "not_found", name }, 404);
+      }
+      return text(result.value, 200, {
+        "X-Rime-Hash": result.metadata?.h || "",
+      });
+    }
+
+    if (method === "PUT") {
+      const declaredLength = Number(request.headers.get("Content-Length") || 0);
+      if (declaredLength > MAX_BYTES) {
+        return json({ ok: false, error: "file_too_large", maxBytes: MAX_BYTES }, 413);
+      }
+
+      const bytes = await request.arrayBuffer();
+      if (bytes.byteLength > MAX_BYTES) {
+        return json({ ok: false, error: "file_too_large", maxBytes: MAX_BYTES }, 413);
+      }
+
+      let body;
+      try {
+        body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        return json({ ok: false, error: "invalid_utf8" }, 400);
+      }
+
+      const hash = await sha16(body);
+      const current = await env.RIME_KV.getWithMetadata(key);
+
+      if (current.value !== null && current.metadata?.h === hash) {
+        return json({ ok: true, changed: false, name, hash });
+      }
+
+      await env.RIME_KV.put(key, body, {
+        metadata: { h: hash, t: Date.now() },
+      });
+      return json({ ok: true, changed: true, name, hash });
+    }
+
+    if (method === "DELETE") {
+      await env.RIME_KV.delete(key);
+      return json({ ok: true, deleted: name });
+    }
+
+    return json({ ok: false, error: "method_not_allowed" }, 405, {
+      Allow: "GET, PUT, DELETE, OPTIONS",
+    });
+  }
+
+  return json({ ok: false, error: "route_not_found" }, 404);
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const p = url.pathname;
+    const pathname = url.pathname;
 
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-
-    if (p === "/" || p === "/index.html") {
-      return new Response(HTML, { headers: { "content-type": "text/html;charset=utf-8" } });
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS });
     }
 
-    if (!env.RIME_KV) return json({ error: "KV 未绑定，请检查变量名是否为 RIME_KV" }, 500);
-
-    // 自用可以完全不要密码：没设 SYNC_TOKEN 这个变量就等于「免密模式」；
-    // 设了才校验，两种模式都不用改代码。
-    // 兼容纯 Token 和误带 "Bearer " 前缀的填写方式。
-    // 客户端会自动添加 Bearer，因此这里去掉所有重复前缀后再比较。
-    const normalizeToken = (value) => {
-      let result = typeof value === "string" ? value.trim() : "";
-      while (/^Bearer\s+/i.test(result)) {
-        result = result.replace(/^Bearer\s+/i, "").trim();
-      }
-      return result;
-    };
-    const token = normalizeToken(request.headers.get("Authorization"));
-    const expectedToken = normalizeToken(env.SYNC_TOKEN);
-    if (expectedToken && !constEq(token, expectedToken)) {
-      return json({ error: "unauthorized" }, 401);
-    }
-
-    if (p === "/api/health") return json({ ok: true, ts: Date.now() });
-
-    if (p === "/api/manifest") return json({ files: await listAll(env) });
-
-    // 纯文本清单，供 shell 脚本直接解析，免去 jq 依赖
-    if (p === "/api/manifest.txt") {
-      const rows = (await listAll(env)).map((f) => f.name + "\t" + f.hash).join("\n");
-      return new Response(rows + "\n", {
-        headers: { "content-type": "text/plain;charset=utf-8", ...CORS },
+    // 首页编辑器只提供静态界面；实际文件读写 API 仍遵循可选鉴权。
+    if ((pathname === "/" || pathname === "/index.html") && request.method === "GET") {
+      return new Response(HTML, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
       });
     }
 
-    const m = p.match(/^\/api\/files\/(.+)$/);
-    if (m) {
-      const name = decodeURIComponent(m[1]);
-      if (!NAME_RE.test(name)) return json({ error: "文件名不合法" }, 400);
-      const key = PREFIX + name;
-
-      if (request.method === "GET") {
-        const r = await env.RIME_KV.getWithMetadata(key);
-        if (r.value === null) return json({ error: "not found" }, 404);
-        return new Response(r.value, {
-          headers: {
-            "content-type": "text/plain;charset=utf-8",
-            "x-rime-hash": (r.metadata && r.metadata.h) || "",
-            ...CORS,
-          },
-        });
-      }
-
-      if (request.method === "PUT") {
-        const body = await request.text();
-        if (body.length > MAX_BYTES) return json({ error: "文件超过 2MB" }, 413);
-        const h = await sha16(body);
-        const cur = await env.RIME_KV.getWithMetadata(key);
-        if (cur.value !== null && cur.metadata && cur.metadata.h === h) {
-          return json({ ok: true, changed: false, name, hash: h });
-        }
-        await env.RIME_KV.put(key, body, { metadata: { h, t: Date.now() } });
-        return json({ ok: true, changed: true, name, hash: h });
-      }
-
-      if (request.method === "DELETE") {
-        await env.RIME_KV.delete(key);
-        return json({ ok: true, deleted: name });
-      }
+    if (!pathname.startsWith("/api/")) {
+      return json({ ok: false, error: "route_not_found" }, 404);
     }
 
-    return json({ error: "not found" }, 404);
+    try {
+      return await handleApi(request, env, url);
+    } catch (error) {
+      // 不把请求头、Token 或 KV 内容写入日志/响应。
+      console.error("RIME Worker internal error:", error?.name || "Error");
+      return json({ ok: false, error: "internal_error", message: "Worker 内部错误，请检查 KV 绑定和运行日志" }, 500);
+    }
   },
 };
 
@@ -153,101 +270,68 @@ const HTML = `<!doctype html>
 <title>RIME 配置同步</title>
 <style>
 body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:18px;max-width:880px;color:#1a1a1a}
-h1{font-size:17px;font-weight:600;margin:0 0 4px}
-.sub{font-size:12px;color:#777;margin:0 0 14px}
+h1{font-size:17px;font-weight:600;margin:0 0 4px}.sub{font-size:12px;color:#777;margin:0 0 14px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 input[type=password]{flex:1;min-width:200px;padding:9px;border:1px solid #d0d0d0;border-radius:8px;font:inherit}
 button{padding:9px 15px;border:1px solid #d0d0d0;background:#fafafa;border-radius:8px;cursor:pointer;font:inherit}
-button:hover{background:#f0f0f0}
 button.primary{background:#2563eb;color:#fff;border-color:#2563eb}
-button.primary:hover{background:#1d4ed8}
 ul{list-style:none;padding:0;margin:0 0 12px;border:1px solid #eee;border-radius:8px;overflow:hidden}
 li{padding:9px 12px;border-bottom:1px solid #f0f0f0;cursor:pointer;display:flex;justify-content:space-between;font-size:13px}
-li:last-child{border-bottom:none}
-li:hover{background:#f7f7f7}
-li.active{background:#eff6ff}
+li:hover{background:#f7f7f7}li.active{background:#eff6ff}
 code{font-family:ui-monospace,Consolas,monospace;color:#888;font-size:12px}
-textarea{width:100%;height:340px;padding:11px;border:1px solid #d0d0d0;border-radius:8px;
-  font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.6;box-sizing:border-box;resize:vertical}
+textarea{width:100%;height:340px;padding:11px;border:1px solid #d0d0d0;border-radius:8px;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.6;box-sizing:border-box;resize:vertical}
 #status{font-size:12px;color:#555;min-height:18px;margin-bottom:8px}
-.warn{font-size:12px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;padding:8px 10px;border-radius:8px;margin-bottom:12px}
+.note{font-size:12px;color:#666;margin:8px 0}
 </style></head><body>
-<h1>RIME 配置同步</h1>
-<p class="sub">在这里改完，三端下次同步就能拿到。改完记得点"保存当前文件"。</p>
-<div class="row">
-  <input type="password" id="token" placeholder="同步密码（Worker 没设 SYNC_TOKEN 就留空，只存本机浏览器）">
-  <button onclick="saveToken()">记住</button>
-</div>
-<div class="warn">KV 写入后各区域生效有延迟，保存后建议等 30 秒再让其他设备同步。</div>
+<h1>RIME 配置同步</h1><p class="sub">文件存储在绑定的 Cloudflare KV 中。</p>
+<div class="row"><input type="password" id="token" placeholder="同步密码（未启用 SYNC_TOKEN 时留空）"><button onclick="toggleToken()">显示/隐藏</button><button onclick="saveToken()">连接</button></div>
+<p class="note">未配置 SYNC_TOKEN 时为免密模式；配置后请在此输入相同的同步密码。</p>
 <div id="main" style="display:none">
-  <div class="row">
-    <button onclick="loadList()">刷新列表</button>
-    <button class="primary" onclick="upload()">保存当前文件</button>
-    <button onclick="download()" id="dlbtn" style="display:none">下载到本机</button>
-  </div>
-  <div id="status">选择一个文件</div>
-  <ul id="list"></ul>
-  <textarea id="editor" placeholder="先点上面的文件名"></textarea>
-</div>
+<div class="row"><button onclick="loadList()">刷新列表</button><button class="primary" onclick="upload()">保存当前文件</button><button onclick="download()" id="dlbtn" style="display:none">下载到本机</button></div>
+<div id="status">选择一个文件</div><ul id="list"></ul><textarea id="editor" placeholder="先选择一个文件"></textarea></div>
 <script>
-var cur = "";
-function tok(){ return document.getElementById("token").value.trim(); }
-function setStatus(s){ document.getElementById("status").textContent = s; }
-function saveToken(){ localStorage.setItem("rime_token", tok()); loadList(); }
-// 免密模式下不带 Authorization 头也能用；服务端没设 SYNC_TOKEN 就不校验
-function authH(){ return tok() ? { Authorization: "Bearer " + tok() } : {}; }
-function loadList(){
-  setStatus("加载中…");
-  fetch("/api/manifest", { headers: authH() }).then(function(r){
-    if(r.status === 401){ setStatus("密码不对（这个 Worker 开了校验，需要填 SYNC_TOKEN）"); return null; }
-    return r.json();
-  }).then(function(d){
-    if(!d) return;
-    document.getElementById("main").style.display = "block";
-    var ul = document.getElementById("list");
-    ul.innerHTML = "";
-    d.files.forEach(function(f){
-      var li = document.createElement("li");
-      li.innerHTML = "<span>" + f.name + "</span><code>" + f.hash + "</code>";
-      li.onclick = function(){ openFile(f.name, li); };
-      ul.appendChild(li);
-    });
-    setStatus("共 " + d.files.length + " 个文件");
-  }).catch(function(e){ setStatus("出错了：" + e.message); });
+var cur="";
+function tok(){return document.getElementById("token").value.trim();}
+function headers(){return tok()?{Authorization:"Bearer "+tok()}:{};}
+function status(s){document.getElementById("status").textContent=s;}
+function toggleToken(){var e=document.getElementById("token");e.type=e.type==="password"?"text":"password";}
+function saveToken(){sessionStorage.setItem("rime_token",tok());loadList();}
+function api(path,opts){opts=opts||{};opts.headers=Object.assign({},headers(),opts.headers||{});return fetch(path,opts);}
+async function loadList(){
+ status("正在连接 Worker…");
+ try{
+  var r=await api("/api/manifest");
+  var d=await r.json();
+  if(!r.ok)throw new Error(d.message||d.error||("HTTP "+r.status));
+  document.getElementById("main").style.display="block";
+  var ul=document.getElementById("list");ul.innerHTML="";
+  d.files.forEach(function(f){
+   var li=document.createElement("li"),name=document.createElement("span"),hash=document.createElement("code");
+   name.textContent=f.name;hash.textContent=f.hash;li.appendChild(name);li.appendChild(hash);
+   li.onclick=function(){openFile(f.name,li);};ul.appendChild(li);
+  });
+  status("连接成功，共 "+d.files.length+" 个文件");
+ }catch(e){status("连接失败："+e.message);}
 }
-function openFile(n, li){
-  cur = n;
-  var all = document.querySelectorAll("#list li");
-  for(var i = 0; i < all.length; i++) all[i].className = "";
-  if(li) li.className = "active";
-  document.getElementById("dlbtn").style.display = "inline-block";
-  setStatus("正在打开 " + n);
-  fetch("/api/files/" + encodeURIComponent(n), { headers: authH() })
-    .then(function(r){ return r.text(); })
-    .then(function(t){
-      document.getElementById("editor").value = t;
-      setStatus("已打开 " + n + "，共 " + t.length + " 字符");
-    });
+async function openFile(n,li){
+ cur=n;document.querySelectorAll("#list li").forEach(function(x){x.className="";});
+ if(li)li.className="active";document.getElementById("dlbtn").style.display="inline-block";
+ status("正在下载 "+n+"…");
+ try{var r=await api("/api/files/"+encodeURIComponent(n));if(!r.ok)throw new Error("HTTP "+r.status);document.getElementById("editor").value=await r.text();status("已打开 "+n);}
+ catch(e){status("下载失败："+e.message);}
 }
-function upload(){
-  if(!cur){ setStatus("先选一个文件"); return; }
-  var body = document.getElementById("editor").value;
-  fetch("/api/files/" + encodeURIComponent(cur), { method: "PUT", headers: authH(), body: body })
-    .then(function(r){ return r.json(); })
-    .then(function(d){
-      setStatus(d.changed ? "已保存。其他设备等 30 秒后再同步。" : "内容没变化，无需上传");
-      loadList();
-    })
-    .catch(function(e){ setStatus("保存失败：" + e.message); });
+async function upload(){
+ if(!cur){status("请先选择文件");return;}
+ status("正在上传…");
+ try{var r=await api("/api/files/"+encodeURIComponent(cur),{method:"PUT",headers:{"Content-Type":"text/plain; charset=utf-8"},body:document.getElementById("editor").value});
+ var d=await r.json();if(!r.ok)throw new Error(d.message||d.error||("HTTP "+r.status));
+ status(d.changed?"保存成功":"内容未变化，无需上传");loadList();}
+ catch(e){status("保存失败："+e.message);}
 }
 function download(){
-  var blob = new Blob([document.getElementById("editor").value], { type: "text/plain;charset=utf-8" });
-  var a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = cur || "rime.txt";
-  a.click();
-  URL.revokeObjectURL(a.href);
+ var blob=new Blob([document.getElementById("editor").value],{type:"text/plain;charset=utf-8"});
+ var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=cur||"rime.txt";a.click();URL.revokeObjectURL(a.href);
 }
-document.getElementById("token").value = localStorage.getItem("rime_token") || "";
-loadList();   // 免密模式下直接进，不用先输密码
+document.getElementById("token").value=sessionStorage.getItem("rime_token")||"";
+loadList();
 </script></body></html>`;
