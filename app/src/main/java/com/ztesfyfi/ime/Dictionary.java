@@ -285,14 +285,14 @@ public class Dictionary {
         if (out.size() > 1) {
             out.sort((a, b) -> Integer.compare(comboScore(b), comboScore(a)));
         }
-        if (out.size() > 6) return new ArrayList<>(out.subList(0, 6));
+        if (out.size() > 32) return new ArrayList<>(out.subList(0, 32));
         return out;
     }
 
     /** 递归切分：每一步取 1–6 个数字当成一个音节，能对上就往下走。 */
     private void splitCombos(String digits, int pos, StringBuilder cur,
                              List<String> out) {
-        if (out.size() >= 40) return;      // 防止长串爆炸
+        if (out.size() >= 256) return;     // 限制组合爆炸，同时保留更多合法组合
         if (pos >= digits.length()) {
             if (cur.length() > 0) out.add(cur.toString());
             return;
@@ -584,7 +584,7 @@ public class Dictionary {
                 hits.add(new Hit(e, score(e, SCORE_EXACT_FULL, freq, now)));
             }
         }
-        return collect(hits, 12);
+        return collect(hits, 0);
     }
 
     private void buildCharPinyin() {
@@ -680,7 +680,7 @@ public class Dictionary {
             hits.add(new Hit(e, score(e, level, freq, now)));
         }
 
-        List<Entry> out = collect(hits, 24);
+        List<Entry> out = collect(hits, 0);
 
         // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
         if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq);
@@ -721,10 +721,10 @@ public class Dictionary {
     private static List<Entry> collect(List<Hit> hits, int limit) {
         if (hits.isEmpty()) return new ArrayList<>();
         hits.sort(BY_SCORE);
-        List<Entry> out = new ArrayList<>(Math.min(limit, hits.size()));
+        List<Entry> out = new ArrayList<>(limit > 0 ? Math.min(limit, hits.size()) : hits.size());
         Set<String> seen = new HashSet<>();
         for (Hit h : hits) {
-            if (out.size() >= limit) break;
+            if (limit > 0 && out.size() >= limit) break;
             if (seen.add(h.e.word)) out.add(h.e);
         }
         return out;
@@ -787,7 +787,7 @@ public class Dictionary {
                 hits.add(new Hit(e, score(e, level, freq, now)));
             }
         }
-        return collect(hits, 12);
+        return collect(hits, 0);
     }
 
     /** 编辑距离 1 兜底：只看长度差 ≤1 的条目，够快，也不会给出离谱的结果。 */
@@ -799,9 +799,9 @@ public class Dictionary {
             if (editDistance(e.code, input) <= 1) {
                 hits.add(new Hit(e, score(e, SCORE_MIXED_PART, freq, now)));
             }
-            if (hits.size() >= 40) break;
+            // 完整收集命中项；候选栏与展开列表分别控制渲染数量。
         }
-        return collect(hits, 10);
+        return collect(hits, 0);
     }
 
     static String fuzzy(String s) {
@@ -843,7 +843,7 @@ public class Dictionary {
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
             hits.add(new Hit(e, score(e, level, freq, now)));
         }
-        return collect(hits, 24);
+        return collect(hits, 0);
     }
 
     /**
@@ -860,10 +860,8 @@ public class Dictionary {
             String flat = combo.replace(" ", "");
             if (flat.isEmpty()) continue;
             for (Entry e : lookupPinyin(flat, freq, false)) {
-                if (out.size() >= 24) break;
                 if (seen.add(e.word)) out.add(e);
             }
-            if (out.size() >= 24) break;
         }
         if (!out.isEmpty()) return out;
 
@@ -878,7 +876,7 @@ public class Dictionary {
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
             hits.add(new Hit(e, score(e, level, freq, now)));
         }
-        return collect(hits, 24);
+        return collect(hits, 0);
     }
 
     /** 全拼 → 九宫格数字：abc=2 def=3 ghi=4 jkl=5 mno=6 pqrs=7 tuv=8 wxyz=9。 */
