@@ -61,6 +61,7 @@ public class MyImeService extends InputMethodService {
     private static final String KEY_PHRASES = "phrases";
     private static final String CLIP_KEY = "clip_history";
     private static final String FREQ_KEY = "user_freq";
+    private static final String FREQ_TIME_KEY = "user_freq_time";
     private static final String LEARN_KEY = "phrase_counts";
     private static final int CLIP_LIMIT = 200;
     /** 顶部只有一行：平时是工具栏，打字时被候选栏覆盖，面板页显示标题。 */
@@ -111,6 +112,15 @@ public class MyImeService extends InputMethodService {
     private ClipboardManager clipboard;
     private final List<String> clipHistory = new ArrayList<>();
     private final java.util.HashMap<String, Integer> userFreq = new java.util.HashMap<>();
+    /** 词 → 最后一次上屏时间（毫秒）。排序时按它做衰减，老词自动让位。 */
+    private final java.util.HashMap<String, Long> freqTime = new java.util.HashMap<>();
+    /** 词频最多记到这么多次，再多也没区分意义。 */
+    private static final int FREQ_MAX = 99;
+    /** 词频有改动还没落盘（每按一个字都写一次 JSON 太亏，攒一下再写）。 */
+    private boolean freqDirty = false;
+    private boolean freqSavePending = false;
+    private final android.os.Handler uiHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
     /** 自动学习：连续上屏内容的出现次数。 */
     private final java.util.HashMap<String, Integer> phraseCounts = new java.util.HashMap<>();
 
@@ -894,6 +904,8 @@ public class MyImeService extends InputMethodService {
     public void onFinishInput() {
         stopVoice();
         savePhraseCounts();
+        // 收键盘时把攒着的词频落盘，避免进程被回收时丢数据
+        if (freqDirty) saveUserFreq();
         super.onFinishInput();
     }
 
@@ -1834,9 +1846,11 @@ public class MyImeService extends InputMethodService {
      * 攒到 2–5 个字就按音节拼成编码收进用户词库，下次打全拼或简拼能整词出来。
      */
     private void learnNewWord(String text, String rawCode) {
-        boolean pinyinMode = "pinyin".equals(mode) || "shuangpin".equals(mode)
-                || "pinyin9".equals(mode);
-        if (!pinyinMode || !isChineseWord(text) || text.length() != 1) {
+        // 拼音、双拼、九键、笔画、五笔都是逐字上屏的，都能攒成词；
+        // 原来只认拼音，笔画打「高」「跟」「鞋」三遍也学不会，联想自然出不来。
+        boolean charMode = "pinyin".equals(mode) || "shuangpin".equals(mode)
+                || "pinyin9".equals(mode) || "stroke".equals(mode) || "wubi".equals(mode);
+        if (!charMode || !isChineseWord(text) || text.length() != 1) {
             // 选了整词、打了空格标点、切了模式：这轮组词到此为止
             clearWordLearn();
             return;
@@ -1864,7 +1878,12 @@ public class MyImeService extends InputMethodService {
         if (wordLearnChars.length() < 2) return;
 
         String word = wordLearnChars.toString();
-        if (dict.hasWord(word)) return;    // 词库里本来就有，不用收
+        if (dict.hasWord(word)) {
+            // 词库里本来就有：不重复收录，但要记一笔「这两个字/三个字是一起打的」，
+            // 联想和候选排序都靠这个次数往前顶。
+            bumpFreq(word, -1);
+            return;
+        }
         rememberWord(word, wordLearnCode.toString());
     }
 
@@ -1910,9 +1929,12 @@ public class MyImeService extends InputMethodService {
             it.next();
             it.remove();
         }
-        // 权重给高一点：下次打全拼/简拼能排进前几位；
-        // 但不塞进「打过的词」那一组，否则一句话造出的垃圾词会霸占简拼首位。
+        // 权重给高一点：下次打全拼/简拼能排进前几位。
+        // 这里不再担心「垃圾词霸占首位」——用户是自己一个字一个字选出来的，
+        // 而且新排序模型里它只算打过一次，后面真正常用的词自然会把它挤下去。
         dict.addWord(word, code, 8000);
+        // 记一次使用：联想和候选排序都靠它，刚组的词下次就能排前面
+        bumpFreq(word, -1);
         saveUserWords();
         // 一句话里逐字打会连续造好几个词，Toast 限流，8 秒最多一条
         long now = SystemClock.elapsedRealtime();
@@ -2654,7 +2676,7 @@ public class MyImeService extends InputMethodService {
 
     /** 更多候选：当前编码的全部候选铺成 4 列网格，点一个上屏并回到键盘。 */
     private void buildMorePage() {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), userFreq);
+        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), freqModel);
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
@@ -2669,10 +2691,11 @@ public class MyImeService extends InputMethodService {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
             final String w = hits.get(i).word;
+            final int pos = i;
             TextView b = key(w, null, 1, v -> {
                 page = PAGE_KEY;
                 buildKeyboard();
-                commit(w);
+                commit(w, 0, pos);
             });
             b.setTextSize(20);
             row.addView(b);
@@ -2707,7 +2730,7 @@ public class MyImeService extends InputMethodService {
     /** 五笔、九键下空格上屏首选词（和搜狗一致），没有候选才当空格用。 */
     private void commitFirstOrSpace() {
         if (composing.length() > 0) {
-            List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), userFreq);
+            List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), freqModel);
             if (!hits.isEmpty()) {
                 commit(hits.get(0).word);
                 return;
@@ -2736,13 +2759,18 @@ public class MyImeService extends InputMethodService {
     }
 
     private void commit(String text) {
-        commit(text, 0);
+        commit(text, 0, -1);
+    }
+
+    private void commit(String text, int cut) {
+        commit(text, cut, -1);
     }
 
     /**
      * 上屏。cut > 0 表示「逐字选择」：只吃掉前 cut 个字母，剩下的编码留着继续选。
+     * pos 是这次从候选栏里点的是第几个（-1 = 不是从候选里点的），用来纠正排序。
      */
-    private void commit(String text, int cut) {
+    private void commit(String text, int cut, int pos) {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(text, 1);
         String codeBefore = composing.toString();
@@ -2762,7 +2790,7 @@ public class MyImeService extends InputMethodService {
         // 拼音逐字上屏 → 攒成一个词收进用户词库（下次能整词打出来）
         learnNewWord(text, sylCode);
         if (isChineseWord(text)) {
-            bumpFreq(text);
+            bumpFreq(text, pos);
             if (more) {
                 // 还有编码没选完：直接铺下一音节的候选，不打断
                 updateCandidates();
@@ -2796,7 +2824,15 @@ public class MyImeService extends InputMethodService {
     /** 上屏汉字后，候选栏继续给可接续的联想词（如「一」→ 个/些/定/起）。 */
     private void showAssociation(String base) {
         assocSteps = 0;
-        List<String> words = dict.associate(base, userFreq);
+        // 先看上下文：连着打的几个字比一个字更好猜。笔画输入「高」「跟」之后，
+        // 光看「跟」联想不出什么，看「高跟」就能直接给「鞋」。
+        List<String> words = new ArrayList<>();
+        int ctxLen = Math.min(4, wordLearnChars.length());
+        if (ctxLen >= 2) {
+            String ctx = wordLearnChars.substring(wordLearnChars.length() - ctxLen);
+            words = dict.associate(ctx, freqModel);
+        }
+        if (words.isEmpty()) words = dict.associate(base, freqModel);
         if (words.isEmpty()) {
             associating = false;
             assocBase = "";
@@ -2812,14 +2848,16 @@ public class MyImeService extends InputMethodService {
         // 联想进度（第几个）只在内部记着，界面上不显示
         showCode(null);
         candidateRow.removeAllViews();
-        for (String w : words) {
+        for (int i = 0; i < words.size(); i++) {
+            String w = words.get(i);
+            final int pos = i;
             TextView tv = new TextView(this);
             tv.setText(w);
             tv.setTextSize(20);
             tv.setTextColor(cAccent);
             tv.setGravity(Gravity.CENTER_VERTICAL);
             tv.setPadding(dp(11), 0, dp(11), 0);
-            tv.setOnClickListener(v -> commitAssociation(w));
+            tv.setOnClickListener(v -> commitAssociation(w, pos));
             candidateRow.addView(tv, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
@@ -2827,15 +2865,15 @@ public class MyImeService extends InputMethodService {
         refreshHeader();
     }
 
-    private void commitAssociation(String w) {
+    private void commitAssociation(String w, int pos) {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(w, 1);
         composing.setLength(0);
         clearWordLearn();
         // 联想上屏也进高频词：片段本身记一次，连起来的那整句也记一次（对齐词库词条）
-        bumpFreq(w);
+        bumpFreq(w, pos);
         assocChain = assocChain.isEmpty() ? w : assocChain + w;
-        if (assocChain.length() <= 10) bumpFreq(assocChain);
+        if (assocChain.length() <= 10) bumpFreq(assocChain, pos);
         learnCommit(w);
         assocSteps++;
         if (assocSteps >= ASSOC_MAX) {
@@ -2845,8 +2883,8 @@ public class MyImeService extends InputMethodService {
             return;
         }
         // 以刚上屏的词继续联想，这样能一路点下去（一 → 个 → 人 → ...）
-        List<String> next = dict.associate(assocChain, userFreq);
-        if (next.isEmpty()) next = dict.associate(w, userFreq);
+        List<String> next = dict.associate(assocChain, freqModel);
+        if (next.isEmpty()) next = dict.associate(w, freqModel);
         if (next.isEmpty()) {
             associating = false;
             assocBase = "";
@@ -2947,7 +2985,7 @@ public class MyImeService extends InputMethodService {
 
     /** 按编码铺候选词。 */
     private void candidateView(String code) {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(code), userFreq);
+        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(code), freqModel);
         // 拼音「逐字选择」：整串候选再长也可能是「化石」这种半截词，想写「优化师」就选不出来。
         // 所以按音节切开，把第一音节的单字补在后面，选一个只吃掉这一段字母，剩下的继续选。
         int cut = 0;
@@ -2955,7 +2993,7 @@ public class MyImeService extends InputMethodService {
         if ("pinyin".equals(mode) && code.length() >= 2) {
             cut = syllableCut(code);
             if (cut > 0 && cut < code.length()) {
-                singles = dict.singleChars(code.substring(0, cut));
+                singles = dict.singleChars(code.substring(0, cut), freqModel);
                 if (singles.isEmpty()) singles = null;
             }
         }
@@ -2980,7 +3018,8 @@ public class MyImeService extends InputMethodService {
             if (uniq.size() >= 30) break;
         }
         show = uniq;
-        for (Dictionary.Entry e : show) {
+        for (int i = 0; i < show.size(); i++) {
+            Dictionary.Entry e = show.get(i);
             TextView tv = new TextView(this);
             tv.setText(e.word);
             tv.setTextSize(20);
@@ -2990,7 +3029,9 @@ public class MyImeService extends InputMethodService {
             // 单字候选：只吃掉这个音节的字母；整词候选：整串清掉
             final int cutFor = (singles != null && e.word.length() == 1
                     && contains(singles, e)) ? cut : 0;
-            tv.setOnClickListener(v -> commit(e.word, cutFor));
+            // 带上位置：挑得越靠后，说明排序越不准，这个词提权越多
+            final int pos = i;
+            tv.setOnClickListener(v -> commit(e.word, cutFor, pos));
             candidateRow.addView(tv, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
@@ -3029,21 +3070,54 @@ public class MyImeService extends InputMethodService {
 
     // ---------------- 用户动态词频 ----------------
 
+    /**
+     * 交给词库的「打字习惯」视图：次数 + 最后一次时间。
+     * 词库只读这两个数，具体怎么排序由 Dictionary 决定。
+     */
+    private final Dictionary.Freq freqModel = new Dictionary.Freq() {
+        @Override
+        public int count(String word) {
+            Integer n = userFreq.get(word);
+            return n == null ? 0 : n;
+        }
+
+        @Override
+        public long lastUsed(String word) {
+            Long t = freqTime.get(word);
+            return t == null ? 0 : t;
+        }
+    };
+
     private void loadUserFreq() {
         userFreq.clear();
+        freqTime.clear();
         String raw = prefs.getString(FREQ_KEY, "");
-        if (raw.isEmpty()) return;
-        try {
-            JSONObject obj = new JSONObject(raw);
-            java.util.Iterator<String> it = obj.keys();
-            while (it.hasNext()) {
-                String k = it.next();
-                userFreq.put(k, obj.getInt(k));
+        if (!raw.isEmpty()) {
+            try {
+                JSONObject obj = new JSONObject(raw);
+                java.util.Iterator<String> it = obj.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    userFreq.put(k, obj.getInt(k));
+                }
+            } catch (JSONException ignored) {
             }
-        } catch (JSONException ignored) {
+        }
+        String times = prefs.getString(FREQ_TIME_KEY, "");
+        if (!times.isEmpty()) {
+            try {
+                JSONObject obj = new JSONObject(times);
+                java.util.Iterator<String> it = obj.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    freqTime.put(k, obj.getLong(k));
+                }
+            } catch (JSONException ignored) {
+            }
         }
     }
 
+    /** 写盘：次数和最后使用时间各一份 JSON（老版本只认次数，格式保持兼容）。 */
     private void saveUserFreq() {
         JSONObject obj = new JSONObject();
         for (java.util.Map.Entry<String, Integer> e : userFreq.entrySet()) {
@@ -3052,14 +3126,49 @@ public class MyImeService extends InputMethodService {
             } catch (JSONException ignored) {
             }
         }
-        prefs.edit().putString(FREQ_KEY, obj.toString()).apply();
+        JSONObject times = new JSONObject();
+        for (java.util.Map.Entry<String, Long> e : freqTime.entrySet()) {
+            try {
+                times.put(e.getKey(), e.getValue());
+            } catch (JSONException ignored) {
+            }
+        }
+        prefs.edit()
+                .putString(FREQ_KEY, obj.toString())
+                .putString(FREQ_TIME_KEY, times.toString())
+                .apply();
+        freqDirty = false;
+    }
+
+    /** 攒 1.2 秒再写一次盘：连打一串字时不必每个字都序列化整个词频表。 */
+    private void scheduleFreqSave() {
+        if (freqSavePending) return;
+        freqSavePending = true;
+        uiHandler.postDelayed(() -> {
+            freqSavePending = false;
+            if (freqDirty) saveUserFreq();
+        }, 1200);
     }
 
     private void bumpFreq(String word) {
+        bumpFreq(word, -1);
+    }
+
+    /**
+     * 记一次上屏。
+     *
+     * pos 是这次从候选栏里点的是第几个（0 起，-1 表示不是从候选里点的）。
+     * 排在后面还被人挑出来，说明排序判断错了，多给点分让它下次靠前——
+     * 这是「高频词前置」最直接的一手：错一次，下次就对了。
+     */
+    private void bumpFreq(String word, int pos) {
         if (!isChineseWord(word)) return;
+        int add = pos < 0 ? 1 : (pos >= 6 ? 3 : pos >= 3 ? 2 : 1);
         int n = userFreq.containsKey(word) ? userFreq.get(word) : 0;
-        userFreq.put(word, Math.min(20, n + 1));
-        saveUserFreq();
+        if (n < FREQ_MAX) userFreq.put(word, Math.min(FREQ_MAX, n + add));
+        freqTime.put(word, System.currentTimeMillis());
+        freqDirty = true;
+        scheduleFreqSave();
     }
 
     // ---------------- 剪贴板 ----------------

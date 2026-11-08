@@ -11,8 +11,8 @@ android {
         applicationId = "com.ztesfyfi.ime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
-        versionName = "1.23"
+        versionCode = 34
+        versionName = "1.24"
     }
 
     buildFeatures {

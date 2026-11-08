@@ -5,10 +5,8 @@ import android.content.Context;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,8 +27,77 @@ import java.util.Set;
  */
 public class Dictionary {
 
-    /** 打够这么多次的词直接提到最前。 */
-    private static final int HOT_MIN = 2;
+    // ---------------- 排序打分 ----------------
+    //
+    // 候选顺序 = 匹配分档 + 用户使用加成 + 词库权重，一个分数统一比大小。
+    // 以前是「打够 2 次就整组提到最前」，结果两个毛病：
+    //   1. 只打过 1 次的词一点不提权，下次还得翻半天；
+    //   2. 提权的词之间只按次数+词库权重排，词库权重一大堆并列（3812 有一万五千条），
+    //      谁在前全看词库里的行序，跟「高频」没关系。
+    // 现在改成：打一次就在同类里排第一，打两次开始跨档置顶，久不用的按时间衰减退位。
+
+    /** 编码正好用完（全拼）——最强信号。 */
+    private static final int SCORE_EXACT_FULL = 100000;
+    /** 简拼正好用完（nh → 你好）。 */
+    private static final int SCORE_EXACT_ABBR = 86000;
+    /** 智能拼音整词吃满（haojh → 好家伙）。 */
+    private static final int SCORE_MIXED_EXACT = 70000;
+    /** 全拼还有更多字母（shi → 时候）。 */
+    private static final int SCORE_PREFIX_FULL = 50000;
+    /** 简拼还有更多字母。 */
+    private static final int SCORE_PREFIX_ABBR = 40000;
+    /** 智能拼音只盖住前几节（边打边出）。 */
+    private static final int SCORE_MIXED_PART = 8000;
+
+    /** 用过的词底分：打一次 = 55000（同类第一，但压不过没打过的精确词）。 */
+    private static final int USE_BASE = 35000;
+    /** 每多打一次加多少：打两次 75000，正好跨过没打过的精确词。 */
+    private static final int USE_PER = 20000;
+    /** 次数封顶，跟 MyImeService 存的格式一致。 */
+    static final int USE_MAX = 99;
+    /**
+     * 词库权重上限。
+     * 词库里最大的权重是 15000（「的」），要是压到 12800，「的 / 地 / 得」就并列了，
+     * 同分只能按字面序排，de 会先出「地」。留到 20000 只是防止以后有人往词库塞离谱权重。
+     */
+    private static final int WEIGHT_MAX = 20000;
+
+    private static final long DAY_MS = 86400000L;
+
+    /**
+     * 用户打字习惯：一个词打过几次、最后一次是什么时候。
+     * 只给排序用，Dictionary 不关心它存在哪儿。
+     */
+    public interface Freq {
+        /** 上屏过几次，0 表示没打过。 */
+        int count(String word);
+
+        /** 最后一次上屏的时间（毫秒），0 表示不知道。 */
+        long lastUsed(String word);
+    }
+
+    /** 一条候选 + 它的分数，先算好再排，省得比较时反复查表。 */
+    private static final class Hit {
+        final Entry e;
+        final long score;
+
+        Hit(Entry e, long score) {
+            this.e = e;
+            this.score = score;
+        }
+    }
+
+    /** 分数高的在前；同分时短词优先（越接近打的码越想要），再按词条序保证结果稳定。 */
+    private static final Comparator<Hit> BY_SCORE = (a, b) -> {
+        if (a.score != b.score) return Long.compare(b.score, a.score);
+        if (a.e.code.length() != b.e.code.length()) {
+            return Integer.compare(a.e.code.length(), b.e.code.length());
+        }
+        if (a.e.word.length() != b.e.word.length()) {
+            return Integer.compare(a.e.word.length(), b.e.word.length());
+        }
+        return a.e.word.compareTo(b.e.word);
+    };
 
     public static class Entry {
         public final String code;   // 无空格全拼
@@ -270,16 +337,26 @@ public class Dictionary {
 
     /** 这个音节能出哪些单字（按权重），给「逐字选择」铺候选。 */
     public List<Entry> singleChars(String code) {
+        return singleChars(code, null);
+    }
+
+    /**
+     * 带用户习惯的单字候选：常打的字排前面。
+     * 逐字组词时这一步最关键——「shi」里「是」永远该在第一位，哪怕词库权重并列。
+     */
+    public List<Entry> singleChars(String code, Freq freq) {
         List<Entry> out = new ArrayList<>();
         if (code == null || code.isEmpty()) return out;
         List<Entry> bucket = pinyinBuckets.get(code.charAt(0));
         if (bucket == null) return out;
+        long now = System.currentTimeMillis();
+        List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
-            if (e.word.length() == 1 && e.code.equals(code)) out.add(e);
+            if (e.word.length() == 1 && e.code.equals(code)) {
+                hits.add(new Hit(e, score(e, SCORE_EXACT_FULL, freq, now)));
+            }
         }
-        out.sort((a, b) -> Integer.compare(b.weight, a.weight));
-        if (out.size() > 12) return new ArrayList<>(out.subList(0, 12));
-        return out;
+        return collect(hits, 12);
     }
 
     private void buildCharPinyin() {
@@ -308,11 +385,14 @@ public class Dictionary {
 
     /** '?' 是任意笔画通配符；等长精确码优先，再按权重降序，最多 24 个候选。 */
     public List<Entry> lookup(String mode, String input) {
-        return lookup(mode, input, null);
+        return lookup(mode, input, (Freq) null);
     }
 
-    /** freq 是用户动态词频：打过的词排在前面，打够 HOT_MIN 次的跨组置顶。 */
-    public List<Entry> lookup(String mode, String input, Map<String, Integer> freq) {
+    /**
+     * freq 是用户打字习惯：常打的、新近打的词自动前置。
+     * 兼容老调用：直接传 Map&lt;String,Integer&gt; 也认（没有时间信息，按「刚打过」算）。
+     */
+    public List<Entry> lookup(String mode, String input, Freq freq) {
         if (input == null || input.isEmpty()) return new ArrayList<>();
         if ("pinyin9".equals(mode)) return lookupT9(input, freq);
         if ("pinyin".equals(mode) || "shuangpin".equals(mode)) {
@@ -326,74 +406,87 @@ public class Dictionary {
         return rank(src, input, freq, isStroke);
     }
 
-    /** 拼音：全拼前缀 + 简拼前缀 + 混合（智能拼音）+ 纠错，按「打过的 → 精确 → 更长」排。 */
-    private List<Entry> lookupPinyin(String input, Map<String, Integer> freq) {
-        List<Entry> out = new ArrayList<>();
+    /**
+     * 拼音：全拼前缀 + 简拼前缀 + 混合（智能拼音）+ 纠错，全部丢进一个分数里排。
+     *
+     * 分档只差几万，用户的「用过」加成最高到十万多，所以：
+     *   打过 1 次 → 同类第一；
+     *   打过 2 次 → 连更长的词也能排到精确词前面（你老打「时候」，打 shi 就先给时候）；
+     *   三个月没碰过 → 加成按衰减掉一大半，让位给最近常用的。
+     */
+    private List<Entry> lookupPinyin(String input, Freq freq) {
         List<Entry> bucket = pinyinBuckets.get(input.charAt(0));
-        if (bucket == null) return out;
+        if (bucket == null) return new ArrayList<>();
 
-        List<Entry> hot = new ArrayList<>();
-        List<Entry> exactFull = new ArrayList<>();
-        List<Entry> exactAbbr = new ArrayList<>();
-        List<Entry> mixedExact = new ArrayList<>();
-        List<Entry> mixedPart = new ArrayList<>();
-        List<Entry> longerFull = new ArrayList<>();
-        List<Entry> longerAbbr = new ArrayList<>();
+        long now = System.currentTimeMillis();
         boolean abbrOk = input.length() >= 2;
+        List<Hit> hits = new ArrayList<>();
 
         for (Entry e : bucket) {
             boolean full = e.code.startsWith(input);
             boolean abbr = abbrOk && e.abbr.startsWith(input);
-            if (!full && !abbr) {
+            int level;
+            if (full && e.code.length() == input.length()) {
+                level = SCORE_EXACT_FULL;
+            } else if (abbr && e.abbr.length() == input.length()) {
+                level = SCORE_EXACT_ABBR;
+            } else if (full) {
+                level = SCORE_PREFIX_FULL;
+            } else if (abbr) {
+                level = SCORE_PREFIX_ABBR;
+            } else {
                 // 智能拼音：前半截打全拼、后半截只打声母（或反过来），如 haojh → 好家伙
                 int m = smartMatch(e, input);
                 if (m == 0) continue;
-                if (userCount(e.word, freq) >= HOT_MIN) hot.add(e);
-                else if (m == 2) mixedExact.add(e);
-                else mixedPart.add(e);
-                continue;
+                level = m == 2 ? SCORE_MIXED_EXACT : SCORE_MIXED_PART;
             }
-            if (userCount(e.word, freq) >= HOT_MIN) {
-                hot.add(e);
-            } else if (full && e.code.length() == input.length()) {
-                exactFull.add(e);
-            } else if (abbr && e.abbr.length() == input.length()) {
-                exactAbbr.add(e);
-            } else if (full) {
-                longerFull.add(e);
-            } else {
-                longerAbbr.add(e);
-            }
+            hits.add(new Hit(e, score(e, level, freq, now)));
         }
 
-        Comparator<Entry> byFreqWeight = (a, b) -> {
-            int ca = userCount(a.word, freq);
-            int cb = userCount(b.word, freq);
-            if (ca != cb) return Integer.compare(cb, ca);
-            return Integer.compare(b.weight, a.weight);
-        };
-        Collections.sort(hot, byFreqWeight);
-        Collections.sort(exactFull, byFreqWeight);
-        Collections.sort(exactAbbr, byFreqWeight);
-        Collections.sort(mixedExact, byFreqWeight);
-        Collections.sort(mixedPart, byFreqWeight);
-        Collections.sort(longerFull, byFreqWeight);
-        Collections.sort(longerAbbr, byFreqWeight);
-
-        addUnique(out, hot);
-        addUnique(out, exactFull);
-        addUnique(out, exactAbbr);
-        addUnique(out, mixedExact);
-        addUnique(out, longerFull);
-        addUnique(out, longerAbbr);
-        addUnique(out, mixedPart);
+        List<Entry> out = collect(hits, 24);
 
         // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
-        if (out.isEmpty()) {
-            addUnique(out, fuzzyHits(bucket, input, freq));
-        }
-        if (out.isEmpty() && input.length() >= 2) {
-            addUnique(out, nearHits(bucket, input, freq));
+        if (out.isEmpty()) out = fuzzyHits(bucket, input, freq);
+        if (out.isEmpty() && input.length() >= 2) out = nearHits(bucket, input, freq);
+        return out;
+    }
+
+    /**
+     * 一条候选的总分：匹配分档 + 词库权重 + 用户使用加成（按时间衰减）。
+     * 用户加成是浮点算完再取整，衰减档位很少，不会抖。
+     */
+    private static long score(Entry e, int level, Freq freq, long now) {
+        long s = level + Math.min(e.weight, WEIGHT_MAX);
+        if (freq == null) return s;
+        int c = freq.count(e.word);
+        if (c <= 0) return s;
+        long used = USE_BASE + (long) Math.min(c, USE_MAX) * USE_PER;
+        return s + (long) (used * decay(now, freq.lastUsed(e.word)));
+    }
+
+    /**
+     * 时间衰减：最近三天全算，半个月 0.8，一个半月 0.55，四个月 0.3，再久只剩 0.12。
+     * 目的只有一个——半年前打过的词别一直霸着第一位。
+     */
+    static double decay(long now, long last) {
+        if (last <= 0 || last > now) return 1.0;   // 没记录或时钟倒着走，按刚打过算
+        long age = now - last;
+        if (age <= 3 * DAY_MS) return 1.0;
+        if (age <= 14 * DAY_MS) return 0.8;
+        if (age <= 45 * DAY_MS) return 0.55;
+        if (age <= 120 * DAY_MS) return 0.3;
+        return 0.12;
+    }
+
+    /** 排好序、去重、截断。同一个词可能挂在多个编码下，只留分最高的那一条。 */
+    private static List<Entry> collect(List<Hit> hits, int limit) {
+        if (hits.isEmpty()) return new ArrayList<>();
+        hits.sort(BY_SCORE);
+        List<Entry> out = new ArrayList<>(Math.min(limit, hits.size()));
+        Set<String> seen = new HashSet<>();
+        for (Hit h : hits) {
+            if (out.size() >= limit) break;
+            if (seen.add(h.e.word)) out.add(h.e);
         }
         return out;
     }
@@ -443,44 +536,33 @@ public class Dictionary {
     }
 
     /** zh/z、ch/c、sh/s、in/ing、en/eng、an/ang 归一化后按最宽松的前缀匹配。 */
-    private List<Entry> fuzzyHits(List<Entry> bucket, String input, Map<String, Integer> freq) {
-        List<Entry> hits = new ArrayList<>();
+    private List<Entry> fuzzyHits(List<Entry> bucket, String input, Freq freq) {
+        long now = System.currentTimeMillis();
         String fz = fuzzy(input);
-        String fzAbbr = input;   // 简拼不做模糊（本来就只有声母）
+        List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             if (e.code.startsWith(fz) || fuzzy(e.code).startsWith(fz)
-                    || (input.length() >= 2 && e.abbr.startsWith(fzAbbr))) {
-                hits.add(e);
+                    || (input.length() >= 2 && e.abbr.startsWith(input))) {
+                int level = e.code.length() == input.length()
+                        ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
+                hits.add(new Hit(e, score(e, level, freq, now)));
             }
         }
-        hits.sort((a, b) -> {
-            int ca = userCount(a.word, freq);
-            int cb = userCount(b.word, freq);
-            if (ca != cb) return Integer.compare(cb, ca);
-            return Integer.compare(b.weight, a.weight);
-        });
-        List<Entry> limited = new ArrayList<>();
-        for (int i = 0; i < Math.min(12, hits.size()); i++) limited.add(hits.get(i));
-        return limited;
+        return collect(hits, 12);
     }
 
     /** 编辑距离 1 兜底：只看长度差 ≤1 的条目，够快，也不会给出离谱的结果。 */
-    private List<Entry> nearHits(List<Entry> bucket, String input, Map<String, Integer> freq) {
-        List<Entry> hits = new ArrayList<>();
+    private List<Entry> nearHits(List<Entry> bucket, String input, Freq freq) {
+        long now = System.currentTimeMillis();
+        List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             if (Math.abs(e.code.length() - input.length()) > 1) continue;
-            if (editDistance(e.code, input) <= 1) hits.add(e);
+            if (editDistance(e.code, input) <= 1) {
+                hits.add(new Hit(e, score(e, SCORE_MIXED_PART, freq, now)));
+            }
             if (hits.size() >= 40) break;
         }
-        hits.sort((a, b) -> {
-            int ca = userCount(a.word, freq);
-            int cb = userCount(b.word, freq);
-            if (ca != cb) return Integer.compare(cb, ca);
-            return Integer.compare(b.weight, a.weight);
-        });
-        List<Entry> limited = new ArrayList<>();
-        for (int i = 0; i < Math.min(10, hits.size()); i++) limited.add(hits.get(i));
-        return limited;
+        return collect(hits, 10);
     }
 
     static String fuzzy(String s) {
@@ -512,71 +594,34 @@ public class Dictionary {
     }
 
     /** 笔画、五笔：等长精确码优先，再按权重。 */
-    private List<Entry> rank(List<Entry> bucket, String input, Map<String, Integer> freq,
+    private List<Entry> rank(List<Entry> bucket, String input, Freq freq,
                              boolean wildcard) {
-        List<Entry> hot = new ArrayList<>();
-        List<Entry> exact = new ArrayList<>();
-        List<Entry> longer = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             if (!matches(e.code, input, wildcard)) continue;
-            if (userCount(e.word, freq) >= HOT_MIN) hot.add(e);
-            else if (e.code.length() == input.length()) exact.add(e);
-            else longer.add(e);
+            int level = e.code.length() == input.length()
+                    ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
+            hits.add(new Hit(e, score(e, level, freq, now)));
         }
-        Comparator<Entry> byFreqWeight = (a, b) -> {
-            int ca = userCount(a.word, freq);
-            int cb = userCount(b.word, freq);
-            if (ca != cb) return Integer.compare(cb, ca);
-            return Integer.compare(b.weight, a.weight);
-        };
-        Collections.sort(hot, byFreqWeight);
-        Collections.sort(exact, byFreqWeight);
-        Collections.sort(longer, byFreqWeight);
-        List<Entry> out = new ArrayList<>();
-        addUnique(out, hot);
-        addUnique(out, exact);
-        addUnique(out, longer);
-        return out;
-    }
-
-    private static void addUnique(List<Entry> out, List<Entry> src) {
-        Set<String> seen = new HashSet<>();
-        for (Entry e : out) seen.add(e.word);
-        for (Entry e : src) {
-            if (out.size() >= 24) return;
-            if (seen.add(e.word)) out.add(e);
-        }
+        return collect(hits, 24);
     }
 
     /** 拼音九键：数字串按全拼的九宫格编码做前缀匹配。 */
-    private List<Entry> lookupT9(String digits, Map<String, Integer> freq) {
+    private List<Entry> lookupT9(String digits, Freq freq) {
         ensureT9();
         if (digits == null || digits.isEmpty() || t9Codes == null) return new ArrayList<>();
-        List<Entry> hot = new ArrayList<>();
-        List<Entry> exact = new ArrayList<>();
-        List<Entry> longer = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        List<Hit> hits = new ArrayList<>();
         for (int i = 0; i < t9Codes.length; i++) {
             String code = t9Codes[i];
             if (code == null || code.length() < digits.length() || !code.startsWith(digits)) continue;
             Entry e = pinyin.get(i);
-            if (userCount(e.word, freq) >= HOT_MIN) hot.add(e);
-            else if (code.length() == digits.length()) exact.add(e);
-            else longer.add(e);
+            int level = code.length() == digits.length()
+                    ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
+            hits.add(new Hit(e, score(e, level, freq, now)));
         }
-        Comparator<Entry> byFreqWeight = (a, b) -> {
-            int ca = userCount(a.word, freq);
-            int cb = userCount(b.word, freq);
-            if (ca != cb) return Integer.compare(cb, ca);
-            return Integer.compare(b.weight, a.weight);
-        };
-        Collections.sort(hot, byFreqWeight);
-        Collections.sort(exact, byFreqWeight);
-        Collections.sort(longer, byFreqWeight);
-        List<Entry> out = new ArrayList<>();
-        addUnique(out, hot);
-        addUnique(out, exact);
-        addUnique(out, longer);
-        return out;
+        return collect(hits, 24);
     }
 
     /** 全拼 → 九宫格数字：abc=2 def=3 ghi=4 jkl=5 mno=6 pqrs=7 tuv=8 wxyz=9。 */
@@ -597,42 +642,37 @@ public class Dictionary {
         return sb.toString();
     }
 
-    private static int userCount(String word, Map<String, Integer> freq) {
-        if (freq == null || !freq.containsKey(word)) return 0;
-        return Math.min(freq.get(word), 20);
-    }
+    // ---------------- 联想 ----------------
 
-    /** 上屏后的联想词：找以 word 开头的更长词条，返回剩余部分，按词频排序。 */
+    /** 上屏后的联想词：找以 word 开头的更长词条，返回剩余部分，按分数排序。 */
     public List<String> associate(String word) {
-        return associate(word, null);
+        return associate(word, (Freq) null);
     }
 
-    /** 带用户词频的联想：点得多的联想词排前面（整词 = word + 剩余部分）。 */
-    public List<String> associate(String word, Map<String, Integer> freq) {
+    /**
+     * 带用户习惯的联想：常点、新近点的联想词排前面（整词 = word + 剩余部分）。
+     * 笔画输入逐字打完一个字也会走这里，所以「高」后面能接「跟鞋」。
+     */
+    public List<String> associate(String word, Freq freq) {
         List<String> result = new ArrayList<>();
         if (word == null || word.isEmpty()) return result;
-        List<Map.Entry<String, Integer>> hits = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
         List<Entry> bucket = wordBuckets.get(word.charAt(0));
         if (bucket == null) return result;
+        long now = System.currentTimeMillis();
+        List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             String w = e.word;
             if (w.length() > word.length() && w.length() <= word.length() + 6
                     && w.startsWith(word)) {
-                String rest = w.substring(word.length());
-                if (seen.add(rest)) {
-                    hits.add(new AbstractMap.SimpleEntry<>(rest, e.weight));
-                }
+                hits.add(new Hit(e, score(e, SCORE_PREFIX_FULL, freq, now)));
             }
         }
-        hits.sort((a, b) -> {
-            int ca = userCount(word + a.getKey(), freq);
-            int cb = userCount(word + b.getKey(), freq);
-            if (ca != cb) return Integer.compare(cb, ca);
-            return Integer.compare(b.getValue(), a.getValue());
-        });
-        for (int i = 0; i < Math.min(18, hits.size()); i++) {
-            result.add(hits.get(i).getKey());
+        hits.sort(BY_SCORE);
+        Set<String> seen = new HashSet<>();
+        for (Hit h : hits) {
+            if (result.size() >= 18) break;
+            String rest = h.e.word.substring(word.length());
+            if (seen.add(rest)) result.add(rest);
         }
         return result;
     }
