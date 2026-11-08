@@ -184,6 +184,10 @@ public class MyImeService extends InputMethodService {
     private String voicePartial = "";
     private TextView voiceStatusView;
 
+    /** 九键当前选中的拼音组合（如 de）；空表示用默认（最可能的那个）。 */
+    private String t9Combo = "";
+    private int t9ComboIdx = -1;
+
     /** 首行工具栏 + 设置面板的图标。 */
     private static final String[][] PANEL_ITEMS = {
             {"⚙️", "设置"}, {"💬", "常用语"}, {"📋", "剪贴板"}, {"🎤", "语音输入"}, {"🎨", "皮肤"},
@@ -368,6 +372,10 @@ public class MyImeService extends InputMethodService {
         chipLp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL;
         codeStrip.addView(composingView, chipLp);
         composingView.setVisibility(View.GONE);
+        // 九键：点胶囊切换拼音组合（de → fen → …）
+        composingView.setOnClickListener(v -> {
+            if ("pinyin9".equals(mode) && composing.length() > 0) cycleT9Combo();
+        });
         root.addView(codeStrip, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(CODE_STRIP_HEIGHT * heightBoost / 100)));
 
@@ -2610,24 +2618,23 @@ public class MyImeService extends InputMethodService {
         row4.addView(blueKey("搜索", 4, v -> enter()));
     }
 
-    /** 九键数字键：上行小写字母组，下行大数字。 */
+    /**
+     * 九键字母键：键面只写字母（ABC / DEF），不再压一个大数字。
+     * 拼音九键按的是字母，数字只是内部编码，显示出来只会误导；想直接上屏数字就长按。
+     */
     private TextView t9Key(String digits, String letters) {
-        String text = letters + "\n" + digits;
-        TextView b = key(text, null, 6, null);
+        TextView b = key(letters.toUpperCase(), null, 6, null);
         b.setOnClickListener(v -> onInput(digits));
-        b.setTextSize(20);
+        b.setOnLongClickListener(v -> {
+            commit(digits);
+            return true;
+        });
+        b.setTextSize(19);
         // 九宫格：三列撑满整行（跟第一行等宽），列间留白比普通键稍大一点，看着不糊成一片
         // —— 只对电视版生效，手机版保持原来的紧凑间距
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
         if (tv) lp.setMargins(dp(12), dp(4), dp(12), dp(4));
         b.setLayoutParams(lp);
-        SpannableString s = new SpannableString(text);
-        s.setSpan(new RelativeSizeSpan(0.55f), 0, letters.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new ForegroundColorSpan(cText == Color.parseColor("#1A1A1A")
-                ? Color.parseColor("#9AA0A8") : cText), 0, letters.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        b.setText(s);
         return b;
     }
 
@@ -2794,6 +2801,9 @@ public class MyImeService extends InputMethodService {
         assocBase = "";
         assocSteps = 0;
         composing.append(code);
+        // 又敲了新数字：拼音组合重来，回到最可能的那个
+        t9Combo = "";
+        t9ComboIdx = -1;
         updateCandidates();
     }
 
@@ -2932,6 +2942,9 @@ public class MyImeService extends InputMethodService {
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
         }
+        if (candidateBarView != null) {
+            candidateBarView.post(() -> candidateBarView.scrollTo(0, 0));
+        }
         refreshHeader();
     }
 
@@ -3030,7 +3043,25 @@ public class MyImeService extends InputMethodService {
     private String codeLabel(String code) {
         if ("stroke".equals(mode)) return prettyCode(code);
         if ("shuangpin".equals(mode)) return ShuangPin.toPinyin(code);
+        if ("pinyin9".equals(mode)) return t9Label(code);
         return code;
+    }
+
+    /** 九键的胶囊显示拼音而不是数字：333 → de；有多个组合时尾巴带个 ▸ 提示能点。 */
+    private String t9Label(String digits) {
+        List<String> combos = dict.t9Combos(digits);
+        if (combos.isEmpty()) return digits;
+        String cur = t9Combo.isEmpty() ? combos.get(0) : t9Combo;
+        return combos.size() > 1 ? cur + " ▸" : cur;
+    }
+
+    /** 点胶囊：在合法的拼音组合之间轮换（de → fen → …），候选跟着换。 */
+    private void cycleT9Combo() {
+        List<String> combos = dict.t9Combos(composing.toString());
+        if (combos.isEmpty()) return;
+        t9ComboIdx = (t9ComboIdx + 1) % combos.size();
+        t9Combo = combos.get(t9ComboIdx);
+        updateCandidates();
     }
 
     /** 顶部编码胶囊：有编码就浮出来，没有就藏起来（位置留着，键盘高度不变）。 */
@@ -3056,6 +3087,15 @@ public class MyImeService extends InputMethodService {
     /** 按编码铺候选词。 */
     private void candidateView(String code) {
         List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(code), freqModel);
+        // 九键里手动选过拼音组合（点胶囊切换）：按那个组合出词
+        if ("pinyin9".equals(mode) && !t9Combo.isEmpty()) {
+            List<Dictionary.Entry> comboHits =
+                    dict.lookup("pinyin", t9Combo.replace(" ", ""), freqModel);
+            if (!comboHits.isEmpty()) hits = comboHits;
+        }
+        // 候选行是横向滚动：上一轮滚到右边后，这一轮新的第一候选会被裁在左边看不见，
+        // 所以每次重建都滚回开头，保证"第一个就是第一候选"。
+        if (candidateBarView != null) candidateBarView.scrollTo(0, 0);
         // 拼音「逐字选择」：整串候选再长也可能是「化石」这种半截词，想写「优化师」就选不出来。
         // 所以按音节切开，把第一音节的单字补在后面，选一个只吃掉这一段字母，剩下的继续选。
         int cut = 0;
@@ -3105,6 +3145,9 @@ public class MyImeService extends InputMethodService {
             candidateRow.addView(tv, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
+        }
+        if (candidateBarView != null) {
+            candidateBarView.post(() -> candidateBarView.scrollTo(0, 0));
         }
     }
 

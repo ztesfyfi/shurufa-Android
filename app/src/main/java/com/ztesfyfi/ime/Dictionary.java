@@ -138,6 +138,10 @@ public class Dictionary {
     private Map<Character, List<Entry>> wubiBuckets;
     /** 拼音全拼对应的九宫格数字串，和 pinyin 下标一一对应，避免每次击键重算。 */
     private String[] t9Codes;
+    /** 九键反向表：数字串 → 能拼出来的音节（用于把「33」显示成「de」）。 */
+    private Map<String, List<String>> t9Syllables;
+    /** 音节 → 在词库里出现的次数，用来判断哪个拼音组合更常见。 */
+    private Map<String, Integer> syllableFreq;
     /** 单字 → 拼音（懒加载，只在组词需要反查时建）。 */
     private Map<Character, String> charPinyin;
     private Context ctx;
@@ -177,12 +181,111 @@ public class Dictionary {
     }
 
     /** 九键编码表同样按需生成（全拼词库几十万条时这张表很占内存）。 */
+    /**
+     * 建九键索引：全拼 → 数字串（逐条），以及反向的「数字串 → 合法音节」。
+     *
+     * 反向表是给九键显示拼音用的：输入 33 不该只看到「33」，而该看到能拼出来的
+     * de（以及 de 开头的所有词）。音节从词库里现取，不内置一份拼音表，
+     * 所以不会出现「表里有、词库里没有」的空音节。
+     */
     private void ensureT9() {
         if (t9Codes != null) return;
         t9Codes = new String[pinyin.size()];
+        Map<String, Integer> known = new HashMap<>();
+        Map<String, List<String>> rev = new HashMap<>();
         for (int i = 0; i < pinyin.size(); i++) {
-            t9Codes[i] = toT9(pinyin.get(i).code);
+            Entry e = pinyin.get(i);
+            t9Codes[i] = toT9(e.code);
+            int off = 0;
+            for (int k = 0; k < 12; k++) {
+                int len = e.syllableLen(k);
+                if (len <= 0) break;
+                if (off + len > e.code.length()) break;
+                String syl = e.code.substring(off, off + len);
+                off += len;
+                known.merge(syl, 1, Integer::sum);
+            }
+            if (off == 0) {
+                // 没有音节边界的老词条：整串当一个音节
+                String syl = e.code;
+                if (!syl.isEmpty()) known.merge(syl, 1, Integer::sum);
+            }
         }
+        for (Map.Entry<String, Integer> en : known.entrySet()) {
+            String syl = en.getKey();
+            if (!isSyllable(syl)) continue;
+            String digits = toT9(syl);
+            List<String> list = rev.get(digits);
+            if (list == null) {
+                list = new ArrayList<>();
+                rev.put(digits, list);
+            }
+            list.add(syl);
+        }
+        for (List<String> list : rev.values()) {
+            list.sort((a, b) -> Integer.compare(known.get(b), known.get(a)));
+        }
+        t9Syllables = rev;
+        syllableFreq = known;
+    }
+
+    /** 音节就是纯字母、长度 1–6（a / e / o 这种单字母也算）。 */
+    private static boolean isSyllable(String s) {
+        int n = s.length();
+        if (n < 1 || n > 6) return false;
+        for (int i = 0; i < n; i++) {
+            char c = s.charAt(i);
+            if (c < 'a' || c > 'z') return false;
+        }
+        return true;
+    }
+
+    /**
+     * 数字串能切成的拼音组合，按常见度排序（音节在词库里出现越多越靠前）。
+     * 输入 33 → de；输入 336 → fen / den 这类；空表示切不出合法音节。
+     */
+    public List<String> t9Combos(String digits) {
+        ensureT9();
+        List<String> out = new ArrayList<>();
+        if (digits == null || digits.isEmpty() || t9Syllables == null) return out;
+        splitCombos(digits, 0, new StringBuilder(), out);
+        if (out.size() > 1) {
+            out.sort((a, b) -> Integer.compare(comboScore(b), comboScore(a)));
+        }
+        if (out.size() > 6) return new ArrayList<>(out.subList(0, 6));
+        return out;
+    }
+
+    /** 递归切分：每一步取 1–6 个数字当成一个音节，能对上就往下走。 */
+    private void splitCombos(String digits, int pos, StringBuilder cur,
+                             List<String> out) {
+        if (out.size() >= 40) return;      // 防止长串爆炸
+        if (pos >= digits.length()) {
+            if (cur.length() > 0) out.add(cur.toString());
+            return;
+        }
+        int mark = cur.length();
+        for (int len = 1; len <= 6 && pos + len <= digits.length(); len++) {
+            List<String> syls = t9Syllables.get(digits.substring(pos, pos + len));
+            if (syls == null) continue;
+            for (String syl : syls) {
+                if (mark > 0) cur.append(' ');
+                cur.append(syl);
+                splitCombos(digits, pos + len, cur, out);
+                cur.setLength(mark);
+            }
+        }
+    }
+
+    /** 组合的常见度：各音节在词库里出现次数的和（取对数式衰减，避免长词一边倒）。 */
+    private int comboScore(String combo) {
+        if (syllableFreq == null) return 0;
+        int score = 0;
+        for (String s : combo.split(" ")) {
+            Integer n = syllableFreq.get(s);
+            if (n != null) score += Math.min(n, 20000);
+        }
+        return score;
     }
 
     private Map<Character, List<Entry>> bucket(List<Entry> src) {
@@ -415,6 +518,15 @@ public class Dictionary {
      *   三个月没碰过 → 加成按衰减掉一大半，让位给最近常用的。
      */
     private List<Entry> lookupPinyin(String input, Freq freq) {
+        return lookupPinyin(input, freq, true);
+    }
+
+    /**
+     * allowFuzzy=false 时不走模糊音/编辑距离兜底——九键切出来的组合要用这个：
+     * 组合本来就只是「可能」，比如 336 会切出 deo 这种不存在的音，
+     * 让它去模糊匹配就会把 dao（到）这类毫不相干的字捞进来。
+     */
+    private List<Entry> lookupPinyin(String input, Freq freq, boolean allowFuzzy) {
         List<Entry> bucket = pinyinBuckets.get(input.charAt(0));
         if (bucket == null) return new ArrayList<>();
 
@@ -446,8 +558,10 @@ public class Dictionary {
         List<Entry> out = collect(hits, 24);
 
         // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
-        if (out.isEmpty()) out = fuzzyHits(bucket, input, freq);
-        if (out.isEmpty() && input.length() >= 2) out = nearHits(bucket, input, freq);
+        if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq);
+        if (allowFuzzy && out.isEmpty() && input.length() >= 2) {
+            out = nearHits(bucket, input, freq);
+        }
         return out;
     }
 
@@ -607,10 +721,28 @@ public class Dictionary {
         return collect(hits, 24);
     }
 
-    /** 拼音九键：数字串按全拼的九宫格编码做前缀匹配。 */
+    /**
+     * 拼音九键：先把数字串切成合法拼音组合（33 → de），再按组合走拼音那套排序；
+     * 组合之间按常见度排。切不出组合（打了不存在的拼音）才退回数字前缀匹配。
+     */
     private List<Entry> lookupT9(String digits, Freq freq) {
         ensureT9();
         if (digits == null || digits.isEmpty() || t9Codes == null) return new ArrayList<>();
+
+        List<Entry> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String combo : t9Combos(digits)) {
+            String flat = combo.replace(" ", "");
+            if (flat.isEmpty()) continue;
+            for (Entry e : lookupPinyin(flat, freq, false)) {
+                if (out.size() >= 24) break;
+                if (seen.add(e.word)) out.add(e);
+            }
+            if (out.size() >= 24) break;
+        }
+        if (!out.isEmpty()) return out;
+
+        // 兜底：数字前缀匹配（组合切不出来时至少还有候选）
         long now = System.currentTimeMillis();
         List<Hit> hits = new ArrayList<>();
         for (int i = 0; i < t9Codes.length; i++) {
