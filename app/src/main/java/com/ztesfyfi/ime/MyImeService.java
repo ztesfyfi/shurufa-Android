@@ -113,6 +113,21 @@ public class MyImeService extends InputMethodService {
     private final java.util.HashMap<String, Integer> userFreq = new java.util.HashMap<>();
     /** 自动学习：连续上屏内容的出现次数。 */
     private final java.util.HashMap<String, Integer> phraseCounts = new java.util.HashMap<>();
+
+    // ---------------- 组词学习（拼音逐字上屏 → 造词） ----------------
+    /** 最近连续上屏的单字（最多 5 个）。 */
+    private final StringBuilder wordLearnChars = new StringBuilder();
+    /** 与上面一一对应的音节，用空格分开，如 you hua shi。 */
+    private final StringBuilder wordLearnCode = new StringBuilder();
+    private long wordLearnAt = 0;
+    /** 两次单字上屏间隔超过这个时间就不算同一次组词。 */
+    private static final long WORD_LEARN_GAP = 5000;
+    private static final String USER_WORDS_KEY = "user_words";
+    /** 自造词上限，超了先丢最早收的。 */
+    private static final int USER_WORDS_MAX = 1500;
+    /** 用户自造词：词 → 带音节空格的拼音。 */
+    private final java.util.LinkedHashMap<String, String> userWords = new java.util.LinkedHashMap<>();
+    private long learnToastAt = 0;
     private final StringBuilder composing = new StringBuilder();
 
     private int keyHeight = 56;
@@ -277,6 +292,7 @@ public class MyImeService extends InputMethodService {
         }
         keyHeight = prefs.getInt(KEY_HEIGHT, 56) * heightBoost / 100;
         loadUserFreq();
+        loadUserWords();
         loadEmojiAssets();
         loadSkins();
         loadPhraseCounts();
@@ -688,6 +704,7 @@ public class MyImeService extends InputMethodService {
         // 上次没上屏的编码不留到这次，重新进入键盘一律从干净状态开始
         composing.setLength(0);
         assocChain = "";
+        clearWordLearn();
         stopVoice();
         voiceStatus = "";
         voicePartial = "";
@@ -1799,6 +1816,125 @@ public class MyImeService extends InputMethodService {
         Toast.makeText(this, "常用语已收录：" + s, Toast.LENGTH_SHORT).show();
     }
 
+    // ---------------- 组词：拼音逐字上屏 → 收进用户词库 ----------------
+
+    /**
+     * 拼音里整词候选里没有（比如「优化师」），用户会先选「优」、再选「化」、再选「师」。
+     * 这里把连续上屏的单字攒起来（间隔 5 秒内、中间没空格/标点/字母），
+     * 攒到 2–5 个字就按音节拼成编码收进用户词库，下次打全拼或简拼能整词出来。
+     */
+    private void learnNewWord(String text, String rawCode) {
+        boolean pinyinMode = "pinyin".equals(mode) || "shuangpin".equals(mode)
+                || "pinyin9".equals(mode);
+        if (!pinyinMode || !isChineseWord(text) || text.length() != 1) {
+            // 选了整词、打了空格标点、切了模式：这轮组词到此为止
+            clearWordLearn();
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - wordLearnAt > WORD_LEARN_GAP) clearWordLearn();
+        wordLearnAt = now;
+
+        String syl = syllableOf(text, rawCode);
+        if (syl == null) {
+            clearWordLearn();
+            return;
+        }
+        wordLearnChars.append(text);
+        if (wordLearnCode.length() > 0) wordLearnCode.append(' ');
+        wordLearnCode.append(syl);
+        // 只留最近 5 个字（成语封顶），再长就是整句了
+        while (wordLearnChars.length() > 5) {
+            wordLearnChars.deleteCharAt(0);
+            String codes = wordLearnCode.toString();
+            int sp = codes.indexOf(' ');
+            wordLearnCode.setLength(0);
+            if (sp >= 0 && sp + 1 < codes.length()) wordLearnCode.append(codes.substring(sp + 1));
+        }
+        if (wordLearnChars.length() < 2) return;
+
+        String word = wordLearnChars.toString();
+        if (dict.hasWord(word)) return;    // 词库里本来就有，不用收
+        rememberWord(word, wordLearnCode.toString());
+    }
+
+    /** 取这个字这次用的拼音：优先用刚打的那串编码，拿不到就按字反查。 */
+    private String syllableOf(String ch, String rawCode) {
+        String raw = rawCode == null ? "" : rawCode;
+        String full = null;
+        if ("pinyin".equals(mode) && isAsciiLetters(raw)) {
+            // 全拼直接用；单字母只有 a/e/o 才算音节，其余是简拼，交给反查。
+            // 超过 6 个字母说明打的是整句拼音（youhuashi），不是这个字的读音
+            if (raw.length() <= 6 && (raw.length() >= 2 || "aeo".contains(raw))) full = raw;
+        } else if ("shuangpin".equals(mode) && isAsciiLetters(raw)) {
+            String p = ShuangPin.toPinyin(raw);
+            if (p != null && isAsciiLetters(p) && p.length() <= 6) full = p;
+        }
+        if (full == null) full = dict.charPinyin(ch.charAt(0));
+        return full;
+    }
+
+    private static boolean isAsciiLetters(String s) {
+        if (s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 'a' || c > 'z') return false;
+        }
+        return true;
+    }
+
+    private void clearWordLearn() {
+        wordLearnChars.setLength(0);
+        wordLearnCode.setLength(0);
+        wordLearnAt = 0;
+    }
+
+    /** 收进用户词库：立刻写进内存词库（本次输入就能用），同时落盘。 */
+    private void rememberWord(String word, String code) {
+        if (word.isEmpty() || code.isEmpty()) return;
+        if (userWords.containsKey(word)) return;
+        userWords.put(word, code);
+        while (userWords.size() > USER_WORDS_MAX) {
+            java.util.Iterator<String> it = userWords.keySet().iterator();
+            if (!it.hasNext()) break;
+            it.next();
+            it.remove();
+        }
+        // 权重给高一点：下次打全拼/简拼能排进前几位；
+        // 但不塞进「打过的词」那一组，否则一句话造出的垃圾词会霸占简拼首位。
+        dict.addWord(word, code, 8000);
+        saveUserWords();
+        // 一句话里逐字打会连续造好几个词，Toast 限流，8 秒最多一条
+        long now = SystemClock.elapsedRealtime();
+        if (now - learnToastAt > 8000) {
+            learnToastAt = now;
+            Toast.makeText(this, "已记住新词：" + word, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void loadUserWords() {
+        userWords.clear();
+        String raw = prefs.getString(USER_WORDS_KEY, "");
+        if (raw.isEmpty()) return;
+        for (String line : raw.split("\n")) {
+            if (line.isEmpty()) continue;
+            int t = line.indexOf('\t');
+            if (t <= 0 || t + 1 >= line.length()) continue;
+            String code = line.substring(0, t);
+            String word = line.substring(t + 1);
+            userWords.put(word, code);
+            dict.addWord(word, code, 8000);
+        }
+    }
+
+    private void saveUserWords() {
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : userWords.entrySet()) {
+            sb.append(e.getValue()).append('\t').append(e.getKey()).append('\n');
+        }
+        prefs.edit().putString(USER_WORDS_KEY, sb.toString()).apply();
+    }
+
     /** 值得收藏的：一句中文，或者像邮箱/地址/号码这种带 @ 和长数字的。 */
     private boolean worthSaving(String s) {
         int han = 0;
@@ -2584,17 +2720,22 @@ public class MyImeService extends InputMethodService {
             updateCandidates();
         } else if (ic != null) {
             ic.deleteSurroundingText(1, 0);
+            // 回删说明在改错，上一轮组词作废
+            clearWordLearn();
         }
     }
 
     private void commit(String text) {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(text, 1);
+        String codeBefore = composing.toString();
         composing.setLength(0);
         associating = false;
         assocBase = "";
         assocChain = "";
         learnCommit(text);
+        // 拼音逐字上屏 → 攒成一个词收进用户词库（下次能整词打出来）
+        learnNewWord(text, codeBefore);
         if (isChineseWord(text)) {
             bumpFreq(text);
             assocChain = text;
@@ -2610,6 +2751,7 @@ public class MyImeService extends InputMethodService {
         composing.setLength(0);
         associating = false;
         assocSteps = 0;
+        clearWordLearn();
         updateCandidates();
     }
 
@@ -2659,6 +2801,7 @@ public class MyImeService extends InputMethodService {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(w, 1);
         composing.setLength(0);
+        clearWordLearn();
         // 联想上屏也进高频词：片段本身记一次，连起来的那整句也记一次（对齐词库词条）
         bumpFreq(w);
         assocChain = assocChain.isEmpty() ? w : assocChain + w;

@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -70,6 +71,8 @@ public class Dictionary {
     private Map<Character, List<Entry>> wubiBuckets;
     /** 拼音全拼对应的九宫格数字串，和 pinyin 下标一一对应，避免每次击键重算。 */
     private String[] t9Codes;
+    /** 单字 → 拼音（懒加载，只在组词需要反查时建）。 */
+    private Map<Character, String> charPinyin;
     private Context ctx;
 
     public static Dictionary load(Context ctx) {
@@ -158,48 +161,121 @@ public class Dictionary {
                         if (weight > 1000000) break;
                     }
                 }
-
-                String raw = line.substring(0, t1);
-                String code = raw;
-                String abbr;
-                long sylBits = 0;
-                int sp = raw.indexOf(' ');
-                if (sp > 0) {
-                    StringBuilder c = new StringBuilder(raw.length());
-                    StringBuilder a = new StringBuilder();
-                    boolean head = true;
-                    int sylCount = 0;
-                    int sylLen = 0;
-                    for (int i = 0; i <= raw.length(); i++) {
-                        char ch = i < raw.length() ? raw.charAt(i) : ' ';
-                        if (ch == ' ') {
-                            if (sylLen > 0) {
-                                if (sylCount < 12) {
-                                    sylBits |= ((long) Math.min(sylLen, 15)) << (sylCount * 4);
-                                }
-                                sylCount++;
-                            }
-                            sylLen = 0;
-                            head = true;
-                            continue;
-                        }
-                        c.append(ch);
-                        if (head) { a.append(ch); head = false; }
-                        sylLen++;
-                    }
-                    code = c.toString();
-                    // 没有音节边界的老词条只能全拼匹配，abbr 直接复用 code 省内存
-                    abbr = withAbbr ? a.toString() : code;
-                    // 单音节词没有「混合」可言，留着反而多扫一遍
-                    if (sylCount <= 1) sylBits = 0;
-                } else {
-                    abbr = code;
-                }
-                out.add(new Entry(code, word, weight, abbr, sylBits));
+                Entry e = parse(line.substring(0, t1), word, weight, withAbbr);
+                if (e != null) out.add(e);
             }
         } catch (IOException e) {
             e.printStackTrace();
         }
+    }
+
+    /**
+     * 把「you hua shi」这种带音节空格的编码解析成 Entry。
+     * 音节长度会压进 sylBits，智能拼音（haojh）要靠它切分。
+     */
+    private static Entry parse(String raw, String word, int weight, boolean withAbbr) {
+        if (raw == null || raw.isEmpty() || word.isEmpty()) return null;
+        String code = raw;
+        String abbr;
+        long sylBits = 0;
+        int sp = raw.indexOf(' ');
+        if (sp > 0) {
+            StringBuilder c = new StringBuilder(raw.length());
+            StringBuilder a = new StringBuilder();
+            boolean head = true;
+            int sylCount = 0;
+            int sylLen = 0;
+            for (int i = 0; i <= raw.length(); i++) {
+                char ch = i < raw.length() ? raw.charAt(i) : ' ';
+                if (ch == ' ') {
+                    if (sylLen > 0) {
+                        if (sylCount < 12) {
+                            sylBits |= ((long) Math.min(sylLen, 15)) << (sylCount * 4);
+                        }
+                        sylCount++;
+                    }
+                    sylLen = 0;
+                    head = true;
+                    continue;
+                }
+                c.append(ch);
+                if (head) { a.append(ch); head = false; }
+                sylLen++;
+            }
+            code = c.toString();
+            // 没有音节边界的老词条只能全拼匹配，abbr 直接复用 code 省内存
+            abbr = withAbbr ? a.toString() : code;
+            // 单音节词没有「混合」可言，留着反而多扫一遍
+            if (sylCount <= 1) sylBits = 0;
+        } else {
+            abbr = code;
+        }
+        if (code.isEmpty()) return null;
+        return new Entry(code, word, weight, abbr, sylBits);
+    }
+
+    // ---------------- 用户自造词（运行期加词） ----------------
+
+    /**
+     * 运行期加一条拼音词条：拼音逐字组词（「优」+「化」+「师」→ 优化师）时用。
+     * code 要带音节空格，这样简拼和智能拼音也能命中。
+     */
+    public void addWord(String word, String codeWithSpaces, int weight) {
+        Entry e = parse(codeWithSpaces, word, weight, true);
+        if (e == null) return;
+        pinyin.add(e);
+        putInto(pinyinBuckets, e.code.charAt(0), e);
+        putInto(wordBuckets, word.charAt(0), e);
+        // 九键表跟 pinyin 下标一一对应，加词后要同步补一格
+        if (t9Codes != null) {
+            String[] n = Arrays.copyOf(t9Codes, pinyin.size());
+            n[n.length - 1] = toT9(e.code);
+            t9Codes = n;
+        }
+    }
+
+    /** 词库里有没有这个词（用来避免重复收录）。 */
+    public boolean hasWord(String word) {
+        if (word == null || word.isEmpty()) return false;
+        List<Entry> list = wordBuckets.get(word.charAt(0));
+        if (list == null) return false;
+        for (Entry e : list) {
+            if (e.word.equals(word)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 单字反查拼音（取词库里权重最高的那个读音）。
+     * 组词时用：简拼或九键上屏拿不到完整拼音，就靠它补。
+     */
+    public String charPinyin(char c) {
+        if (charPinyin == null) buildCharPinyin();
+        return charPinyin.get(c);
+    }
+
+    private void buildCharPinyin() {
+        Map<Character, Entry> best = new HashMap<>();
+        for (Entry e : pinyin) {
+            if (e.word.length() != 1) continue;
+            char c = e.word.charAt(0);
+            Entry old = best.get(c);
+            if (old == null || e.weight > old.weight) best.put(c, e);
+        }
+        Map<Character, String> out = new HashMap<>(best.size() * 2);
+        for (Map.Entry<Character, Entry> en : best.entrySet()) {
+            out.put(en.getKey(), en.getValue().code);
+        }
+        charPinyin = out;
+    }
+
+    private static void putInto(Map<Character, List<Entry>> map, char key, Entry e) {
+        List<Entry> list = map.get(key);
+        if (list == null) {
+            list = new ArrayList<>();
+            map.put(key, list);
+        }
+        list.add(e);
     }
 
     /** '?' 是任意笔画通配符；等长精确码优先，再按权重降序，最多 24 个候选。 */

@@ -194,6 +194,27 @@ public class SettingsActivity extends Activity {
         phraseNow.setText("已收录常用语：" + phraseCount + " 条");
         box.addView(phraseNow);
 
+        section(box, "自造词（拼音逐字组词自动收录）");
+        box.addView(info("拼音打一个词，候选里没有（比如「优化师」），先选「优」、再选「化」、再选「师」"
+                + "——这一串会被自动收成词。下次打全拼 youhuashi 或简拼 yhs 就能整词出来。\n"
+                + "选了整词、打了空格标点、回删，都算这一轮组词结束。最多记 1500 个。"));
+        final TextView wordNow = new TextView(this);
+        wordNow.setTextSize(13);
+        wordNow.setPadding(0, dp(4), 0, dp(8));
+        final int wcount = countLines(prefs.getString("user_words", ""));
+        wordNow.setText("已收录自造词：" + wcount + " 个");
+        box.addView(wordNow);
+        Button clearWords = new Button(this);
+        clearWords.setText("清空自造词（" + wcount + " 个）");
+        clearWords.setEnabled(wcount > 0);
+        clearWords.setOnClickListener(v -> {
+            prefs.edit().putString("user_words", "").apply();
+            wordNow.setText("已收录自造词：0 个");
+            Toast.makeText(this, "已清空，重新弹出键盘后生效", Toast.LENGTH_SHORT).show();
+            v.setEnabled(false);
+        });
+        box.addView(touchable(clearWords));
+
         section(box, "语音输入（需要麦克风权限）");
         micView = new TextView(this);
         micView.setTextSize(13);
@@ -299,6 +320,16 @@ public class SettingsActivity extends Activity {
         super.onResume();
         refreshStatus();
         refreshMic();
+    }
+
+    /** 数一下多行文本里有几条（自造词 / 常用语都按一行一条存）。 */
+    private static int countLines(String raw) {
+        if (raw == null || raw.isEmpty()) return 0;
+        int n = 0;
+        for (String line : raw.split("\n")) {
+            if (!line.trim().isEmpty()) n++;
+        }
+        return n;
     }
 
     /** 版本号来自安装包本身，不会和实际版本脱节。 */
