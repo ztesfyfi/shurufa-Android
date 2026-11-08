@@ -133,8 +133,6 @@ public class MyImeService extends InputMethodService {
     private final java.util.LinkedHashMap<String, String> userWords = new java.util.LinkedHashMap<>();
     private long learnToastAt = 0;
     private final StringBuilder composing = new StringBuilder();
-    /** 拼音逐字选择：这次上屏只吃掉前几个字母（0 = 整串都吃掉）。 */
-    private int composingCut = 0;
 
     private int keyHeight = 56;
     /** 电视模式：没有触摸屏，全靠遥控器方向键，键位要更大、可聚焦、有焦点框。 */
@@ -709,7 +707,6 @@ public class MyImeService extends InputMethodService {
         assocBase = "";
         // 上次没上屏的编码不留到这次，重新进入键盘一律从干净状态开始
         composing.setLength(0);
-        composingCut = 0;
         assocChain = "";
         clearWordLearn();
         // 刚做过云同步：把内存里的词频和自造词换成本地新数据
@@ -2730,8 +2727,7 @@ public class MyImeService extends InputMethodService {
         }
         if (composing.length() > 0) {
             composing.deleteCharAt(composing.length() - 1);
-            composingCut = 0;
-            updateCandidates();
+                updateCandidates();
         } else if (ic != null) {
             ic.deleteSurroundingText(1, 0);
             // 回删说明在改错，上一轮组词作废
@@ -2740,10 +2736,15 @@ public class MyImeService extends InputMethodService {
     }
 
     private void commit(String text) {
+        commit(text, 0);
+    }
+
+    /**
+     * 上屏。cut > 0 表示「逐字选择」：只吃掉前 cut 个字母，剩下的编码留着继续选。
+     */
+    private void commit(String text, int cut) {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(text, 1);
-        int cut = composingCut;
-        composingCut = 0;
         String codeBefore = composing.toString();
         // 逐字选择：只吃掉这一个音节的编码，剩下的接着选
         String sylCode = codeBefore;
@@ -2778,7 +2779,6 @@ public class MyImeService extends InputMethodService {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(s, 1);
         composing.setLength(0);
-        composingCut = 0;
         associating = false;
         assocSteps = 0;
         clearWordLearn();
@@ -2831,7 +2831,6 @@ public class MyImeService extends InputMethodService {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(w, 1);
         composing.setLength(0);
-        composingCut = 0;
         clearWordLearn();
         // 联想上屏也进高频词：片段本身记一次，连起来的那整句也记一次（对齐词库词条）
         bumpFreq(w);
@@ -2948,33 +2947,61 @@ public class MyImeService extends InputMethodService {
 
     /** 按编码铺候选词。 */
     private void candidateView(String code) {
-        composingCut = 0;
         List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(code), userFreq);
-        // 拼音「逐字选择」：youhuashi 这种整串一个候选都没有的，按音节切开只给第一音节的单字。
-        // 选完一个字，剩下的编码留着，下一音节的候选会自己出来。
-        // 只在「一个候选都没有」时启用，否则打到 youh 时会把「优化」这类半截词挤掉。
-        if ("pinyin".equals(mode) && hits.isEmpty() && code.length() >= 2) {
-            int cut = syllableCut(code);
+        // 拼音「逐字选择」：整串候选再长也可能是「化石」这种半截词，想写「优化师」就选不出来。
+        // 所以按音节切开，把第一音节的单字补在后面，选一个只吃掉这一段字母，剩下的继续选。
+        int cut = 0;
+        List<Dictionary.Entry> singles = null;
+        if ("pinyin".equals(mode) && code.length() >= 2) {
+            cut = syllableCut(code);
             if (cut > 0 && cut < code.length()) {
-                List<Dictionary.Entry> singles = dict.singleChars(code.substring(0, cut));
-                if (!singles.isEmpty()) {
-                    composingCut = cut;
-                    hits = singles;
-                }
+                singles = dict.singleChars(code.substring(0, cut));
+                if (singles.isEmpty()) singles = null;
             }
         }
-        for (Dictionary.Entry e : hits) {
+        List<Dictionary.Entry> show = new ArrayList<>();
+        // 已经在逐字组词途中（刚选过上一个字）：单字排前面，
+        // 不然「huashi」会先给「化石」，想选「化」得翻好几页。
+        boolean chaining = wordLearnChars.length() > 0;
+        if (singles != null && chaining) show.addAll(singles);
+        show.addAll(hits);
+        if (singles != null && !chaining) show.addAll(singles);
+        // 去重 + 限量
+        List<Dictionary.Entry> uniq = new ArrayList<>();
+        for (Dictionary.Entry e : show) {
+            boolean dup = false;
+            for (Dictionary.Entry h : uniq) {
+                if (h.word.equals(e.word)) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) uniq.add(e);
+            if (uniq.size() >= 30) break;
+        }
+        show = uniq;
+        for (Dictionary.Entry e : show) {
             TextView tv = new TextView(this);
             tv.setText(e.word);
             tv.setTextSize(20);
             tv.setTextColor(cText);
             tv.setGravity(Gravity.CENTER_VERTICAL);
             tv.setPadding(dp(11), 0, dp(11), 0);
-            tv.setOnClickListener(v -> commit(e.word));
+            // 单字候选：只吃掉这个音节的字母；整词候选：整串清掉
+            final int cutFor = (singles != null && e.word.length() == 1
+                    && contains(singles, e)) ? cut : 0;
+            tv.setOnClickListener(v -> commit(e.word, cutFor));
             candidateRow.addView(tv, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
         }
+    }
+
+    private static boolean contains(List<Dictionary.Entry> list, Dictionary.Entry e) {
+        for (Dictionary.Entry x : list) {
+            if (x == e) return true;
+        }
+        return false;
     }
 
     /**
