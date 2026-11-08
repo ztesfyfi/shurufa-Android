@@ -32,6 +32,9 @@ android {
 }
 
 dependencies {
-    // 后台定时同步：只有这一个第三方依赖（WorkManager 及其传递依赖）
+    // 后台定时同步：WorkManager 及其传递依赖
     implementation("androidx.work:work-runtime:2.12.0")
+
+    // 纯 JVM 单元测试：覆盖不依赖 Android Context 的输入算法
+    testImplementation("junit:junit:4.13.2")
 }
