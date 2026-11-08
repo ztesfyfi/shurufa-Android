@@ -112,6 +112,8 @@ public class MyImeService extends InputMethodService {
     /** 最近点过的符号，常用分类里排最前。 */
     private final java.util.List<String> recentSymbols = new java.util.ArrayList<>();
     private boolean associating = false;
+    /** 候选栏最右侧固定操作键：普通候选为展开，联想状态为关闭。 */
+    private TextView candidateActionBtn;
     private String assocBase = "";
     /** 联想链累计起来的整句，如「你」+「死我活」，用来对齐词库里的整词。 */
     private String assocChain = "";
@@ -498,21 +500,31 @@ public class MyImeService extends InputMethodService {
                 0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
 
         // 倒三角：显示更多待选词（没输入时才用来收起键盘）
-        TextView moreBtn = new TextView(this);
-        moreBtn.setText("∨");
-        moreBtn.setTextSize(18);
-        moreBtn.setMinWidth(dp(42));
-        moreBtn.setTextColor(cText);
-        moreBtn.setGravity(Gravity.CENTER);
-        moreBtn.setOnClickListener(v -> {
-            if (page == PAGE_KEY && composing.length() > 0 && !associating) {
+        candidateActionBtn = new TextView(this);
+        candidateActionBtn.setText("∨");
+        candidateActionBtn.setTextSize(18);
+        candidateActionBtn.setMinWidth(dp(42));
+        candidateActionBtn.setTextColor(cText);
+        candidateActionBtn.setGravity(Gravity.CENTER);
+        candidateActionBtn.setContentDescription("展开更多候选");
+        candidateActionBtn.setOnClickListener(v -> {
+            if (associating) {
+                // 关闭当前联想，不上屏、不改动已输入文本。
+                associating = false;
+                assocBase = "";
+                assocChain = "";
+                assocSteps = 0;
+                candidateActionBtn.setText("∨");
+                candidateActionBtn.setContentDescription("展开更多候选");
+                updateCandidates();
+            } else if (page == PAGE_KEY && composing.length() > 0) {
                 openMoreCandidates();
             } else {
                 requestHideSelf(0);
             }
         });
         // 下拉键独立于 HorizontalScrollView，固定占据最右侧，不参与候选横向滚动。
-        candidateBarWrap.addView(moreBtn, new LinearLayout.LayoutParams(dp(42),
+        candidateBarWrap.addView(candidateActionBtn, new LinearLayout.LayoutParams(dp(42),
                 LinearLayout.LayoutParams.MATCH_PARENT));
         // 卡片比这一行略高，盖住键盘上沿一点点，形成浮起的一行
         headerBox.setClipChildren(false);
@@ -3063,6 +3075,10 @@ public class MyImeService extends InputMethodService {
 
     private void renderAssociation(String base, List<String> words) {
         associating = true;
+        if (candidateActionBtn != null) {
+            candidateActionBtn.setText("X");
+            candidateActionBtn.setContentDescription("关闭当前联想词");
+        }
         assocBase = base;
         // 联想进度（第几个）只在内部记着，界面上不显示
         showCode(null);
@@ -3155,9 +3171,17 @@ public class MyImeService extends InputMethodService {
             return;
         }
         if (associating) {
+            if (candidateActionBtn != null) {
+                candidateActionBtn.setText("X");
+                candidateActionBtn.setContentDescription("关闭当前联想词");
+            }
             showCode(null);
             refreshHeader();
             return;
+        }
+        if (candidateActionBtn != null) {
+            candidateActionBtn.setText("∨");
+            candidateActionBtn.setContentDescription("展开更多候选");
         }
         String code = composing.toString();
         candidateRow.removeAllViews();
