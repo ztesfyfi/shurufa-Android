@@ -131,7 +131,7 @@ https://rime-sync.你的账号.workers.dev
    > 生成方法：随便敲一串无规律的字母数字，越长越好。
    > 这个密码会写进三个端的脚本里，**不要泄露，不要发到公开地方**。
 
-5. 保存后，Worker 会自动重新部署一下，等 10 秒
+5. 保存后按页面提示点击 **Deploy**，让新的 Secret 配置应用到 Worker；部署完成后再测试
 
 ### 变量名速查（最容易填错的地方）
 
@@ -157,6 +157,33 @@ python -c "import secrets;print(secrets.token_hex(24))"
 ```
 
 输出 48 位十六进制，直接粘进去。
+
+**Token 填写规则**
+
+- Cloudflare 的 Secret 名称必须是 `SYNC_TOKEN`，大小写完全一致。
+- Secret 的值只填密码本身，不要加引号、不要在前后加空格。
+- Android 设置页和网页管理页建议也只填密码本身。
+- 新版 Worker 同时兼容误把 `Bearer ` 前缀复制进去的情况；但仍建议统一只填 Token 本体。
+- 如果刚修改 Secret，必须确认已对当前 Worker 点击 **Deploy**，不要只停留在编辑/保存状态。
+
+**401 排查**
+
+1. 确认设置的是 Worker 当前正在使用的环境（Production，而不是 Preview）。
+2. 确认变量名是 `SYNC_TOKEN`，不是 `TOKEN`、`AUTH_TOKEN` 等其他名字。
+3. Secret 值与客户端输入必须逐字符一致；不要把前后空格或换行复制进去。
+4. 重新部署后再测试。不要把真实 Token 发到聊天、截图或公开日志中。
+
+可在终端测试（把地址和 Token 换成自己的；不要把真实命令输出公开）：
+
+```bash
+curl -i "https://你的-worker-地址/api/health" \
+  -H "Authorization: Bearer 你的Token"
+```
+
+- `200` 且返回 `{"ok":true,...}`：鉴权通过。
+- `401`：请求已到 Worker，但 Token 不匹配，优先检查 Secret 名称、值和部署环境。
+- `500` 且提示 KV 未绑定：检查 `RIME_KV` 绑定，与 Token 无关。
+- `404`：检查 Worker 地址/路径或部署代码版本。
 
 **保存后怎么确认对了**
 
