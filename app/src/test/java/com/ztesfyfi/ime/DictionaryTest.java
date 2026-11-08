@@ -36,7 +36,8 @@ public class DictionaryTest {
 
     @Test
     public void smartPinyinRejectsInputOutsideWordSyllables() {
-        Dictionary.Entry entry = word("nihao", "你好", "nh", 2, 2);
+        // ni = 2 个字母，hao = 3 个字母。
+        Dictionary.Entry entry = word("nihao", "你好", "nh", 2, 3);
 
         assertEquals(2, Dictionary.smartMatch(entry, "nh"));
         assertEquals(2, Dictionary.smartMatch(entry, "nihao"));
@@ -46,7 +47,8 @@ public class DictionaryTest {
 
     @Test
     public void frequencyDecayUsesExpectedAgeBands() {
-        long now = 2_000_000_000L;
+        // 使用真实量级的毫秒时间戳，确保回退到 180 天时仍大于 0。
+        long now = 2_000_000_000_000L;
         long day = 86_400_000L;
 
         assertEquals(1.0, Dictionary.decay(now, now), 0.0001);
@@ -59,7 +61,7 @@ public class DictionaryTest {
 
     @Test
     public void missingOrFutureFrequencyTimestampDoesNotPenalizeWord() {
-        long now = 2_000_000_000L;
+        long now = 2_000_000_000_000L;
 
         assertEquals(1.0, Dictionary.decay(now, 0), 0.0001);
         assertEquals(1.0, Dictionary.decay(now, now + 60_000L), 0.0001);
