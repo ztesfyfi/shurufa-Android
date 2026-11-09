@@ -1177,8 +1177,8 @@ public class Dictionary {
 
         List<Entry> out = collect(hits, limit);
 
-        // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
-        if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq);
+        // 单独一个声母时不做模糊兜底，避免重新引入长词联想。
+        if (allowFuzzy && out.isEmpty() && input.length() >= 2) out = fuzzyHits(bucket, input, freq);
         if (allowFuzzy && out.isEmpty() && input.length() >= 2) {
             out = nearHits(bucket, input, freq);
         }
