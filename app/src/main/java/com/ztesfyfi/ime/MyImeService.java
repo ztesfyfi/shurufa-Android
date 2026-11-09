@@ -3361,10 +3361,12 @@ public class MyImeService extends InputMethodService {
             return;
         }
         String[] labels = options.toArray(new String[0]);
+        int checked = options.indexOf(selectedPinyinSplit);
         new AlertDialog.Builder(this)
                 .setTitle("精确选择拼音切分")
-                .setItems(labels, (dialog, which) -> {
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     selectedPinyinSplit = labels[which];
+                    dialog.dismiss();
                     updateCandidates();
                 })
                 .setNegativeButton("取消", null)
