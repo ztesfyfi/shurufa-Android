@@ -2,6 +2,9 @@ plugins {
     id("com.android.application")
 }
 
+// 测试版编号由 GitHub Actions 的工作流运行号生成，确保每次新构建都可覆盖安装。
+val betaNumber = (System.getenv("BETA_NUMBER") ?: "1").toInt()
+
 android {
     namespace = "com.ztesfyfi.ime"
     compileSdk = 35
@@ -11,8 +14,8 @@ android {
         applicationId = "com.ztesfyfi.ime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 41
-        versionName = "1.31"
+        versionCode = 20000 + betaNumber
+        versionName = "2.0-beta$betaNumber"
     }
 
     buildFeatures {
