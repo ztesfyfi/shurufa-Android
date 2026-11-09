@@ -1093,7 +1093,7 @@ public class MyImeService extends InputMethodService {
 
     private void openImePanel() {
         page = PAGE_IME;
-        inputModeCategory = english ? 1 : ("jyutping".equals(mode) ? 2 : 0);
+        inputModeCategory = (english || "english9".equals(mode)) ? 1 : ("jyutping".equals(mode) ? 2 : 0);
         associating = false;
         composing.setLength(0);
         buildKeyboard();
