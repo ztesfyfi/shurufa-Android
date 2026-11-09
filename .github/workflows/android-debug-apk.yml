@@ -57,9 +57,11 @@ jobs:
           # Earlier workflow runs were setup attempts; beta numbering starts at 1.
           BETA_NUMBER=$((WORKFLOW_RUN_NUMBER - 5))
           if [ "$BETA_NUMBER" -lt 1 ]; then BETA_NUMBER=1; fi
+          VERSION_CODE=$((20000 + BETA_NUMBER))
           echo "beta=$BETA_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "BETA_NUMBER=$BETA_NUMBER" >> "$GITHUB_ENV"
-          echo "Building 2.0-beta$BETA_NUMBER (versionCode: $((20000 + BETA_NUMBER)))"
+          echo "Building 2.0-beta$BETA_NUMBER (versionCode: $VERSION_CODE)"
 
       - name: Build Debug APK
         run: gradle --no-daemon assembleDebug
@@ -81,7 +83,7 @@ jobs:
             Automated test build from branch feature/full-candidate-overlay.
 
             Version: 2.0-beta${{ steps.version.outputs.beta }}
-            Version code: ${{ 20000 + fromJSON(steps.version.outputs.beta) }}
+            Version code: ${{ steps.version.outputs.version_code }}
 
             This is a pre-release test APK.
           prerelease: true
