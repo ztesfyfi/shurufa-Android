@@ -52,8 +52,12 @@ jobs:
       - name: Build Debug APK
         env:
           # 本工作流此前已运行 2 次；下一次新构建从 beta1 开始，之后每次递增。
-          BETA_NUMBER: ${{ github.run_number - 2 }}
-        run: gradle --no-daemon assembleDebug
+          WORKFLOW_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          BETA_NUMBER=$((WORKFLOW_RUN_NUMBER - 2))
+          if [ "$BETA_NUMBER" -lt 1 ]; then BETA_NUMBER=1; fi
+          export BETA_NUMBER
+          gradle --no-daemon assembleDebug
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
