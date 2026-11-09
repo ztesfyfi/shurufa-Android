@@ -1158,7 +1158,17 @@ public class Dictionary {
             boolean full = e.code.startsWith(input);
             boolean abbr = abbrOk && e.abbr.startsWith(input);
             int level;
-            if (full && e.code.length() == input.length()) {
+            if (e.word.length() > 1) {
+                // 词语只在整词全拼或完整声母编码已输入时出现；
+                // 不把“ji”这种未完成音节的前缀扩展成“江泽民”等预测词。
+                if (e.code.equals(input)) {
+                    level = SCORE_EXACT_FULL;
+                } else if (e.abbr.equals(input)) {
+                    level = SCORE_EXACT_ABBR;
+                } else {
+                    continue;
+                }
+            } else if (full && e.code.length() == input.length()) {
                 level = SCORE_EXACT_FULL;
             } else if (abbr && e.abbr.length() == input.length()) {
                 level = SCORE_EXACT_ABBR;
@@ -1167,7 +1177,7 @@ public class Dictionary {
             } else if (abbr) {
                 level = SCORE_PREFIX_ABBR;
             } else {
-                // 智能拼音：前半截打全拼、后半截只打声母（或反过来），如 haojh → 好家伙
+                // 智能拼音仅用于单字候选；词语必须完整输入编码才能出现。
                 int m = smartMatch(e, input);
                 if (m == 0) continue;
                 level = m == 2 ? SCORE_MIXED_EXACT : SCORE_MIXED_PART;
