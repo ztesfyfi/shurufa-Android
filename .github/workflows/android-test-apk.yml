@@ -52,8 +52,46 @@ jobs:
             "https://deb.debian.org/debian/pool/main/t/tegaki-zinnia-simplified-chinese/tegaki-zinnia-simplified-chinese_0.3.orig.tar.gz"
           echo "63f29e7d7c7a71e94ab003353924304ab2a870a8e220a77800cf984c0620d41f  $archive" | sha256sum --check -
           tar -tzf "$archive" > "${RUNNER_TEMP}/model-archive-files.txt"
-          model_path="$(awk '/handwriting-zh_CN.model$/ { print; exit }' "${RUNNER_TEMP}/model-archive-files.txt)"
-          test -n "$model_path"
+          grep 'handwriting-zh_CN.model          tar -xOzf "$archive" "$model_path" > app/src/main/assets/handwriting-zh_CN.model
+          echo "e16153d1ff267cd479aea260d6f71a3edda8b4ba06db2d121513adda65a4449e  app/src/main/assets/handwriting-zh_CN.model" | sha256sum --check -
+          test "$(stat -c%s app/src/main/assets/handwriting-zh_CN.model)" = "26834816"
+
+      - name: Fetch and convert attributed Jyutping dictionaries
+        run: |
+          set -euo pipefail
+          mkdir -p build/jyutping
+          base="https://raw.githubusercontent.com/rime/rime-cantonese/ac277184f161f297c2031b497588975234019f9d"
+          curl --fail --location --retry 3 "$base/jyut6ping3.chars.dict.yaml" -o build/jyutping/jyut6ping3.chars.dict.yaml
+          curl --fail --location --retry 3 "$base/jyut6ping3.words.dict.yaml" -o build/jyutping/jyut6ping3.words.dict.yaml
+          echo "9b053a594c80eae76545b7b076b84e4dc591448b89ca0ab9e8daac79f33013  build/jyutping/jyut6ping3.chars.dict.yaml" | sha256sum --check -
+          echo "54d174ad2bb997e4a678b7b076b84e4dc5914481b32467cdea3b43e88b7d5474  build/jyutping/jyut6ping3.words.dict.yaml" | sha256sum --check -
+          python3 scripts/build_jyutping.py
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Report APK size and bundled offline model
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          stat -c "APK size: %s bytes" "$apk"
+          unzip -l "$apk" | grep -E 'handwriting-zh_CN.model|libmyime_handwriting.so'
+
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyIME-2.0bate4-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+ "${RUNNER_TEMP}/model-archive-files.txt" > "${RUNNER_TEMP}/model-path.txt"
+          test "$(wc -l < "${RUNNER_TEMP}/model-path.txt")" -eq 1
+          model_path="$(cat "${RUNNER_TEMP}/model-path.txt")"
           tar -xOzf "$archive" "$model_path" > app/src/main/assets/handwriting-zh_CN.model
           echo "e16153d1ff267cd479aea260d6f71a3edda8b4ba06db2d121513adda65a4449e  app/src/main/assets/handwriting-zh_CN.model" | sha256sum --check -
           test "$(stat -c%s app/src/main/assets/handwriting-zh_CN.model)" = "26834816"
