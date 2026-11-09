@@ -130,6 +130,8 @@ public class Dictionary {
     private final List<Entry> pinyin = new ArrayList<>();
     /** 笔画 / 五笔词库按需加载：只用拼音的人不必为它们付内存和启动时间。 */
     private List<Entry> stroke;
+    private List<Entry> jyutping;
+    private Map<Character, List<Entry>> jyutpingBuckets;
     private List<Entry> wubi;
     private final Map<Character, List<Entry>> pinyinBuckets = new HashMap<>();
     /** 联想用：按词的首字分桶，上屏时只扫一个桶。 */
@@ -156,6 +158,9 @@ public class Dictionary {
         Dictionary d = new Dictionary();
         d.ctx = ctx;
         d.read("pinyin_words.tsv", d.pinyin, true);
+        d.jyutping = new ArrayList<>();
+        d.read("jyutping_words.tsv", d.jyutping, false);
+        d.jyutpingBuckets = d.bucket(d.jyutping);
         d.pinyinBuckets.putAll(d.bucket(d.pinyin));
         for (Entry e : d.pinyin) {
             if (e.word.isEmpty()) continue;
@@ -623,6 +628,7 @@ public class Dictionary {
     public List<Entry> lookup(String mode, String input, Freq freq) {
         if (input == null || input.isEmpty()) return new ArrayList<>();
         if ("pinyin9".equals(mode)) return lookupT9(input, freq);
+        if ("jyutping".equals(mode)) return lookupJyutping(input, freq);
         if ("pinyin".equals(mode) || "shuangpin".equals(mode)) {
             return lookupPinyin(input, freq);
         }
@@ -632,6 +638,22 @@ public class Dictionary {
         List<Entry> src = (isStroke ? strokeBuckets : wubiBuckets).get(input.charAt(0));
         if (src == null) return new ArrayList<>();
         return rank(src, input, freq, isStroke);
+    }
+
+    /** 粤拼免声调前缀检索；字符与词条均来自独立的 CC BY 4.0 粤语词库。 */
+    private List<Entry> lookupJyutping(String input, Freq freq) {
+        if (jyutpingBuckets == null || input == null || input.isEmpty()) return new ArrayList<>();
+        List<Entry> bucket = jyutpingBuckets.get(input.charAt(0));
+        if (bucket == null) return new ArrayList<>();
+        List<Hit> hits = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (Entry e : bucket) {
+            if (!e.code.startsWith(input)) continue;
+            int level = e.code.length() == input.length()
+                    ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
+            hits.add(new Hit(e, score(e, level, freq, now)));
+        }
+        return collect(hits, 30);
     }
 
     /**
