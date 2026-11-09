@@ -11,8 +11,8 @@ android {
         applicationId = "com.ztesfyfi.ime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
-        versionName = "2.0bate5"
+        versionCode = 47
+        versionName = "2.0bate6"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
