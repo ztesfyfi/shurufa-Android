@@ -108,6 +108,7 @@ public class MyImeService extends InputMethodService {
     private int symbolTab = 0;
     private int symbolTabScrollX = 0;
     private int emojiTab = 0;
+    private int inputModeCategory = 0;
     private int emojiTabScrollX = 0;
     /** 最近点过的符号，常用分类里排最前。 */
     private final java.util.List<String> recentSymbols = new java.util.ArrayList<>();
@@ -269,7 +270,8 @@ public class MyImeService extends InputMethodService {
             while ((line = r.readLine()) != null) {
                 String[] p = line.split("\t", 2);
                 if (p.length < 2 || p[0].isEmpty()) continue;
-                tabs.add(p[0]);
+                if (!"表情".equals(p[0]) && !"颜文字".equals(p[0])) continue;
+                tabs.add("表情".equals(p[0]) ? "Emoji" : "颜文字");
                 data.add(p[1]);
             }
         } catch (java.io.IOException e) {
@@ -469,10 +471,10 @@ public class MyImeService extends InputMethodService {
         toolbarBar.setBackgroundColor(cKeyBg);
         toolbarBar.setPadding(dp(4), dp(1), dp(4), dp(1));
         toolbarBar.addView(toolItem(appIconView(), "设置", v -> openPanel()));
-        toolbarBar.addView(toolItem(iconText("😊"), "表情", v -> openEmoji()));
-        toolbarBar.addView(toolItem(iconText("⌨️"), "输入方式", v -> openImePanel()));
-        toolbarBar.addView(toolItem(iconText("🎤"), "语音", v -> startVoice()));
-        toolbarBar.addView(toolItem(iconText("▾"), "收起", v -> requestHideSelf(0)));
+        toolbarBar.addView(toolItem(iconText("😊"), null, v -> openEmoji()));
+        toolbarBar.addView(toolItem(iconText("⌨️"), null, v -> openImePanel()));
+        toolbarBar.addView(toolItem(iconText("🎤"), null, v -> startVoice()));
+        toolbarBar.addView(toolItem(iconText("▾"), null, v -> requestHideSelf(0)));
         headerBox.addView(toolbarBar, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -754,20 +756,23 @@ public class MyImeService extends InputMethodService {
         rootView.requestFocus();
     }
 
-    /** 工具栏一项：图标 + 小字，等分宽度。 */
+    /** 工具栏：首项保留「设置」，其余只显示图标。 */
     private View toolItem(View icon, String label, View.OnClickListener listener) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setLayoutParams(new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        icon.setContentDescription(label == null ? "工具按钮" : label);
         box.addView(icon);
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextSize(10);
-        tv.setTextColor(cText);
-        tv.setGravity(Gravity.CENTER);
-        box.addView(tv);
+        if (label != null) {
+            TextView tv = new TextView(this);
+            tv.setText(label);
+            tv.setTextSize(10);
+            tv.setTextColor(cText);
+            tv.setGravity(Gravity.CENTER);
+            box.addView(tv);
+        }
         box.setOnClickListener(listener);
         return box;
     }
@@ -1522,28 +1527,67 @@ public class MyImeService extends InputMethodService {
         bottom.addView(grayKey("收起", 2, v -> requestHideSelf(0)));
     }
 
-    /** 输入方式面板：笔画 / 拼音 / 英文 / 符号 / 表情 / 语音 / 剪贴板 / 常用语。 */
+    /** 输入方式面板：只保留拼音、五笔、笔画三个分类。 */
     private void buildImePanelPage() {
-        int rowH = keyHeight * 3 / 2;
-        int current;
-        if (english) current = 5;
-        else if ("wubi".equals(mode)) current = 0;
-        else if ("stroke".equals(mode)) current = 1;
-        else if ("shuangpin".equals(mode)) current = 3;
-        else if ("pinyin9".equals(mode)) current = 4;
-        else current = 2;
-        for (int r = 0; r < 2; r++) {
-            LinearLayout row = panelRow(rowH);
-            for (int c = 0; c < 6; c++) {
-                final int idx = r * 6 + c;
-                if (idx >= INPUT_MODES.length) {
-                    row.addView(blankTile());
-                    continue;
-                }
-                row.addView(tile(INPUT_MODES[idx][0], INPUT_MODES[idx][1], idx == current,
-                        v -> switchInputMode(INPUT_MODES[idx][2])));
+        if ("wubi".equals(mode)) inputModeCategory = 1;
+        else if ("stroke".equals(mode)) inputModeCategory = 2;
+        else inputModeCategory = 0;
+
+        LinearLayout categories = new LinearLayout(this);
+        categories.setOrientation(LinearLayout.HORIZONTAL);
+        categories.setGravity(Gravity.CENTER);
+        String[] names = {"拼音", "五笔", "笔画"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            TextView tab = new TextView(this);
+            tab.setText(names[i]);
+            tab.setTextSize(14);
+            tab.setGravity(Gravity.CENTER);
+            tab.setTextColor(i == inputModeCategory ? cAccent : cText);
+            tab.setPadding(dp(20), dp(10), dp(20), dp(10));
+            if (i == inputModeCategory) {
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(cKeyBg);
+                bg.setCornerRadius(dp(16));
+                tab.setBackground(bg);
             }
+            tab.setOnClickListener(v -> {
+                inputModeCategory = index;
+                buildKeyboard();
+            });
+            categories.addView(tab, new LinearLayout.LayoutParams(0, dp(42), 1));
         }
+        keyboardArea.addView(categories, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+
+        int rowH = keyHeight * 3 / 2;
+        LinearLayout row = panelRow(rowH);
+        if (inputModeCategory == 0) {
+            String current = "shuangpin".equals(mode) ? "shuangpin"
+                    : ("pinyin9".equals(mode) ? "pinyin9" : "pinyin");
+            String[][] options = {
+                    {"拼音26键", "拼", "pinyin"},
+                    {"拼音9键", "9", "pinyin9"},
+                    {"双拼", "双", "shuangpin"}
+            };
+            for (String[] option : options) {
+                row.addView(tile(option[1], option[0], current.equals(option[2]),
+                        v -> switchInputMode(option[2])));
+            }
+        } else if (inputModeCategory == 1) {
+            row.addView(tile("五", "五笔输入", "wubi".equals(mode),
+                    v -> switchInputMode("wubi")));
+            row.addView(blankTile());
+            row.addView(blankTile());
+        } else {
+            row.addView(tile("一", "笔画输入", "stroke".equals(mode),
+                    v -> switchInputMode("stroke")));
+            row.addView(blankTile());
+            row.addView(blankTile());
+        }
+        keyboardArea.addView(row, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(rowH)));
+
         LinearLayout bottom = newRow();
         bottom.addView(grayKey("返回键盘", 4, v -> closeToKeyboard()));
         bottom.addView(grayKey("收起", 2, v -> requestHideSelf(0)));
