@@ -129,10 +129,8 @@ public class SettingsActivity extends Activity {
         cloudHint.setPadding(0, 0, 0, dp(10));
         cloudCard.addView(cloudHint);
 
-        EditText url = edit(prefs.getString("cf_url", ""), "Worker 地址（https://…）", false);
-        cloudCard.addView(url);
-        EditText token = edit(prefs.getString("cf_token", ""), "同步 Token（可留空）", true);
-        cloudCard.addView(token);
+        EditText url = edit(cloudCard, prefs.getString("cf_url", ""), "Worker 地址（https://…）", false);
+        EditText token = edit(cloudCard, prefs.getString("cf_token", ""), "同步 Token（可留空）", true);
 
         CheckBox autoSync = new CheckBox(this);
         autoSync.setText("后台自动同步");
@@ -258,7 +256,7 @@ public class SettingsActivity extends Activity {
         return b;
     }
 
-    private EditText edit(String value, String hint, boolean password) {
+    private EditText edit(LinearLayout parent, String value, String hint, boolean password) {
         EditText e = new EditText(this);
         e.setSingleLine(true);
         e.setText(value);
@@ -276,15 +274,9 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
-        returnEditLayout(e, lp);
+        parent.addView(e, lp);
         return e;
     }
-
-    private void returnEditLayout(EditText e, LinearLayout.LayoutParams lp) {
-        // Kept separate so both Cloudflare fields share identical spacing.
-        pendingEditLayout = lp;
-    }
-    private LinearLayout.LayoutParams pendingEditLayout;
 
     private void saveSync(EditText url, EditText token) {
         prefs.edit().putString("cf_url", url.getText().toString().trim())
