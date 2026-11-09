@@ -2916,6 +2916,7 @@ public class MyImeService extends InputMethodService {
     private void onInput(String code) {
         if ("wubi".equals(mode) && composing.length() >= 4) return;
         if ("pinyin9".equals(mode) && composing.length() >= 16) return;
+        if ("english9".equals(mode) && composing.length() >= 24) return;
         associating = false;
         assocBase = "";
         assocSteps = 0;
