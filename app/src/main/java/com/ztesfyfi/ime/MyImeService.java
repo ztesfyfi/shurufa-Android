@@ -266,8 +266,8 @@ public class MyImeService extends InputMethodService {
             while ((line = r.readLine()) != null) {
                 String[] p = line.split("\t", 2);
                 if (p.length < 2 || p[0].isEmpty()) continue;
-                if (!"表情".equals(p[0]) && !"颜文字".equals(p[0])) continue;
-                tabs.add("表情".equals(p[0]) ? "Emoji" : "颜文字");
+                // 加载 emoji.tsv 中的全部分类，不再只保留总表情和颜文字。
+                tabs.add("表情".equals(p[0]) ? "Emoji" : p[0]);
                 data.add(p[1]);
             }
         } catch (java.io.IOException e) {
@@ -524,7 +524,7 @@ public class MyImeService extends InputMethodService {
         headerBox.setClipChildren(false);
         root.setClipChildren(false);
         FrameLayout.LayoutParams candLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp((HEADER_HEIGHT + 4) * heightBoost / 100));
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT * heightBoost / 100));
         candLp.leftMargin = dp(6);
         candLp.rightMargin = dp(6);
         headerBox.addView(candidateBarWrap, candLp);
@@ -2876,12 +2876,30 @@ public class MyImeService extends InputMethodService {
 
     /** 更多候选：当前编码的全部候选铺成 4 列网格，点一个上屏并回到键盘。 */
     private void buildMorePage() {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), freqModel);
+        String code = composing.toString();
+        List<Dictionary.Entry> hits = dict.lookupAll(mode, queryCode(code), freqModel);
+        int cut = 0;
+        List<Dictionary.Entry> singles = null;
+        if ("pinyin".equals(mode) && code.length() >= 2) {
+            cut = syllableCut(code);
+            if (cut > 0 && cut < code.length()) {
+                singles = dict.singleCharsAll(code.substring(0, cut), freqModel);
+            }
+        }
+        List<Dictionary.Entry> all = new ArrayList<>();
+        boolean chaining = wordLearnChars.length() > 0;
+        if (singles != null && chaining) all.addAll(singles);
+        all.addAll(hits);
+        if (singles != null && !chaining) all.addAll(singles);
+        List<Dictionary.Entry> unique = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (Dictionary.Entry e : all) if (seen.add(e.word)) unique.add(e);
+
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = null;
-        for (int i = 0; i < hits.size(); i++) {
+        for (int i = 0; i < unique.size(); i++) {
             if (i % 4 == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2890,18 +2908,27 @@ public class MyImeService extends InputMethodService {
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
-            final String w = hits.get(i).word;
+            Dictionary.Entry entry = unique.get(i);
+            final String w = entry.word;
             final int pos = i;
+            final int cutFor = singles != null && w.length() == 1 && contains(singles, entry) ? cut : 0;
             TextView b = key(w, null, 1, v -> {
                 page = PAGE_KEY;
                 buildKeyboard();
-                commit(w, 0, pos);
+                commit(w, cutFor, pos);
             });
             b.setTextSize(20);
             row.addView(b);
         }
-        if (row != null && hits.size() % 4 != 0) {
-            for (int i = hits.size() % 4; i < 4; i++) row.addView(spacer(1));
+        if (row != null && unique.size() % 4 != 0) {
+            for (int i = unique.size() % 4; i < 4; i++) row.addView(spacer(1));
+        }
+        if (unique.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("没有找到候选字");
+            empty.setTextColor(cText);
+            empty.setPadding(dp(12), dp(12), dp(12), dp(12));
+            grid.addView(empty);
         }
         sv.addView(grid);
         keyboardArea.addView(sv, new LinearLayout.LayoutParams(
@@ -3039,7 +3066,16 @@ public class MyImeService extends InputMethodService {
             String ctx = wordLearnChars.substring(wordLearnChars.length() - ctxLen);
             words = dict.associate(ctx, freqModel);
         }
-        if (words.isEmpty()) words = dict.associate(base, freqModel);
+        // 单字后不主动猜长词；至少有两个字的上下文才显示联想。
+        if (words.isEmpty() && base != null && base.length() >= 2) {
+            words = dict.associate(base, freqModel);
+        }
+        if (words.isEmpty() && (base == null || base.length() < 2) && ctxLen < 2) {
+            associating = false;
+            assocBase = "";
+            updateCandidates();
+            return;
+        }
         if (words.isEmpty()) {
             associating = false;
             assocBase = "";
