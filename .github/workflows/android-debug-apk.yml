@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-debug-${{ github.ref }}
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Debug APK
+    name: Build and Publish Beta APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -49,20 +49,41 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Calculate beta version
+        id: version
         env:
-          # 本工作流此前已运行 2 次；下一次新构建从 beta1 开始，之后每次递增。
           WORKFLOW_RUN_NUMBER: ${{ github.run_number }}
         run: |
+          # Earlier workflow runs were setup attempts; beta numbering starts at 1.
           BETA_NUMBER=$((WORKFLOW_RUN_NUMBER - 5))
           if [ "$BETA_NUMBER" -lt 1 ]; then BETA_NUMBER=1; fi
-          export BETA_NUMBER
-          gradle --no-daemon assembleDebug
+          echo "beta=$BETA_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "BETA_NUMBER=$BETA_NUMBER" >> "$GITHUB_ENV"
+          echo "Building 2.0-beta$BETA_NUMBER (versionCode: $((20000 + BETA_NUMBER)))"
 
-      - name: Upload Debug APK
+      - name: Build Debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: shurufa-android-debug
+          name: shurufa-android-2.0-beta${{ steps.version.outputs.beta }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish standalone APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0-beta${{ steps.version.outputs.beta }}
+          name: shurufa Android 2.0-beta${{ steps.version.outputs.beta }}
+          body: |
+            Automated test build from branch feature/full-candidate-overlay.
+
+            Version: 2.0-beta${{ steps.version.outputs.beta }}
+            Version code: ${{ 20000 + fromJSON(steps.version.outputs.beta) }}
+
+            This is a pre-release test APK.
+          prerelease: true
+          make_latest: false
+          files: app/build/outputs/apk/debug/*.apk
