@@ -2461,7 +2461,7 @@ public class MyImeService extends InputMethodService {
         }
     }
 
-    /** 英文九键 T9：数字键输入，内置离线常用英文词候选。 */
+    /** 英文九键 T9：2–9 输入字母组合，1 为符号，0 为空格。 */
     private void buildEnglishT9Keyboard() {
         String[][] keys = {{"2", "ABC"}, {"3", "DEF"}, {"4", "GHI"},
                 {"5", "JKL"}, {"6", "MNO"}, {"7", "PQRS"},
@@ -2470,9 +2470,11 @@ public class MyImeService extends InputMethodService {
             LinearLayout row = newRow();
             for (int col = 0; col < 3; col++) {
                 int index = rowIndex * 3 + col;
-                if (index < keys.length) {
-                    String digit = keys[index][0];
-                    String letters = keys[index][1];
+                if (index == 0) {
+                    row.addView(grayKey("符号", 2, v -> openSymbols()));
+                } else if (index <= keys.length) {
+                    String digit = keys[index - 1][0];
+                    String letters = keys[index - 1][1];
                     row.addView(t9Key(digit, letters));
                 } else {
                     row.addView(grayKey("⌫", 2, v -> backspace()));
@@ -2480,11 +2482,12 @@ public class MyImeService extends InputMethodService {
             }
         }
         LinearLayout bottom = newRow();
-        bottom.addView(grayKey("?123", 3, v -> openNumberPad()));
-        bottom.addView(key("中文", null, 3, v -> switchInputMode("pinyin")));
-        bottom.addView(key("空格", null, 8, v -> commitFirstOrSpace()));
-        bottom.addView(key(".", null, 3, v -> commit(".")));
-        bottom.addView(blueKey("确定", 3, v -> enter()));
+        bottom.addView(grayKey("?123", 2, v -> openNumberPad()));
+        bottom.addView(key("中文", null, 2, v -> switchInputMode("pinyin")));
+        bottom.addView(key("0 空格", null, 4, v -> commitFirstOrSpace()));
+        bottom.addView(key(".", null, 2, v -> commit(".")));
+        bottom.addView(grayKey("⌫", 2, v -> backspace()));
+        bottom.addView(blueKey("Go", 2, v -> enter()));
     }
 
     /** 离线逐字手写：一次只识别一个汉字，候选点击后上屏。 */
