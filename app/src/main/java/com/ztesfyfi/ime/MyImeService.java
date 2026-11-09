@@ -199,18 +199,18 @@ public class MyImeService extends InputMethodService {
             {"🧩", "主题布局"}, {"✳️", "符号"}, {"😊", "表情"}, {"⌨️", "输入方式"}, {"🔄", "同步数据"},
             {"ℹ️", "关于"}};
 
-    /** 输入方式面板。 */
+    /** 所有可选输入方式；工具类入口不混入输入法模式。 */
     private static final String[][] INPUT_MODES = {
-            {"五", "五笔输入", "wubi"},
-            {"一", "笔画输入", "stroke"},
             {"拼", "拼音26键", "pinyin"},
-            {"双", "双拼输入", "shuangpin"},
             {"9", "拼音9键", "pinyin9"},
-            {"英", "英文输入", "english"},
-            {"✳️", "符号", "symbol"},
-            {"😊", "表情", "emoji"},
-            {"📋", "剪贴板", "clip"},
-            {"💬", "常用语", "phrase"}};
+            {"双", "双拼", "shuangpin"},
+            {"五", "86五笔", "wubi"},
+            {"笔", "笔画", "stroke"},
+            {"✍", "离线手写", "handwriting"},
+            {"ABC", "英文26键", "english"},
+            {"9", "英文9键", "english9"},
+            {"粵", "粤拼", "jyutping"}};
+
 
     private static final String[] HEIGHT_NAMES = {"紧凑", "标准", "宽大"};
     private static final int[] HEIGHT_VALUES = {48, 56, 64};
