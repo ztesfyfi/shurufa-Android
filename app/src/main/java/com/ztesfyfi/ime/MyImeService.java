@@ -313,6 +313,18 @@ public class MyImeService extends InputMethodService {
     }
 
     @Override
+    public void onDestroy() {
+        handwritingExecutor.execute(() -> {
+            if (handwritingRecognizer != null) {
+                handwritingRecognizer.close();
+                handwritingRecognizer = null;
+            }
+        });
+        handwritingExecutor.shutdown();
+        super.onDestroy();
+    }
+
+    @Override
     public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences(PREF, MODE_PRIVATE);
@@ -1559,8 +1571,7 @@ public class MyImeService extends InputMethodService {
             row.addView(blankTile());
             row.addView(blankTile());
         }
-        keyboardArea.addView(row, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(rowH)));
+        // panelRow() has already attached this row to keyboardArea.
         if (inputModeCategory == 0) {
             LinearLayout handwritingRow = panelRow(rowH);
             handwritingRow.addView(tile("✍", "离线手写", "handwriting".equals(mode),
