@@ -152,6 +152,8 @@ public class MyImeService extends InputMethodService {
     private HandwritingRecognizer handwritingRecognizer;
     private HandwritingCanvasView handwritingCanvas;
     private TextView handwritingResult;
+    /** 手写候选显示在顶部候选栏，不占用画板空间。 */
+    private boolean handwritingHasCandidates = false;
     private final java.util.concurrent.ExecutorService handwritingExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private long handwritingRequestId = 0;
@@ -2492,11 +2494,16 @@ public class MyImeService extends InputMethodService {
 
     /** 离线逐字手写：一次只识别一个汉字，候选点击后上屏。 */
     private void buildHandwritingPage() {
+        handwritingHasCandidates = false;
+        candidateRow.removeAllViews();
         LinearLayout wrapper = new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setPadding(dp(8), dp(4), dp(8), dp(2));
+        // 手写模式单独放大：画板本身约占屏幕高度 42%，加上工具行后整体接近半屏。
+        int canvasHeight = Math.max(dp(260),
+                Math.round(getResources().getDisplayMetrics().heightPixels * 0.42f));
         keyboardArea.addView(wrapper, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 3 + 8)));
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView hint = new TextView(this);
         hint.setText("离线手写 · 一次写一个字");
@@ -2516,7 +2523,7 @@ public class MyImeService extends InputMethodService {
 
         handwritingCanvas = new HandwritingCanvasView(this);
         LinearLayout.LayoutParams canvasLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+                LinearLayout.LayoutParams.MATCH_PARENT, canvasHeight);
         canvasLp.topMargin = dp(3);
         wrapper.addView(handwritingCanvas, canvasLp);
         handwritingCanvas.setListener((strokes, width, height) -> recognizeHandwriting(
@@ -2556,6 +2563,9 @@ public class MyImeService extends InputMethodService {
     private void recognizeHandwriting(float[][] strokes, float width, float height) {
         final long request = ++handwritingRequestId;
         if (strokes == null || strokes.length == 0) {
+            handwritingHasCandidates = false;
+            candidateRow.removeAllViews();
+            refreshHeader();
             if (handwritingResult != null) handwritingResult.setText("写一个字，点选候选上屏");
             return;
         }
@@ -2585,37 +2595,31 @@ public class MyImeService extends InputMethodService {
         if (handwritingResult == null) return;
         handwritingResult.setText(candidates == null || candidates.length == 0
                 ? "未识别到，请重写" : "选择一个字：");
-        LinearLayout choices = new LinearLayout(this);
-        choices.setOrientation(LinearLayout.HORIZONTAL);
-        choices.setGravity(Gravity.CENTER_VERTICAL);
-        for (String candidate : candidates) {
-            if (candidate == null || candidate.isEmpty()) continue;
-            TextView item = new TextView(this);
-            item.setText(candidate);
-            item.setTextSize(23);
-            item.setTextColor(cAccent);
-            item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(10), 0, dp(10), 0);
-            item.setOnClickListener(v -> {
-                commitPlain(candidate);
-                if (handwritingCanvas != null) handwritingCanvas.clearInk();
-                if (handwritingResult != null) handwritingResult.setText("写下一个字");
-            });
-            choices.addView(item, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(keyHeight)));
-        }
-        if (handwritingCanvas != null && handwritingCanvas.getParent() instanceof LinearLayout) {
-            LinearLayout parent = (LinearLayout) handwritingCanvas.getParent();
-            int index = parent.indexOfChild(handwritingCanvas);
-            if (index >= 0) {
-                // Candidate strip is placed immediately above the writing canvas.
-                View old = parent.findViewWithTag("handwriting_candidates");
-                if (old != null) parent.removeView(old);
-                choices.setTag("handwriting_candidates");
-                parent.addView(choices, index, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
+        candidateRow.removeAllViews();
+        handwritingHasCandidates = false;
+        if (candidates != null) {
+            for (String candidate : candidates) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                TextView item = new TextView(this);
+                item.setText(candidate);
+                item.setTextSize(23);
+                item.setTextColor(cAccent);
+                item.setGravity(Gravity.CENTER);
+                item.setPadding(dp(10), 0, dp(10), 0);
+                item.setOnClickListener(v -> {
+                    commitPlain(candidate);
+                    handwritingHasCandidates = false;
+                    candidateRow.removeAllViews();
+                    refreshHeader();
+                    if (handwritingCanvas != null) handwritingCanvas.clearInk();
+                    if (handwritingResult != null) handwritingResult.setText("写下一个字");
+                });
+                candidateRow.addView(item, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+                handwritingHasCandidates = true;
             }
         }
+        refreshHeader();
     }
 
     private void buildStrokeKeyboard() {
@@ -3311,7 +3315,8 @@ public class MyImeService extends InputMethodService {
         if (headerBox == null) return;
         boolean keyPage = page == PAGE_KEY;
         boolean typing = !english && composing.length() > 0;
-        boolean showCandidates = keyPage && (associating || typing);
+        boolean showCandidates = keyPage && (associating || typing
+                || ("handwriting".equals(mode) && handwritingHasCandidates));
         toolbarBar.setVisibility(showCandidates ? View.GONE : (keyPage ? View.VISIBLE : View.GONE));
         candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE : View.GONE);
         titleBar.setVisibility(keyPage ? View.GONE : View.VISIBLE);
