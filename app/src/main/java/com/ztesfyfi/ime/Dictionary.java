@@ -1285,6 +1285,7 @@ public class Dictionary {
         String fz = fuzzy(input);
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
+            if (e.word.length() > 1) continue;
             if (e.code.startsWith(fz) || fuzzy(e.code).startsWith(fz)
                     || (input.length() >= 2 && e.abbr.startsWith(input))) {
                 int level = e.code.length() == input.length()
@@ -1300,6 +1301,7 @@ public class Dictionary {
         long now = System.currentTimeMillis();
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
+            if (e.word.length() > 1) continue;
             if (Math.abs(e.code.length() - input.length()) > 1) continue;
             if (editDistance(e.code, input) <= 1) {
                 hits.add(new Hit(e, score(e, SCORE_MIXED_PART, freq, now)));
