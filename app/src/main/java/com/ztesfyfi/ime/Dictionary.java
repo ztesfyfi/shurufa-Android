@@ -643,6 +643,31 @@ public class Dictionary {
         return rank(src, input, freq, isStroke);
     }
 
+    /** 更多候选页：拼音返回完整匹配结果，不截断前 24 条。 */
+    public List<Entry> lookupAll(String mode, String input, Freq freq) {
+        if (input == null || input.isEmpty()) return new ArrayList<>();
+        if ("pinyin".equals(mode) || "shuangpin".equals(mode)) {
+            return lookupPinyin(input, freq, true, Integer.MAX_VALUE);
+        }
+        return lookup(mode, input, freq);
+    }
+
+    /** 返回一个完整音节对应的全部单字，供逐字选择页使用。 */
+    public List<Entry> singleCharsAll(String code, Freq freq) {
+        List<Entry> out = new ArrayList<>();
+        if (code == null || code.isEmpty()) return out;
+        List<Entry> bucket = pinyinBuckets.get(code.charAt(0));
+        if (bucket == null) return out;
+        long now = System.currentTimeMillis();
+        List<Hit> hits = new ArrayList<>();
+        for (Entry e : bucket) {
+            if (e.word.length() == 1 && e.code.equals(code)) {
+                hits.add(new Hit(e, score(e, SCORE_EXACT_FULL, freq, now)));
+            }
+        }
+        return collect(hits, Integer.MAX_VALUE);
+    }
+
     private void loadEnglishT9() {
         String[] rows = (
                 "843	the	1000\n" +
@@ -1115,6 +1140,11 @@ public class Dictionary {
      * 让它去模糊匹配就会把 dao（到）这类毫不相干的字捞进来。
      */
     private List<Entry> lookupPinyin(String input, Freq freq, boolean allowFuzzy) {
+        return lookupPinyin(input, freq, allowFuzzy, 24);
+    }
+
+    private List<Entry> lookupPinyin(String input, Freq freq, boolean allowFuzzy, int limit) {
+        if (input == null || input.isEmpty()) return new ArrayList<>();
         List<Entry> bucket = pinyinBuckets.get(input.charAt(0));
         if (bucket == null) return new ArrayList<>();
 
@@ -1123,6 +1153,8 @@ public class Dictionary {
         List<Hit> hits = new ArrayList<>();
 
         for (Entry e : bucket) {
+            // 单独输入一个声母时只显示单字，不把江泽民等长词提前猜出来。
+            if (input.length() == 1 && e.word.length() > 1) continue;
             boolean full = e.code.startsWith(input);
             boolean abbr = abbrOk && e.abbr.startsWith(input);
             int level;
@@ -1143,7 +1175,7 @@ public class Dictionary {
             hits.add(new Hit(e, score(e, level, freq, now)));
         }
 
-        List<Entry> out = collect(hits, 24);
+        List<Entry> out = collect(hits, limit);
 
         // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
         if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq);
@@ -1382,7 +1414,7 @@ public class Dictionary {
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             String w = e.word;
-            if (w.length() > word.length() && w.length() <= word.length() + 6
+            if (w.length() > word.length() && w.length() <= word.length() + 4
                     && w.startsWith(word)) {
                 hits.add(new Hit(e, score(e, SCORE_PREFIX_FULL, freq, now)));
             }
@@ -1390,7 +1422,7 @@ public class Dictionary {
         hits.sort(BY_SCORE);
         Set<String> seen = new HashSet<>();
         for (Hit h : hits) {
-            if (result.size() >= 18) break;
+            if (result.size() >= 10) break;
             String rest = h.e.word.substring(word.length());
             if (seen.add(rest)) result.add(rest);
         }
