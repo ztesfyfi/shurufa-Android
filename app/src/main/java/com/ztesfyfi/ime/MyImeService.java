@@ -1101,6 +1101,7 @@ public class MyImeService extends InputMethodService {
 
     private void openImePanel() {
         page = PAGE_IME;
+        inputModeCategory = "wubi".equals(mode) ? 1 : ("stroke".equals(mode) ? 2 : 0);
         associating = false;
         composing.setLength(0);
         buildKeyboard();
@@ -1529,10 +1530,6 @@ public class MyImeService extends InputMethodService {
 
     /** 输入方式面板：只保留拼音、五笔、笔画三个分类。 */
     private void buildImePanelPage() {
-        if ("wubi".equals(mode)) inputModeCategory = 1;
-        else if ("stroke".equals(mode)) inputModeCategory = 2;
-        else inputModeCategory = 0;
-
         LinearLayout categories = new LinearLayout(this);
         categories.setOrientation(LinearLayout.HORIZONTAL);
         categories.setGravity(Gravity.CENTER);
