@@ -11,8 +11,18 @@ android {
         applicationId = "com.ztesfyfi.ime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "2.0bate3"
+        versionCode = 45
+        versionName = "2.0bate4"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += "-std=c++17"
+            }
+        }
     }
 
     buildFeatures {
@@ -25,6 +35,13 @@ android {
         }
     }
 
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -32,6 +49,5 @@ android {
 }
 
 dependencies {
-    // 后台定时同步：只有这一个第三方依赖（WorkManager 及其传递依赖）
     implementation("androidx.work:work-runtime:2.12.0")
 }

@@ -128,8 +128,11 @@ public class Dictionary {
     }
 
     private final List<Entry> pinyin = new ArrayList<>();
+    private final List<Entry> englishT9 = new ArrayList<>();
     /** 笔画 / 五笔词库按需加载：只用拼音的人不必为它们付内存和启动时间。 */
     private List<Entry> stroke;
+    private List<Entry> jyutping;
+    private Map<Character, List<Entry>> jyutpingBuckets;
     private List<Entry> wubi;
     private final Map<Character, List<Entry>> pinyinBuckets = new HashMap<>();
     /** 联想用：按词的首字分桶，上屏时只扫一个桶。 */
@@ -156,6 +159,10 @@ public class Dictionary {
         Dictionary d = new Dictionary();
         d.ctx = ctx;
         d.read("pinyin_words.tsv", d.pinyin, true);
+        d.loadEnglishT9();
+        d.jyutping = new ArrayList<>();
+        d.read("jyutping_words.tsv", d.jyutping, false);
+        d.jyutpingBuckets = d.bucket(d.jyutping);
         d.pinyinBuckets.putAll(d.bucket(d.pinyin));
         for (Entry e : d.pinyin) {
             if (e.word.isEmpty()) continue;
@@ -623,6 +630,8 @@ public class Dictionary {
     public List<Entry> lookup(String mode, String input, Freq freq) {
         if (input == null || input.isEmpty()) return new ArrayList<>();
         if ("pinyin9".equals(mode)) return lookupT9(input, freq);
+        if ("english9".equals(mode)) return lookupEnglishT9(input, freq);
+        if ("jyutping".equals(mode)) return lookupJyutping(input, freq);
         if ("pinyin".equals(mode) || "shuangpin".equals(mode)) {
             return lookupPinyin(input, freq);
         }
@@ -632,6 +641,460 @@ public class Dictionary {
         List<Entry> src = (isStroke ? strokeBuckets : wubiBuckets).get(input.charAt(0));
         if (src == null) return new ArrayList<>();
         return rank(src, input, freq, isStroke);
+    }
+
+    private void loadEnglishT9() {
+        String[] rows = (
+                "843	the	1000\n" +
+                "23	be	100\n" +
+                "86	to	100\n" +
+                "63	of	100\n" +
+                "263	and	1000\n" +
+                "2	a	100\n" +
+                "46	in	100\n" +
+                "8428	that	100\n" +
+                "4283	have	100\n" +
+                "4	i	100\n" +
+                "48	it	100\n" +
+                "367	for	1000\n" +
+                "668	not	1000\n" +
+                "66	on	100\n" +
+                "9484	with	100\n" +
+                "43	he	100\n" +
+                "27	as	100\n" +
+                "968	you	1000\n" +
+                "36	do	100\n" +
+                "28	at	100\n" +
+                "8447	this	100\n" +
+                "288	but	1000\n" +
+                "447	his	1000\n" +
+                "29	by	100\n" +
+                "3766	from	100\n" +
+                "8439	they	100\n" +
+                "93	we	100\n" +
+                "729	say	1000\n" +
+                "437	her	1000\n" +
+                "743	she	1000\n" +
+                "67	or	100\n" +
+                "26	an	100\n" +
+                "9455	will	100\n" +
+                "69	my	100\n" +
+                "663	one	1000\n" +
+                "255	all	1000\n" +
+                "96853	would	100\n" +
+                "84373	there	100\n" +
+                "84347	their	100\n" +
+                "9428	what	100\n" +
+                "76	so	100\n" +
+                "87	up	100\n" +
+                "688	out	1000\n" +
+                "43	if	100\n" +
+                "22688	about	100\n" +
+                "946	who	1000\n" +
+                "438	get	1000\n" +
+                "94424	which	100\n" +
+                "46	go	100\n" +
+                "63	me	100\n" +
+                "9436	when	100\n" +
+                "6253	make	100\n" +
+                "226	can	1000\n" +
+                "5453	like	100\n" +
+                "8463	time	100\n" +
+                "66	no	100\n" +
+                "5878	just	100\n" +
+                "446	him	1000\n" +
+                "5669	know	100\n" +
+                "8253	take	100\n" +
+                "736753	people	100\n" +
+                "4686	into	100\n" +
+                "9327	year	100\n" +
+                "9687	your	100\n" +
+                "4663	good	100\n" +
+                "7663	some	100\n" +
+                "26853	could	100\n" +
+                "8436	them	100\n" +
+                "733	see	1000\n" +
+                "68437	other	100\n" +
+                "8426	than	100\n" +
+                "8436	then	100\n" +
+                "669	now	1000\n" +
+                "5665	look	100\n" +
+                "6659	only	100\n" +
+                "2663	come	100\n" +
+                "487	its	1000\n" +
+                "6837	over	100\n" +
+                "84465	think	100\n" +
+                "2576	also	100\n" +
+                "2225	back	100\n" +
+                "23837	after	100\n" +
+                "873	use	1000\n" +
+                "896	two	1000\n" +
+                "469	how	1000\n" +
+                "687	our	1000\n" +
+                "9675	work	100\n" +
+                "34778	first	100\n" +
+                "9355	well	100\n" +
+                "929	way	1000\n" +
+                "3836	even	100\n" +
+                "639	new	1000\n" +
+                "9268	want	100\n" +
+                "2322873	because	100\n" +
+                "269	any	1000\n" +
+                "84373	these	100\n" +
+                "4483	give	100\n" +
+                "329	day	1000\n" +
+                "6678	most	100\n" +
+                "87	us	100\n" +
+                "47	is	100\n" +
+                "273	are	1000\n" +
+                "927	was	1000\n" +
+                "9373	were	100\n" +
+                "2336	been	100\n" +
+                "23464	being	100\n" +
+                "26	am	100\n" +
+                "423	had	1000\n" +
+                "427	has	1000\n" +
+                "343	did	1000\n" +
+                "3637	does	100\n" +
+                "3663	done	100\n" +
+                "7243	said	100\n" +
+                "7297	says	100\n" +
+                "46464	going	100\n" +
+                "4637	goes	100\n" +
+                "9368	went	100\n" +
+                "468	got	1000\n" +
+                "6233	made	100\n" +
+                "3463	find	100\n" +
+                "8355	tell	100\n" +
+                "275	ask	1000\n" +
+                "879	try	1000\n" +
+                "2255	call	100\n" +
+                "6333	need	100\n" +
+                "3335	feel	100\n" +
+                "232663	become	100\n" +
+                "53283	leave	100\n" +
+                "788	put	1000\n" +
+                "6326	mean	100\n" +
+                "5337	keep	100\n" +
+                "538	let	1000\n" +
+                "23446	begin	100\n" +
+                "7336	seem	100\n" +
+                "4357	help	100\n" +
+                "8255	talk	100\n" +
+                "8876	turn	100\n" +
+                "78278	start	100\n" +
+                "7469	show	100\n" +
+                "4327	hear	100\n" +
+                "7529	play	100\n" +
+                "786	run	1000\n" +
+                "6683	move	100\n" +
+                "5483	live	100\n" +
+                "2354383	believe	100\n" +
+                "27464	bring	100\n" +
+                "427736	happen	100\n" +
+                "97483	write	100\n" +
+                "7768433	provide	100\n" +
+                "748	sit	1000\n" +
+                "78263	stand	100\n" +
+                "5673	lose	100\n" +
+                "729	pay	1000\n" +
+                "6338	meet	100\n" +
+                "4625833	include	100\n" +
+                "26684683	continue	100\n" +
+                "738	set	1000\n" +
+                "53276	learn	100\n" +
+                "242643	change	100\n" +
+                "5323	lead	100\n" +
+                "8633778263	understand	100\n" +
+                "92824	watch	100\n" +
+                "365569	follow	100\n" +
+                "7867	stop	100\n" +
+                "273283	create	100\n" +
+                "77325	speak	100\n" +
+                "7323	read	100\n" +
+                "77363	spend	100\n" +
+                "4769	grow	100\n" +
+                "6736	open	100\n" +
+                "9255	walk	100\n" +
+                "946	win	1000\n" +
+                "63337	offer	100\n" +
+                "73636237	remember	100\n" +
+                "5683	love	100\n" +
+                "26674337	consider	100\n" +
+                "277327	appear	100\n" +
+                "289	buy	1000\n" +
+                "9248	wait	100\n" +
+                "73783	serve	100\n" +
+                "343	die	1000\n" +
+                "7363	send	100\n" +
+                "397328	expect	100\n" +
+                "28453	build	100\n" +
+                "7829	stay	100\n" +
+                "3255	fall	100\n" +
+                "288	cut	1000\n" +
+                "73224	reach	100\n" +
+                "5455	kill	100\n" +
+                "736246	remain	100\n" +
+                "7844378	suggest	100\n" +
+                "72473	raise	100\n" +
+                "7277	pass	100\n" +
+                "7355	sell	100\n" +
+                "7378473	require	100\n" +
+                "737678	report	100\n" +
+                "332433	decide	100\n" +
+                "7855	pull	100\n" +
+                "738876	return	100\n" +
+                "3975246	explain	100\n" +
+                "4673	hope	100\n" +
+                "3383567	develop	100\n" +
+                "22779	carry	100\n" +
+                "27325	break	100\n" +
+                "7323483	receive	100\n" +
+                "24733	agree	100\n" +
+                "7877678	support	100\n" +
+                "448	hit	1000\n" +
+                "7763823	produce	100\n" +
+                "328	eat	1000\n" +
+                "26837	cover	100\n" +
+                "22824	catch	100\n" +
+                "3729	draw	100\n" +
+                "246673	choose	100\n" +
+                "22873	cause	100\n" +
+                "76468	point	100\n" +
+                "547836	listen	100\n" +
+                "7325493	realize	100\n" +
+                "75223	place	100\n" +
+                "25673	close	100\n" +
+                "4686583	involve	100\n" +
+                "46273273	increase	100\n" +
+                "4677683	improve	100\n" +
+                "626243	manage	100\n" +
+                "732646493	recognize	100\n" +
+                "6683	note	100\n" +
+                "233	add	1000\n" +
+                "5646	join	100\n" +
+                "733823	reduce	100\n" +
+                "7425	pick	100\n" +
+                "9327	wear	100\n" +
+                "37483	drive	100\n" +
+                "83224	teach	100\n" +
+                "7473	rise	100\n" +
+                "7283	save	100\n" +
+                "367438	forget	100\n" +
+                "2678	cost	100\n" +
+                "277483	arrive	100\n" +
+                "3325	deal	100\n" +
+                "3223	face	100\n" +
+                "7526	plan	100\n" +
+                "346474	finish	100\n" +
+                "2667273	compare	100\n" +
+                "36569	enjoy	100\n" +
+                "222378	accept	100\n" +
+                "25569	allow	100\n" +
+                "267937	answer	100\n" +
+                "27483	argue	100\n" +
+                "28643	avoid	100\n" +
+                "2327	bear	100\n" +
+                "2328	beat	100\n" +
+                "235664	belong	100\n" +
+                "2273	care	100\n" +
+                "24325	check	100\n" +
+                "25246	claim	100\n" +
+                "25326	clean	100\n" +
+                "25327	clear	100\n" +
+                "26868	count	100\n" +
+                "279	cry	1000\n" +
+                "32623	dance	100\n" +
+                "34726837	discover	100\n" +
+                "3767	drop	100\n" +
+                "3276	earn	100\n" +
+                "36837	enter	100\n" +
+                "39478	exist	100\n" +
+                "3977377	express	100\n" +
+                "3455	fill	100\n" +
+                "359	fly	1000\n" +
+                "48377	guess	100\n" +
+                "4264	hang	100\n" +
+                "426353	handle	100\n" +
+                "4878	hurt	100\n" +
+                "43368439	identify	100\n" +
+                "4624463	imagine	100\n" +
+                "468483	invite	100\n" +
+                "5867	jump	100\n" +
+                "52844	laugh	100\n" +
+                "543	lie	1000\n" +
+                "62779	marry	100\n" +
+                "6368466	mention	100\n" +
+                "6477	miss	100\n" +
+                "668423	notice	100\n" +
+                "67337	order	100\n" +
+                "696	own	1000\n" +
+                "773337	prefer	100\n" +
+                "7737273	prepare	100\n" +
+                "7737368	present	100\n" +
+                "7766473	promise	100\n" +
+                "7768328	protect	100\n" +
+                "77683	prove	100\n" +
+                "7825474	publish	100\n" +
+                "7874	push	100\n" +
+                "73228	react	100\n" +
+                "735283	relate	100\n" +
+                "7353273	release	100\n" +
+                "73759	reply	100\n" +
+                "7378	rest	100\n" +
+                "7433	ride	100\n" +
+                "7464	ring	100\n" +
+                "7655	roll	100\n" +
+                "74253	shake	100\n" +
+                "74463	shine	100\n" +
+                "74668	shoot	100\n" +
+                "7464	sing	100\n" +
+                "76453	smile	100\n" +
+                "76583	solve	100\n" +
+                "76863	sound	100\n" +
+                "872835	travel	100\n" +
+                "87328	treat	100\n" +
+                "87878	trust	100\n" +
+                "84748	visit	100\n" +
+                "8683	vote	100\n" +
+                "96779	worry	100\n" +
+                "27759	apply	100\n" +
+                "27776224	approach	100\n" +
+                "277863	assume	100\n" +
+                "288363	attend	100\n" +
+                "2252623	balance	100\n" +
+                "2273	base	100\n" +
+                "234283	behave	100\n" +
+                "267769	borrow	100\n" +
+                "268437	bother	100\n" +
+                "235327283	celebrate	100\n" +
+                "242553643	challenge	100\n" +
+                "242743	charge	100\n" +
+                "2655328	collect	100\n" +
+                "26675246	complain	100\n" +
+                "2666328	connect	100\n" +
+                "2668246	contain	100\n" +
+                "337363	depend	100\n" +
+                "33727423	describe	100\n" +
+                "337446	design	100\n" +
+                "3378769	destroy	100\n" +
+                "3472877	discuss	100\n" +
+                "348433	divide	100\n" +
+                "368253	double	100\n" +
+                "37377	dress	100\n" +
+                "37465	drink	100\n" +
+                "362687243	encourage	100\n" +
+                "372273	escape	100\n" +
+                "3926463	examine	100\n" +
+                "39242643	exchange	100\n" +
+                "3245	fail	100\n" +
+                "3333	feed	100\n" +
+                "348	fit	1000\n" +
+                "349	fix	1000\n" +
+                "36723	force	100\n" +
+                "4246	gain	100\n" +
+                "48433	guide	100\n" +
+                "446673	ignore	100\n" +
+                "463676	inform	100\n" +
+                "468763823	introduce	100\n" +
+                "58343	judge	100\n" +
+                "56625	knock	100\n" +
+                "5263	land	100\n" +
+                "5278	last	100\n" +
+                "528624	launch	100\n" +
+                "5438	lift	100\n" +
+                "54648	limit	100\n" +
+                "5625	lock	100\n" +
+                "6275	mark	100\n" +
+                "62824	match	100\n" +
+                "6327873	measure	100\n" +
+                "6463	mind	100\n" +
+                "649	mix	1000\n" +
+                "7225	pack	100\n" +
+                "7373676	perform	100\n" +
+                "7468647274	photograph	100\n" +
+                "77228423	practice	100\n" +
+                "77377	press	100\n" +
+                "7738363	pretend	100\n" +
+                "7738368	prevent	100\n" +
+                "7767673	propose	100\n" +
+                "733873	refuse	100\n" +
+                "7335328	reflect	100\n" +
+                "73529	relax	100\n" +
+                "737247	repair	100\n" +
+                "7375223	replace	100\n" +
+                "737328	repeat	100\n" +
+                "737283	rescue	100\n" +
+                "7377328	respect	100\n" +
+                "738439	review	100\n" +
+                "7475	risk	100\n" +
+                "7284739	satisfy	100\n" +
+                "732724	search	100\n" +
+                "735328	select	100\n" +
+                "74273	share	100\n" +
+                "74688	shout	100\n" +
+                "7446	sign	100\n" +
+                "7547	slip	100\n" +
+                "76355	smell	100\n" +
+                "76653	smoke	100\n" +
+                "777323	spread	100\n" +
+                "78325	steal	100\n" +
+                "7837	step	100\n" +
+                "78839	study	100\n" +
+                "7822333	succeed	100\n" +
+                "783337	suffer	100\n" +
+                "787759	supply	100\n" +
+                "78777473	surprise	100\n" +
+                "82783	taste	100\n" +
+                "8378	test	100\n" +
+                "84265	thank	100\n" +
+                "86824	touch	100\n" +
+                "87246	train	100\n" +
+                "872675283	translate	100\n" +
+                "8973	type	100\n" +
+                "87738	upset	100\n" +
+                "8279	vary	100\n" +
+                "92783	waste	100\n" +
+                "9447737	whisper	100\n" +
+                "9355	yell	100"
+        ).split("\\n");
+        for (String row : rows) {
+            String[] parts = row.split("\\t");
+            if (parts.length >= 2) {
+                String word = parts[1];
+                englishT9.add(new Entry(parts[0], word,
+                        parts.length > 2 ? Integer.parseInt(parts[2]) : 100,
+                        word, 0));
+            }
+        }
+    }
+
+    private List<Entry> lookupEnglishT9(String digits, Freq freq) {
+        List<Hit> hits = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (Entry e : englishT9) {
+            if (!e.code.startsWith(digits)) continue;
+            int level = e.code.length() == digits.length()
+                    ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
+            hits.add(new Hit(e, score(e, level, freq, now)));
+        }
+        return collect(hits, 30);
+    }
+
+    /** 粤拼免声调前缀检索；字符与词条均来自独立的 CC BY 4.0 粤语词库。 */
+    private List<Entry> lookupJyutping(String input, Freq freq) {
+        if (jyutpingBuckets == null || input == null || input.isEmpty()) return new ArrayList<>();
+        List<Entry> bucket = jyutpingBuckets.get(input.charAt(0));
+        if (bucket == null) return new ArrayList<>();
+        List<Hit> hits = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (Entry e : bucket) {
+            if (!e.code.startsWith(input)) continue;
+            int level = e.code.length() == input.length()
+                    ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
+            hits.add(new Hit(e, score(e, level, freq, now)));
+        }
+        return collect(hits, 30);
     }
 
     /**

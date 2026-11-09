@@ -1,6 +1,5 @@
 package com.ztesfyfi.ime;
 
-import android.Manifest;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -19,9 +18,6 @@ import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -84,7 +80,7 @@ public class MyImeService extends InputMethodService {
     private static final int PAGE_PHRASE = 6;
     private static final int PAGE_SKIN = 7;
     private static final int PAGE_LAYOUT = 8;
-    private static final int PAGE_VOICE = 9;
+    private static final int PAGE_HANDWRITING = 9;
     private static final int PAGE_ABOUT = 10;
     private static final int PAGE_NUM = 11;
     private static final int PAGE_MORE = 12;
@@ -153,6 +149,12 @@ public class MyImeService extends InputMethodService {
     private final java.util.LinkedHashMap<String, String> userWords = new java.util.LinkedHashMap<>();
     private long learnToastAt = 0;
     private final StringBuilder composing = new StringBuilder();
+    private HandwritingRecognizer handwritingRecognizer;
+    private HandwritingCanvasView handwritingCanvas;
+    private TextView handwritingResult;
+    private final java.util.concurrent.ExecutorService handwritingExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private long handwritingRequestId = 0;
 
     private int keyHeight = 56;
     /** 电视模式：没有触摸屏，全靠遥控器方向键，键位要更大、可聚焦、有焦点框。 */
@@ -187,36 +189,28 @@ public class MyImeService extends InputMethodService {
     private LinearLayout titleBar;
     private TextView titleView;
 
-    // ---------------- 语音 ----------------
-    private SpeechRecognizer sr;
-    private boolean listening = false;
-    private String voiceStatus = "";
-    private String voicePartial = "";
-    private TextView voiceStatusView;
-
     /** 九键当前选中的拼音组合（如 de）；空表示用默认（最可能的那个）。 */
     private String t9Combo = "";
     private int t9ComboIdx = -1;
 
     /** 首行工具栏 + 设置面板的图标。 */
     private static final String[][] PANEL_ITEMS = {
-            {"⚙️", "设置"}, {"💬", "常用语"}, {"📋", "剪贴板"}, {"🎤", "语音输入"}, {"🎨", "皮肤"},
+            {"⚙️", "设置"}, {"💬", "常用语"}, {"📋", "剪贴板"}, {"🎨", "皮肤"},
             {"🧩", "主题布局"}, {"✳️", "符号"}, {"😊", "表情"}, {"⌨️", "输入方式"}, {"🔄", "同步数据"},
             {"ℹ️", "关于"}};
 
-    /** 输入方式面板。 */
+    /** 所有可选输入方式；工具类入口不混入输入法模式。 */
     private static final String[][] INPUT_MODES = {
-            {"五", "五笔输入", "wubi"},
-            {"一", "笔画输入", "stroke"},
             {"拼", "拼音26键", "pinyin"},
-            {"双", "双拼输入", "shuangpin"},
             {"9", "拼音9键", "pinyin9"},
-            {"英", "英文输入", "english"},
-            {"✳️", "符号", "symbol"},
-            {"😊", "表情", "emoji"},
-            {"🎤", "语音输入", "voice"},
-            {"📋", "剪贴板", "clip"},
-            {"💬", "常用语", "phrase"}};
+            {"双", "双拼", "shuangpin"},
+            {"五", "86五笔", "wubi"},
+            {"笔", "笔画", "stroke"},
+            {"✍", "离线手写", "handwriting"},
+            {"ABC", "英文26键", "english"},
+            {"9", "英文9键", "english9"},
+            {"粵", "粤拼", "jyutping"}};
+
 
     private static final String[] HEIGHT_NAMES = {"紧凑", "标准", "宽大"};
     private static final int[] HEIGHT_VALUES = {48, 56, 64};
@@ -316,6 +310,18 @@ public class MyImeService extends InputMethodService {
         Configuration cfg = new Configuration(base.getResources().getConfiguration());
         cfg.fontScale = Math.max(cfg.fontScale, 1.25f);
         super.attachBaseContext(base.createConfigurationContext(cfg));
+    }
+
+    @Override
+    public void onDestroy() {
+        handwritingExecutor.execute(() -> {
+            if (handwritingRecognizer != null) {
+                handwritingRecognizer.close();
+                handwritingRecognizer = null;
+            }
+        });
+        handwritingExecutor.shutdown();
+        super.onDestroy();
     }
 
     @Override
@@ -473,7 +479,6 @@ public class MyImeService extends InputMethodService {
         toolbarBar.addView(toolItem(appIconView(), "设置", v -> openPanel()));
         toolbarBar.addView(toolItem(iconText("😊"), null, v -> openEmoji()));
         toolbarBar.addView(toolItem(iconText("⌨️"), null, v -> openImePanel()));
-        toolbarBar.addView(toolItem(iconText("🎤"), null, v -> startVoice()));
         toolbarBar.addView(toolItem(iconText("▾"), null, v -> requestHideSelf(0)));
         headerBox.addView(toolbarBar, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -823,9 +828,6 @@ public class MyImeService extends InputMethodService {
             dictFailed = false;
             startDictLoad();
         }
-        stopVoice();
-        voiceStatus = "";
-        voicePartial = "";
         captureClip();
         // 每次弹出键盘都重读皮肤清单：设置页刚导入的搜狗皮肤立刻能看到
         String beforeSkin = skinId;
@@ -1000,7 +1002,6 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onFinishInput() {
-        stopVoice();
         savePhraseCounts();
         // 收键盘时把攒着的词频落盘，避免进程被回收时丢数据
         if (freqDirty) saveUserFreq();
@@ -1071,16 +1072,7 @@ public class MyImeService extends InputMethodService {
         startActivity(i);
     }
 
-    /** 语音需要麦克风权限：带上标记跳设置页申请。 */
-    private void openSettingsForMic() {
-        Intent i = new Intent(this, SettingsActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        i.putExtra("request_mic", true);
-        startActivity(i);
-    }
-
     private void closeToKeyboard() {
-        stopVoice();
         page = PAGE_KEY;
         associating = false;
         assocSteps = 0;
@@ -1101,7 +1093,7 @@ public class MyImeService extends InputMethodService {
 
     private void openImePanel() {
         page = PAGE_IME;
-        inputModeCategory = "wubi".equals(mode) ? 1 : ("stroke".equals(mode) ? 2 : 0);
+        inputModeCategory = (english || "english9".equals(mode)) ? 1 : ("jyutping".equals(mode) ? 2 : 0);
         associating = false;
         composing.setLength(0);
         buildKeyboard();
@@ -1202,13 +1194,12 @@ public class MyImeService extends InputMethodService {
             case 0: openSettings(); break;
             case 1: openPhrase(); break;
             case 2: openClipboard(); break;
-            case 3: startVoice(); break;
-            case 4: openSkinPage(); break;
-            case 5: openLayoutPage(); break;
-            case 6: openSymbols(); break;
-            case 7: openEmoji(); break;
-            case 8: openImePanel(); break;
-            case 9: doCloudSync(); break;
+            case 3: openSkinPage(); break;
+            case 4: openLayoutPage(); break;
+            case 5: openSymbols(); break;
+            case 6: openEmoji(); break;
+            case 7: openImePanel(); break;
+            case 8: doCloudSync(); break;
             default: openAbout(); break;
         }
     }
@@ -1274,6 +1265,8 @@ public class MyImeService extends InputMethodService {
             case "wubi":
             case "shuangpin":
             case "pinyin9":
+            case "english9":
+            case "jyutping":
                 mode = key;
                 english = false;
                 prefs.edit().putString(KEY_MODE, mode).apply();
@@ -1286,7 +1279,8 @@ public class MyImeService extends InputMethodService {
                 closeToKeyboard();
                 break;
             case "pinyin":
-                mode = "pinyin";
+            case "handwriting":
+                mode = key;
                 english = false;
                 prefs.edit().putString(KEY_MODE, mode).apply();
                 closeToKeyboard();
@@ -1301,9 +1295,6 @@ public class MyImeService extends InputMethodService {
                 break;
             case "emoji":
                 openEmoji();
-                break;
-            case "voice":
-                startVoice();
                 break;
             case "clip":
                 openClipboard();
@@ -1528,12 +1519,12 @@ public class MyImeService extends InputMethodService {
         bottom.addView(grayKey("收起", 2, v -> requestHideSelf(0)));
     }
 
-    /** 输入方式面板：只保留拼音、五笔、笔画三个分类。 */
+    /** 输入方式：中文、英文、粤语三类；各模式使用独立的键盘与词库。 */
     private void buildImePanelPage() {
         LinearLayout categories = new LinearLayout(this);
         categories.setOrientation(LinearLayout.HORIZONTAL);
         categories.setGravity(Gravity.CENTER);
-        String[] names = {"拼音", "五笔", "笔画"};
+        String[] names = {"中文", "英文", "粤语"};
         for (int i = 0; i < names.length; i++) {
             final int index = i;
             TextView tab = new TextView(this);
@@ -1558,32 +1549,29 @@ public class MyImeService extends InputMethodService {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
 
         int rowH = keyHeight * 3 / 2;
-        LinearLayout row = panelRow(rowH);
         if (inputModeCategory == 0) {
-            String current = "shuangpin".equals(mode) ? "shuangpin"
-                    : ("pinyin9".equals(mode) ? "pinyin9" : "pinyin");
-            String[][] options = {
-                    {"拼音26键", "拼", "pinyin"},
-                    {"拼音9键", "9", "pinyin9"},
-                    {"双拼", "双", "shuangpin"}
-            };
-            for (String[] option : options) {
-                row.addView(tile(option[1], option[0], current.equals(option[2]),
-                        v -> switchInputMode(option[2])));
-            }
+            LinearLayout row1 = panelRow(rowH);
+            row1.addView(tile("拼", "拼音26键", "pinyin".equals(mode), v -> switchInputMode("pinyin")));
+            row1.addView(tile("9", "拼音9键", "pinyin9".equals(mode), v -> switchInputMode("pinyin9")));
+            row1.addView(tile("双", "双拼", "shuangpin".equals(mode), v -> switchInputMode("shuangpin")));
+            LinearLayout row2 = panelRow(rowH);
+            row2.addView(tile("五", "86五笔", "wubi".equals(mode), v -> switchInputMode("wubi")));
+            row2.addView(tile("笔", "笔画", "stroke".equals(mode), v -> switchInputMode("stroke")));
+            row2.addView(tile("✍", "离线手写", "handwriting".equals(mode), v -> switchInputMode("handwriting")));
         } else if (inputModeCategory == 1) {
-            row.addView(tile("五", "五笔输入", "wubi".equals(mode),
-                    v -> switchInputMode("wubi")));
-            row.addView(blankTile());
+            LinearLayout row = panelRow(rowH);
+            row.addView(tile("ABC", "英文26键", english && !"english9".equals(mode),
+                    v -> switchInputMode("english")));
+            row.addView(tile("9", "英文9键", "english9".equals(mode),
+                    v -> switchInputMode("english9")));
             row.addView(blankTile());
         } else {
-            row.addView(tile("一", "笔画输入", "stroke".equals(mode),
-                    v -> switchInputMode("stroke")));
+            LinearLayout row = panelRow(rowH);
+            row.addView(tile("粵", "粤拼 Jyutping", "jyutping".equals(mode),
+                    v -> switchInputMode("jyutping")));
             row.addView(blankTile());
             row.addView(blankTile());
         }
-        keyboardArea.addView(row, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(rowH)));
 
         LinearLayout bottom = newRow();
         bottom.addView(grayKey("返回键盘", 4, v -> closeToKeyboard()));
@@ -2446,176 +2434,6 @@ public class MyImeService extends InputMethodService {
         }
     }
 
-    // ---------------- 语音输入 ----------------
-
-    private void startVoice() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                != PackageManager.PERMISSION_GRANTED) {
-            page = PAGE_VOICE;
-            voiceStatus = "还没有麦克风权限";
-            voicePartial = "";
-            buildKeyboard();
-            updateCandidates();
-            Toast.makeText(this, "请先授予麦克风权限", Toast.LENGTH_SHORT).show();
-            openSettingsForMic();
-            return;
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            page = PAGE_VOICE;
-            voiceStatus = "本机没有可用的语音识别服务\n可在系统设置里安装「Google 语音服务」后再试";
-            voicePartial = "";
-            buildKeyboard();
-            updateCandidates();
-            return;
-        }
-        page = PAGE_VOICE;
-        voiceStatus = "正在聆听…";
-        voicePartial = "";
-        buildKeyboard();
-        updateCandidates();
-        startListening();
-    }
-
-    private void startListening() {
-        stopVoice();
-        try {
-            sr = SpeechRecognizer.createSpeechRecognizer(this);
-            sr.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) {
-                    voiceStatus = "请开始说话…";
-                    refreshVoiceView();
-                }
-                @Override public void onBeginningOfSpeech() {
-                    voiceStatus = "正在听…";
-                    refreshVoiceView();
-                }
-                @Override public void onRmsChanged(float rmsdB) { }
-                @Override public void onBufferReceived(byte[] buffer) { }
-                @Override public void onEndOfSpeech() {
-                    voiceStatus = "识别中…";
-                    refreshVoiceView();
-                }
-                @Override public void onError(int error) {
-                    listening = false;
-                    voiceStatus = "识别失败：" + errorText(error);
-                    voicePartial = "";
-                    refreshVoiceView();
-                }
-                @Override public void onResults(Bundle results) {
-                    listening = false;
-                    ArrayList<String> list =
-                            results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    String text = (list != null && !list.isEmpty()) ? list.get(0).trim() : "";
-                    if (!text.isEmpty()) {
-                        page = PAGE_KEY;
-                        voiceStatus = "";
-                        voicePartial = "";
-                        buildKeyboard();
-                        commitPlain(text);
-                    } else {
-                        voiceStatus = "没听清，再说一次";
-                        refreshVoiceView();
-                    }
-                }
-                @Override public void onPartialResults(Bundle partialResults) {
-                    ArrayList<String> list = partialResults
-                            .getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (list != null && !list.isEmpty()) {
-                        voicePartial = list.get(0);
-                        refreshVoiceView();
-                    }
-                }
-                @Override public void onEvent(int eventType, Bundle params) { }
-            });
-            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
-            i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-            sr.startListening(i);
-            listening = true;
-        } catch (Throwable t) {
-            voiceStatus = "启动语音识别失败：" + t;
-            refreshVoiceView();
-        }
-    }
-
-    private void stopVoice() {
-        listening = false;
-        if (sr != null) {
-            try {
-                sr.stopListening();
-                sr.cancel();
-                sr.destroy();
-            } catch (Throwable ignored) {
-            }
-            sr = null;
-        }
-    }
-
-    private void refreshVoiceView() {
-        if (voiceStatusView == null) return;
-        String text = voiceStatus;
-        if (!voicePartial.isEmpty()) text = text + "\n" + voicePartial;
-        voiceStatusView.setText(text);
-    }
-
-    private String errorText(int error) {
-        switch (error) {
-            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "网络超时";
-            case SpeechRecognizer.ERROR_NETWORK: return "网络错误";
-            case SpeechRecognizer.ERROR_AUDIO: return "录音出错";
-            case SpeechRecognizer.ERROR_SERVER: return "服务端出错";
-            case SpeechRecognizer.ERROR_CLIENT: return "客户端出错";
-            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "没听到声音";
-            case SpeechRecognizer.ERROR_NO_MATCH: return "没听清";
-            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "识别器忙，稍后再试";
-            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "缺少麦克风权限";
-            default: return "错误码 " + error;
-        }
-    }
-
-    private void buildVoicePage() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setBackgroundColor(cKeyBg);
-        keyboardArea.addView(box, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 3)));
-        TextView ic = new TextView(this);
-        ic.setText(listening ? "🎤" : "🎙️");
-        ic.setTextSize(34);
-        ic.setGravity(Gravity.CENTER);
-        box.addView(ic);
-        voiceStatusView = new TextView(this);
-        voiceStatusView.setTextSize(15);
-        voiceStatusView.setTextColor(cText);
-        voiceStatusView.setGravity(Gravity.CENTER);
-        voiceStatusView.setPadding(dp(18), dp(6), dp(18), 0);
-        box.addView(voiceStatusView);
-        refreshVoiceView();
-
-        LinearLayout bottom = newRow();
-        bottom.addView(grayKey("取消", 2, v -> {
-            stopVoice();
-            voiceStatus = "";
-            voicePartial = "";
-            closeToKeyboard();
-        }));
-        bottom.addView(blueKey(listening ? "重新说" : "开始说话", 4, v -> {
-            voiceStatus = "正在聆听…";
-            voicePartial = "";
-            buildKeyboard();
-            updateCandidates();
-            startListening();
-        }));
-        bottom.addView(grayKey("收起", 2, v -> {
-            stopVoice();
-            requestHideSelf(0);
-        }));
-    }
-
     // ---------------- 键盘绘制 ----------------
 
     private void buildKeyboard() {
@@ -2631,14 +2449,172 @@ public class MyImeService extends InputMethodService {
             case PAGE_PHRASE: buildPhrasePage(); break;
             case PAGE_SKIN: buildSkinPage(); break;
             case PAGE_LAYOUT: buildLayoutPage(); break;
-            case PAGE_VOICE: buildVoicePage(); break;
             case PAGE_ABOUT: buildAboutPage(); break;
             default:
                 if (english) buildEnglishKeyboard();
+                else if ("english9".equals(mode)) buildEnglishT9Keyboard();
+                else if ("handwriting".equals(mode)) buildHandwritingPage();
                 else if ("stroke".equals(mode)) buildStrokeKeyboard();
                 else if ("wubi".equals(mode)) buildWubiKeyboard();
                 else if ("pinyin9".equals(mode)) buildT9Keyboard();
                 else buildPinyinKeyboard();
+        }
+    }
+
+    /** 英文九键 T9：2–9 输入字母组合，1 为符号，0 为空格。 */
+    private void buildEnglishT9Keyboard() {
+        String[][] keys = {{"2", "ABC"}, {"3", "DEF"}, {"4", "GHI"},
+                {"5", "JKL"}, {"6", "MNO"}, {"7", "PQRS"},
+                {"8", "TUV"}, {"9", "WXYZ"}};
+        for (int rowIndex = 0; rowIndex < 3; rowIndex++) {
+            LinearLayout row = newRow();
+            for (int col = 0; col < 3; col++) {
+                int index = rowIndex * 3 + col;
+                if (index == 0) {
+                    row.addView(grayKey("符号", 2, v -> openSymbols()));
+                } else if (index <= keys.length) {
+                    String digit = keys[index - 1][0];
+                    String letters = keys[index - 1][1];
+                    row.addView(t9Key(digit, letters));
+                } else {
+                    row.addView(grayKey("⌫", 2, v -> backspace()));
+                }
+            }
+        }
+        LinearLayout bottom = newRow();
+        bottom.addView(grayKey("?123", 2, v -> openNumberPad()));
+        bottom.addView(key("中文", null, 2, v -> switchInputMode("pinyin")));
+        bottom.addView(key("0 空格", null, 4, v -> commitFirstOrSpace()));
+        bottom.addView(key(".", null, 2, v -> commit(".")));
+        bottom.addView(grayKey("⌫", 2, v -> backspace()));
+        bottom.addView(blueKey("Go", 2, v -> enter()));
+    }
+
+    /** 离线逐字手写：一次只识别一个汉字，候选点击后上屏。 */
+    private void buildHandwritingPage() {
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setPadding(dp(8), dp(4), dp(8), dp(2));
+        keyboardArea.addView(wrapper, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 3 + 8)));
+
+        TextView hint = new TextView(this);
+        hint.setText("离线手写 · 一次写一个字");
+        hint.setTextSize(12);
+        hint.setTextColor(cText);
+        hint.setGravity(Gravity.CENTER_VERTICAL);
+        wrapper.addView(hint, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(26)));
+
+        handwritingResult = new TextView(this);
+        handwritingResult.setText("正在准备离线识别模型…");
+        handwritingResult.setTextSize(16);
+        handwritingResult.setTextColor(cAccent);
+        handwritingResult.setGravity(Gravity.CENTER_VERTICAL);
+        wrapper.addView(handwritingResult, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
+
+        handwritingCanvas = new HandwritingCanvasView(this);
+        LinearLayout.LayoutParams canvasLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        canvasLp.topMargin = dp(3);
+        wrapper.addView(handwritingCanvas, canvasLp);
+        handwritingCanvas.setListener((strokes, width, height) -> recognizeHandwriting(
+                strokes, width, height));
+
+        LinearLayout bottom = newRow();
+        bottom.addView(grayKey("撤销", 2, v -> {
+            if (handwritingCanvas != null) handwritingCanvas.undoStroke();
+        }));
+        bottom.addView(grayKey("清空", 2, v -> {
+            if (handwritingCanvas != null) handwritingCanvas.clearInk();
+        }));
+        bottom.addView(grayKey("空格", 2, v -> commitPlain(" ")));
+        bottom.addView(grayKey("退格", 2, v -> backspace()));
+        bottom.addView(blueKey("返回", 2, v -> openImePanel()));
+
+        handwritingExecutor.execute(() -> {
+            try {
+                if (handwritingRecognizer == null) {
+                    handwritingRecognizer = new HandwritingRecognizer(getApplicationContext());
+                }
+                uiHandler.post(() -> {
+                    if (handwritingResult != null && "handwriting".equals(mode)) {
+                        handwritingResult.setText("写一个字，点选候选上屏");
+                    }
+                });
+            } catch (Throwable error) {
+                uiHandler.post(() -> {
+                    if (handwritingResult != null) {
+                        handwritingResult.setText("离线模型加载失败：" + error.getMessage());
+                    }
+                });
+            }
+        });
+    }
+
+    private void recognizeHandwriting(float[][] strokes, float width, float height) {
+        final long request = ++handwritingRequestId;
+        if (strokes == null || strokes.length == 0) {
+            if (handwritingResult != null) handwritingResult.setText("写一个字，点选候选上屏");
+            return;
+        }
+        if (handwritingResult != null) handwritingResult.setText("识别中…");
+        handwritingExecutor.execute(() -> {
+            try {
+                if (handwritingRecognizer == null) {
+                    handwritingRecognizer = new HandwritingRecognizer(getApplicationContext());
+                }
+                String[] candidates = handwritingRecognizer.recognize(strokes, width, height);
+                uiHandler.post(() -> {
+                    if (request != handwritingRequestId || handwritingResult == null
+                            || !"handwriting".equals(mode) || page != PAGE_KEY) return;
+                    renderHandwritingCandidates(candidates);
+                });
+            } catch (Throwable error) {
+                uiHandler.post(() -> {
+                    if (request == handwritingRequestId && handwritingResult != null) {
+                        handwritingResult.setText("识别失败，请清空后重写");
+                    }
+                });
+            }
+        });
+    }
+
+    private void renderHandwritingCandidates(String[] candidates) {
+        if (handwritingResult == null) return;
+        handwritingResult.setText(candidates == null || candidates.length == 0
+                ? "未识别到，请重写" : "选择一个字：");
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        choices.setGravity(Gravity.CENTER_VERTICAL);
+        for (String candidate : candidates) {
+            if (candidate == null || candidate.isEmpty()) continue;
+            TextView item = new TextView(this);
+            item.setText(candidate);
+            item.setTextSize(23);
+            item.setTextColor(cAccent);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(10), 0, dp(10), 0);
+            item.setOnClickListener(v -> {
+                commitPlain(candidate);
+                if (handwritingCanvas != null) handwritingCanvas.clearInk();
+                if (handwritingResult != null) handwritingResult.setText("写下一个字");
+            });
+            choices.addView(item, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(keyHeight)));
+        }
+        if (handwritingCanvas != null && handwritingCanvas.getParent() instanceof LinearLayout) {
+            LinearLayout parent = (LinearLayout) handwritingCanvas.getParent();
+            int index = parent.indexOfChild(handwritingCanvas);
+            if (index >= 0) {
+                // Candidate strip is placed immediately above the writing canvas.
+                View old = parent.findViewWithTag("handwriting_candidates");
+                if (old != null) parent.removeView(old);
+                choices.setTag("handwriting_candidates");
+                parent.addView(choices, index, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
+            }
         }
     }
 
@@ -2940,6 +2916,7 @@ public class MyImeService extends InputMethodService {
     private void onInput(String code) {
         if ("wubi".equals(mode) && composing.length() >= 4) return;
         if ("pinyin9".equals(mode) && composing.length() >= 16) return;
+        if ("english9".equals(mode) && composing.length() >= 24) return;
         associating = false;
         assocBase = "";
         assocSteps = 0;
@@ -3145,7 +3122,6 @@ public class MyImeService extends InputMethodService {
             case PAGE_PHRASE: return "常用语";
             case PAGE_SKIN: return "皮肤";
             case PAGE_LAYOUT: return "主题布局";
-            case PAGE_VOICE: return "语音输入";
             case PAGE_ABOUT: return "关于";
             default: return "";
         }
