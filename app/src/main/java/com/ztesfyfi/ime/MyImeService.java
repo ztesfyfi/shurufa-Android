@@ -1561,6 +1561,15 @@ public class MyImeService extends InputMethodService {
         }
         keyboardArea.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(rowH)));
+        if (inputModeCategory == 0) {
+            LinearLayout handwritingRow = panelRow(rowH);
+            handwritingRow.addView(tile("✍", "离线手写", "handwriting".equals(mode),
+                    v -> switchInputMode("handwriting")));
+            handwritingRow.addView(blankTile());
+            handwritingRow.addView(blankTile());
+            keyboardArea.addView(handwritingRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(rowH)));
+        }
 
         LinearLayout bottom = newRow();
         bottom.addView(grayKey("返回键盘", 4, v -> closeToKeyboard()));
@@ -2489,7 +2498,7 @@ public class MyImeService extends InputMethodService {
             if (handwritingCanvas != null) handwritingCanvas.clearInk();
         }));
         bottom.addView(grayKey("空格", 2, v -> commitPlain(" ")));
-        bottom.addView(grayKey("退格", 2, v -> deleteOne()));
+        bottom.addView(grayKey("退格", 2, v -> backspace()));
         bottom.addView(blueKey("返回", 2, v -> openImePanel()));
 
         handwritingExecutor.execute(() -> {
