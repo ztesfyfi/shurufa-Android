@@ -1,0 +1,13 @@
+MyIME 粤拼词库来源与许可
+
+数据来源：Rime Cantonese（https://github.com/rime/rime-cantonese）
+固定上游版本：ac277184f161f297c2031b497588975234019f9d
+使用文件：
+- jyut6ping3.chars.dict.yaml
+- jyut6ping3.words.dict.yaml
+
+上述粤拼字符及词语数据依照 CC BY 4.0 提供。
+署名：Rime Cantonese contributors。
+许可文本：https://creativecommons.org/licenses/by/4.0/
+本项目在构建时从固定上游版本提取数据，去除声调数字以适配免声调粤拼输入；不使用 ODbL 授权的 maps 数据。
+转换脚本：scripts/build_jyutping.py
