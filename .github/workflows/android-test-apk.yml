@@ -2,7 +2,7 @@ name: Android Test APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, "work/ime-offline-inputs-2.0bate4"]
     paths:
       - "app/**"
       - "*.gradle.kts"
