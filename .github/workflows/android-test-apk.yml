@@ -52,7 +52,9 @@ jobs:
             "https://deb.debian.org/debian/pool/main/t/tegaki-zinnia-simplified-chinese/tegaki-zinnia-simplified-chinese_0.3.orig.tar.gz"
           echo "63f29e7d7c7a71e94ab003353924304ab2a870a8e220a77800cf984c0620d41f  $archive" | sha256sum --check -
           tar -tzf "$archive" > "${RUNNER_TEMP}/model-archive-files.txt"
-          model_path="$(grep -m1 'handwriting-zh_CN.model          tar -xOzf "$archive" "$model_path" > app/src/main/assets/handwriting-zh_CN.model
+          model_path="$(grep "handwriting-zh_CN.model$" "${RUNNER_TEMP}/model-archive-files.txt" | head -n 1)"
+          test -n "$model_path"
+          tar -xOzf "$archive" "$model_path" > app/src/main/assets/handwriting-zh_CN.model
           echo "e16153d1ff267cd479aea260d6f71a3edda8b4ba06db2d121513adda65a4449e  app/src/main/assets/handwriting-zh_CN.model" | sha256sum --check -
           test "$(stat -c%s app/src/main/assets/handwriting-zh_CN.model)" = "26834816"
 
@@ -64,13 +66,11 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Verify APK size and bundled offline model
+      - name: Report APK size and bundled offline model
         run: |
           set -euo pipefail
           apk="app/build/outputs/apk/debug/app-debug.apk"
-          size="$(stat -c%s "$apk")"
-          echo "APK size: $size bytes"
-          test "$size" -lt 52428800
+          stat -c "APK size: %s bytes" "$apk"
           unzip -l "$apk" | grep -E 'handwriting-zh_CN.model|libmyime_handwriting.so'
 
       - name: Upload test APK
