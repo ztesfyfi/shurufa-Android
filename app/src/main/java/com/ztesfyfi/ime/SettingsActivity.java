@@ -1,6 +1,5 @@
 package com.ztesfyfi.ime;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -29,16 +28,14 @@ import android.widget.Toast;
 
 import java.util.List;
 
-/** 简洁设置中心：输入、外观、语音与 Cloudflare 同步。 */
+/** 简洁设置中心：输入、外观与 Cloudflare 同步。 */
 public class SettingsActivity extends Activity {
     private static final int REQ_SKIN = 1001;
-    private static final int REQ_MIC = 100;
     private static final int ACCENT = Color.rgb(45, 105, 220);
     private static final int TEXT = Color.rgb(32, 35, 40);
     private static final int MUTED = Color.rgb(112, 118, 128);
     private SharedPreferences prefs;
     private TextView imeStatus;
-    private TextView micStatus;
     private TextView skinStatus;
     private TextView syncStatus;
     private Button syncButton;
@@ -117,12 +114,6 @@ public class SettingsActivity extends Activity {
         appearanceCard.addView(skinStatus);
         addButton(appearanceCard, "导入皮肤包（.ssf / .zip）", v -> pickSkinFile());
 
-        // 语音
-        LinearLayout voiceCard = card(page, "语音输入");
-        micStatus = text("", 14, MUTED, false);
-        voiceCard.addView(micStatus);
-        addButton(voiceCard, "麦克风权限", v -> requestMic());
-
         // Cloudflare
         LinearLayout cloudCard = card(page, "Cloudflare 同步");
         TextView cloudHint = text("将个人词频、常用语和自造词同步到自己的 Cloudflare。", 13, MUTED, false);
@@ -196,16 +187,11 @@ public class SettingsActivity extends Activity {
         setContentView(scroll);
         SyncScheduler.apply(this);
         refreshImeStatus();
-        refreshMicStatus();
         refreshSkinStatus();
 
         if (getIntent() != null && getIntent().getBooleanExtra("import_skin", false)
                 && state == null) {
             scroll.postDelayed(this::pickSkinFile, 250);
-        }
-        if (getIntent() != null && getIntent().getBooleanExtra("request_mic", false)
-                && state == null) {
-            scroll.postDelayed(this::requestMic, 250);
         }
     }
 
@@ -213,7 +199,6 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshImeStatus();
-        refreshMicStatus();
         refreshSkinStatus();
         if (syncStatus != null) syncStatus.setText(SyncClient.lastSyncText(prefs));
     }
@@ -303,14 +288,6 @@ public class SettingsActivity extends Activity {
         imeStatus.setTextColor(enabled && current ? ACCENT : MUTED);
     }
 
-    private void refreshMicStatus() {
-        if (micStatus == null) return;
-        boolean granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED;
-        micStatus.setText(granted ? "麦克风权限已授予" : "麦克风权限未授予");
-        micStatus.setTextColor(granted ? ACCENT : MUTED);
-    }
-
     private void refreshSkinStatus() {
         if (skinStatus == null) return;
         List<Skin> skins = SkinStore.load(this);
@@ -319,27 +296,6 @@ public class SettingsActivity extends Activity {
         for (Skin skin : skins) if (skin.id.equals(currentId)) { name = skin.name; break; }
         skinStatus.setText("当前皮肤： " + name + "  ·  共 " + skins.size() + " 套");
         skinStatus.setPadding(0, 0, 0, dp(8));
-    }
-
-    private void requestMic() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "麦克风权限已授予", Toast.LENGTH_SHORT).show();
-            refreshMicStatus();
-        } else {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQ_MIC) {
-            refreshMicStatus();
-            Toast.makeText(this, results.length > 0
-                    && results[0] == PackageManager.PERMISSION_GRANTED
-                    ? "麦克风权限已授予" : "未授予麦克风权限", Toast.LENGTH_SHORT).show();
-        }
     }
 
     private void pickSkinFile() {
