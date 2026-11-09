@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - ".github/workflows/android-test-apk.yml"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/android-test-apk.yml"
@@ -39,7 +40,35 @@ jobs:
           SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+
+      - name: Fetch and verify bundled offline handwriting model
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          archive="${RUNNER_TEMP}/tegaki-zinnia-simplified-chinese.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" \
+            "https://deb.debian.org/debian/pool/main/t/tegaki-zinnia-simplified-chinese/tegaki-zinnia-simplified-chinese_0.3.orig.tar.gz"
+          echo "63f29e7d7c7a71e94ab003353924304ab2a870a8e220a77800cf984c0620d41f  $archive" | sha256sum --check -
+          model_path="$(tar -tzf "$archive" | grep -m1 '/handwriting-zh_CN.model        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyIME-2.0bate4-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+)"
+          test -n "$model_path"
+          tar -xOzf "$archive" "$model_path" > app/src/main/assets/handwriting-zh_CN.model
+          echo "e16153d1ff267cd479aea260d6f71a3edda8b4ba06db2d121513adda65a4449e  app/src/main/assets/handwriting-zh_CN.model" | sha256sum --check -
+          test "$(stat -c%s app/src/main/assets/handwriting-zh_CN.model)" = "26834816"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
