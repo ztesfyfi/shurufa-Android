@@ -52,7 +52,7 @@ jobs:
             "https://deb.debian.org/debian/pool/main/t/tegaki-zinnia-simplified-chinese/tegaki-zinnia-simplified-chinese_0.3.orig.tar.gz"
           echo "63f29e7d7c7a71e94ab003353924304ab2a870a8e220a77800cf984c0620d41f  $archive" | sha256sum --check -
           tar -tzf "$archive" > "${RUNNER_TEMP}/model-archive-files.txt"
-          model_path="$(grep "handwriting-zh_CN.model$" "${RUNNER_TEMP}/model-archive-files.txt" | head -n 1)"
+          model_path="$(awk '/handwriting-zh_CN.model$/ { print; exit }' "${RUNNER_TEMP}/model-archive-files.txt)"
           test -n "$model_path"
           tar -xOzf "$archive" "$model_path" > app/src/main/assets/handwriting-zh_CN.model
           echo "e16153d1ff267cd479aea260d6f71a3edda8b4ba06db2d121513adda65a4449e  app/src/main/assets/handwriting-zh_CN.model" | sha256sum --check -
