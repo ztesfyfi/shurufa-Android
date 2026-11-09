@@ -2494,6 +2494,8 @@ public class MyImeService extends InputMethodService {
 
     /** 离线逐字手写：一次只识别一个汉字，候选点击后上屏。 */
     private void buildHandwritingPage() {
+        handwritingHasCandidates = false;
+        candidateRow.removeAllViews();
         LinearLayout wrapper = new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setPadding(dp(8), dp(4), dp(8), dp(2));
@@ -2561,6 +2563,9 @@ public class MyImeService extends InputMethodService {
     private void recognizeHandwriting(float[][] strokes, float width, float height) {
         final long request = ++handwritingRequestId;
         if (strokes == null || strokes.length == 0) {
+            handwritingHasCandidates = false;
+            candidateRow.removeAllViews();
+            refreshHeader();
             if (handwritingResult != null) handwritingResult.setText("写一个字，点选候选上屏");
             return;
         }
