@@ -1567,8 +1567,6 @@ public class MyImeService extends InputMethodService {
                     v -> switchInputMode("handwriting")));
             handwritingRow.addView(blankTile());
             handwritingRow.addView(blankTile());
-            keyboardArea.addView(handwritingRow, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(rowH)));
         }
 
         LinearLayout bottom = newRow();
