@@ -1093,7 +1093,7 @@ public class MyImeService extends InputMethodService {
 
     private void openImePanel() {
         page = PAGE_IME;
-        inputModeCategory = "wubi".equals(mode) ? 1 : ("stroke".equals(mode) ? 2 : 0);
+        inputModeCategory = english ? 1 : ("jyutping".equals(mode) ? 2 : 0);
         associating = false;
         composing.setLength(0);
         buildKeyboard();
@@ -1265,6 +1265,8 @@ public class MyImeService extends InputMethodService {
             case "wubi":
             case "shuangpin":
             case "pinyin9":
+            case "english9":
+            case "jyutping":
                 mode = key;
                 english = false;
                 prefs.edit().putString(KEY_MODE, mode).apply();
@@ -1517,12 +1519,12 @@ public class MyImeService extends InputMethodService {
         bottom.addView(grayKey("收起", 2, v -> requestHideSelf(0)));
     }
 
-    /** 输入方式面板：只保留拼音、五笔、笔画三个分类。 */
+    /** 输入方式：中文、英文、粤语三类；各模式使用独立的键盘与词库。 */
     private void buildImePanelPage() {
         LinearLayout categories = new LinearLayout(this);
         categories.setOrientation(LinearLayout.HORIZONTAL);
         categories.setGravity(Gravity.CENTER);
-        String[] names = {"拼音", "五笔", "笔画"};
+        String[] names = {"中文", "英文", "粤语"};
         for (int i = 0; i < names.length; i++) {
             final int index = i;
             TextView tab = new TextView(this);
@@ -1547,37 +1549,28 @@ public class MyImeService extends InputMethodService {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
 
         int rowH = keyHeight * 3 / 2;
-        LinearLayout row = panelRow(rowH);
         if (inputModeCategory == 0) {
-            String current = "shuangpin".equals(mode) ? "shuangpin"
-                    : ("pinyin9".equals(mode) ? "pinyin9" : "pinyin");
-            String[][] options = {
-                    {"拼音26键", "拼", "pinyin"},
-                    {"拼音9键", "9", "pinyin9"},
-                    {"双拼", "双", "shuangpin"}
-            };
-            for (String[] option : options) {
-                row.addView(tile(option[1], option[0], current.equals(option[2]),
-                        v -> switchInputMode(option[2])));
-            }
+            LinearLayout row1 = panelRow(rowH);
+            row1.addView(tile("拼", "拼音26键", "pinyin".equals(mode), v -> switchInputMode("pinyin")));
+            row1.addView(tile("9", "拼音9键", "pinyin9".equals(mode), v -> switchInputMode("pinyin9")));
+            row1.addView(tile("双", "双拼", "shuangpin".equals(mode), v -> switchInputMode("shuangpin")));
+            LinearLayout row2 = panelRow(rowH);
+            row2.addView(tile("五", "86五笔", "wubi".equals(mode), v -> switchInputMode("wubi")));
+            row2.addView(tile("笔", "笔画", "stroke".equals(mode), v -> switchInputMode("stroke")));
+            row2.addView(tile("✍", "离线手写", "handwriting".equals(mode), v -> switchInputMode("handwriting")));
         } else if (inputModeCategory == 1) {
-            row.addView(tile("五", "五笔输入", "wubi".equals(mode),
-                    v -> switchInputMode("wubi")));
-            row.addView(blankTile());
+            LinearLayout row = panelRow(rowH);
+            row.addView(tile("ABC", "英文26键", english && !"english9".equals(mode),
+                    v -> switchInputMode("english")));
+            row.addView(tile("9", "英文9键", "english9".equals(mode),
+                    v -> switchInputMode("english9")));
             row.addView(blankTile());
         } else {
-            row.addView(tile("一", "笔画输入", "stroke".equals(mode),
-                    v -> switchInputMode("stroke")));
+            LinearLayout row = panelRow(rowH);
+            row.addView(tile("粵", "粤拼 Jyutping", "jyutping".equals(mode),
+                    v -> switchInputMode("jyutping")));
             row.addView(blankTile());
             row.addView(blankTile());
-        }
-        // panelRow() has already attached this row to keyboardArea.
-        if (inputModeCategory == 0) {
-            LinearLayout handwritingRow = panelRow(rowH);
-            handwritingRow.addView(tile("✍", "离线手写", "handwriting".equals(mode),
-                    v -> switchInputMode("handwriting")));
-            handwritingRow.addView(blankTile());
-            handwritingRow.addView(blankTile());
         }
 
         LinearLayout bottom = newRow();
@@ -2459,12 +2452,39 @@ public class MyImeService extends InputMethodService {
             case PAGE_ABOUT: buildAboutPage(); break;
             default:
                 if (english) buildEnglishKeyboard();
+                else if ("english9".equals(mode)) buildEnglishT9Keyboard();
                 else if ("handwriting".equals(mode)) buildHandwritingPage();
                 else if ("stroke".equals(mode)) buildStrokeKeyboard();
                 else if ("wubi".equals(mode)) buildWubiKeyboard();
                 else if ("pinyin9".equals(mode)) buildT9Keyboard();
                 else buildPinyinKeyboard();
         }
+    }
+
+    /** 英文九键 T9：数字键输入，内置离线常用英文词候选。 */
+    private void buildEnglishT9Keyboard() {
+        String[][] keys = {{"2", "ABC"}, {"3", "DEF"}, {"4", "GHI"},
+                {"5", "JKL"}, {"6", "MNO"}, {"7", "PQRS"},
+                {"8", "TUV"}, {"9", "WXYZ"}};
+        for (int rowIndex = 0; rowIndex < 3; rowIndex++) {
+            LinearLayout row = newRow();
+            for (int col = 0; col < 3; col++) {
+                int index = rowIndex * 3 + col;
+                if (index < keys.length) {
+                    String digit = keys[index][0];
+                    String letters = keys[index][1];
+                    row.addView(t9Key(digit, letters));
+                } else {
+                    row.addView(grayKey("⌫", 2, v -> backspace()));
+                }
+            }
+        }
+        LinearLayout bottom = newRow();
+        bottom.addView(grayKey("?123", 3, v -> openNumberPad()));
+        bottom.addView(key("中文", null, 3, v -> switchInputMode("pinyin")));
+        bottom.addView(key("空格", null, 8, v -> commitFirstOrSpace()));
+        bottom.addView(key(".", null, 3, v -> commit(".")));
+        bottom.addView(blueKey("确定", 3, v -> enter()));
     }
 
     /** 离线逐字手写：一次只识别一个汉字，候选点击后上屏。 */
