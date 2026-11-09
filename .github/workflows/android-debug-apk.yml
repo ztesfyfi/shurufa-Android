@@ -54,7 +54,7 @@ jobs:
           # 本工作流此前已运行 2 次；下一次新构建从 beta1 开始，之后每次递增。
           WORKFLOW_RUN_NUMBER: ${{ github.run_number }}
         run: |
-          BETA_NUMBER=$((WORKFLOW_RUN_NUMBER - 2))
+          BETA_NUMBER=$((WORKFLOW_RUN_NUMBER - 5))
           if [ "$BETA_NUMBER" -lt 1 ]; then BETA_NUMBER=1; fi
           export BETA_NUMBER
           gradle --no-daemon assembleDebug
