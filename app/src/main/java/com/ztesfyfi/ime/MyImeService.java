@@ -3389,6 +3389,11 @@ public class MyImeService extends InputMethodService {
         int max = Math.min(code.length(), pos + 6);
         for (int end = max; end > pos; end--) {
             String syllable = code.substring(pos, end);
+            // n / m 虽可能作为感叹字的特殊注音出现在词库中，不作为普通拼音音节边界。
+            if (syllable.length() == 1
+                    && !"a".equals(syllable) && !"o".equals(syllable) && !"e".equals(syllable)) {
+                continue;
+            }
             if (dict.singleChars(syllable).isEmpty()) continue;
             int oldLength = current.length();
             if (oldLength > 0) current.append("'");
