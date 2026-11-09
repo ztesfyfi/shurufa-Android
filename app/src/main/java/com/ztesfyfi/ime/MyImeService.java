@@ -1,6 +1,7 @@
 package com.ztesfyfi.ime;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -197,6 +198,9 @@ public class MyImeService extends InputMethodService {
 
     /** 九键当前选中的拼音组合（如 de）；空表示用默认（最可能的那个）。 */
     private String t9Combo = "";
+    /** 用户在拼音候选栏「精确」菜单中明确选择的音节切分，如 ji'an。 */
+    private String selectedPinyinSplit = "";
+    private TextView pinyinExactBtn;
     private int t9ComboIdx = -1;
 
     /** 首行工具栏 + 设置面板的图标。 */
@@ -486,6 +490,19 @@ public class MyImeService extends InputMethodService {
         // 浮起来的一行：不铺底色，候选词直接透出下层，像负一屏那样轻轻压在键盘上沿
         candidateBarWrap.setBackgroundColor(Color.TRANSPARENT);
         candidateBarWrap.setPadding(dp(6), 0, 0, 0);
+
+        // 拼音候选栏左侧的「精确」入口：由用户选择音节边界，不自动猜唯一切分。
+        pinyinExactBtn = new TextView(this);
+        pinyinExactBtn.setText("精确");
+        pinyinExactBtn.setTextSize(13);
+        pinyinExactBtn.setTextColor(cAccent);
+        pinyinExactBtn.setGravity(Gravity.CENTER);
+        pinyinExactBtn.setPadding(dp(8), 0, dp(8), 0);
+        pinyinExactBtn.setContentDescription("选择拼音精确切分");
+        pinyinExactBtn.setVisibility(View.GONE);
+        pinyinExactBtn.setOnClickListener(v -> openPinyinSplitPicker());
+        candidateBarWrap.addView(pinyinExactBtn, new LinearLayout.LayoutParams(
+                dp(52), LinearLayout.LayoutParams.MATCH_PARENT));
 
         candidateBarView = new HorizontalScrollView(this);
         candidateBarView.setHorizontalScrollBarEnabled(false);
@@ -2885,7 +2902,7 @@ public class MyImeService extends InputMethodService {
         }
         // 拼音逐字候选也进入完整候选页。
         if ("pinyin".equals(mode) && rawCode.length() >= 2) {
-            int cut = syllableCut(rawCode);
+            int cut = selectedPinyinFirstCut(rawCode);
             if (cut > 0 && cut < rawCode.length()) {
                 List<Dictionary.Entry> singles = dict.singleChars(rawCode.substring(0, cut), freqModel);
                 java.util.HashSet<String> seen = new java.util.HashSet<>();
@@ -2949,6 +2966,8 @@ public class MyImeService extends InputMethodService {
         assocBase = "";
         assocSteps = 0;
         composing.append(code);
+        // 输入串发生变化后，之前的拼音切分选择不再沿用。
+        selectedPinyinSplit = "";
         // 又敲了新数字：拼音组合重来，回到最可能的那个
         t9Combo = "";
         t9ComboIdx = -1;
@@ -2978,6 +2997,7 @@ public class MyImeService extends InputMethodService {
         }
         if (composing.length() > 0) {
             composing.deleteCharAt(composing.length() - 1);
+            selectedPinyinSplit = "";
             // 删了一位，九键的拼音组合就对不上新的数字串了，回到默认组合
             t9Combo = "";
             t9ComboIdx = -1;
@@ -3264,7 +3284,7 @@ public class MyImeService extends InputMethodService {
         int cut = 0;
         List<Dictionary.Entry> singles = null;
         if ("pinyin".equals(mode) && code.length() >= 2) {
-            cut = syllableCut(code);
+            cut = selectedPinyinFirstCut(code);
             if (cut > 0 && cut < code.length()) {
                 singles = dict.singleChars(code.substring(0, cut), freqModel);
                 if (singles.isEmpty()) singles = null;
@@ -3330,15 +3350,63 @@ public class MyImeService extends InputMethodService {
     }
 
     /**
-     * 从长到短试，找出第一个音节的长度：youhuashi → 3（you）。
-     * 用「这个前缀能不能出单字」当判据，简单又够准（词库里没有 y / yo 这种单字编码）。
+     * 打开拼音「精确」切分选择。每个选项都由词库中真实存在的单字音节组成；
+     * 例如 jian 可同时列出 jian 与 ji'an，最终由用户决定，不自动选定其中一种。
      */
-    private int syllableCut(String code) {
-        int max = Math.min(6, code.length());
-        for (int len = max; len >= 1; len--) {
-            if (!dict.singleChars(code.substring(0, len)).isEmpty()) return len;
+    private void openPinyinSplitPicker() {
+        String code = composing.toString();
+        List<String> options = pinyinSplitOptions(code);
+        if (options.isEmpty()) {
+            Toast.makeText(this, "当前编码没有可用的完整音节切分", Toast.LENGTH_SHORT).show();
+            return;
         }
-        return 0;
+        String[] labels = options.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("精确选择拼音切分")
+                .setItems(labels, (dialog, which) -> {
+                    selectedPinyinSplit = labels[which];
+                    updateCandidates();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    /** 枚举由真实单字音节组成的完整切分；长音节优先显示，但不替用户作选择。 */
+    private List<String> pinyinSplitOptions(String code) {
+        List<String> out = new ArrayList<>();
+        if (code == null || code.isEmpty() || code.length() > 16) return out;
+        collectPinyinSplits(code, 0, new StringBuilder(), out);
+        return out;
+    }
+
+    private void collectPinyinSplits(String code, int pos, StringBuilder current,
+                                     List<String> out) {
+        if (out.size() >= 64) return;
+        if (pos == code.length()) {
+            if (current.length() > 0) out.add(current.toString());
+            return;
+        }
+        int max = Math.min(code.length(), pos + 6);
+        for (int end = max; end > pos; end--) {
+            String syllable = code.substring(pos, end);
+            if (dict.singleChars(syllable).isEmpty()) continue;
+            int oldLength = current.length();
+            if (oldLength > 0) current.append("'");
+            current.append(syllable);
+            collectPinyinSplits(code, end, current, out);
+            current.setLength(oldLength);
+            if (out.size() >= 64) return;
+        }
+    }
+
+    /**
+     * 只采用用户明确选择的切分。未选择时返回 0，不再通过最长前缀自动猜测。
+     * 返回首个音节长度，供逐字候选上屏时只消费这一段编码。
+     */
+    private int selectedPinyinFirstCut(String code) {
+        if (selectedPinyinSplit == null || selectedPinyinSplit.indexOf("'") < 0) return 0;
+        if (!selectedPinyinSplit.replace("'", "").equals(code)) return 0;
+        return selectedPinyinSplit.indexOf("'");
     }
 
     /** 顶部那一行到底显示哪一个：工具栏 / 候选栏 / 面板标题。 */
@@ -3347,6 +3415,10 @@ public class MyImeService extends InputMethodService {
         boolean keyPage = page == PAGE_KEY;
         boolean typing = !english && composing.length() > 0;
         boolean showCandidates = keyPage && (associating || typing);
+        if (pinyinExactBtn != null) {
+            pinyinExactBtn.setVisibility(showCandidates && typing && "pinyin".equals(mode)
+                    ? View.VISIBLE : View.GONE);
+        }
         toolbarBar.setVisibility(showCandidates ? View.GONE : (keyPage ? View.VISIBLE : View.GONE));
         candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE : View.GONE);
         titleBar.setVisibility(keyPage ? View.GONE : View.VISIBLE);
