@@ -18,7 +18,7 @@ public final class HandwritingRecognizer implements AutoCloseable {
         System.loadLibrary("myime_handwriting");
     }
 
-    private final long handle;
+    private long handle;
 
     public HandwritingRecognizer(Context context) throws Exception {
         File model = new File(context.getFilesDir(), MODEL);
@@ -57,7 +57,10 @@ public final class HandwritingRecognizer implements AutoCloseable {
     }
 
     @Override public synchronized void close() {
-        if (handle != 0) nativeDestroy(handle);
+        if (handle != 0) {
+            nativeDestroy(handle);
+            handle = 0;
+        }
     }
 
     private static String sha256(File file) throws Exception {
