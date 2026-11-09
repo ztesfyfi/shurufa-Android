@@ -80,6 +80,7 @@ public class MyImeService extends InputMethodService {
     private static final int PAGE_PHRASE = 6;
     private static final int PAGE_SKIN = 7;
     private static final int PAGE_LAYOUT = 8;
+    private static final int PAGE_HANDWRITING = 9;
     private static final int PAGE_ABOUT = 10;
     private static final int PAGE_NUM = 11;
     private static final int PAGE_MORE = 12;
@@ -148,6 +149,12 @@ public class MyImeService extends InputMethodService {
     private final java.util.LinkedHashMap<String, String> userWords = new java.util.LinkedHashMap<>();
     private long learnToastAt = 0;
     private final StringBuilder composing = new StringBuilder();
+    private HandwritingRecognizer handwritingRecognizer;
+    private HandwritingCanvasView handwritingCanvas;
+    private TextView handwritingResult;
+    private final java.util.concurrent.ExecutorService handwritingExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private long handwritingRequestId = 0;
 
     private int keyHeight = 56;
     /** 电视模式：没有触摸屏，全靠遥控器方向键，键位要更大、可聚焦、有焦点框。 */
@@ -1258,7 +1265,8 @@ public class MyImeService extends InputMethodService {
                 closeToKeyboard();
                 break;
             case "pinyin":
-                mode = "pinyin";
+            case "handwriting":
+                mode = key;
                 english = false;
                 prefs.edit().putString(KEY_MODE, mode).apply();
                 closeToKeyboard();
@@ -2433,10 +2441,139 @@ public class MyImeService extends InputMethodService {
             case PAGE_ABOUT: buildAboutPage(); break;
             default:
                 if (english) buildEnglishKeyboard();
+                else if ("handwriting".equals(mode)) buildHandwritingPage();
                 else if ("stroke".equals(mode)) buildStrokeKeyboard();
                 else if ("wubi".equals(mode)) buildWubiKeyboard();
                 else if ("pinyin9".equals(mode)) buildT9Keyboard();
                 else buildPinyinKeyboard();
+        }
+    }
+
+    /** 离线逐字手写：一次只识别一个汉字，候选点击后上屏。 */
+    private void buildHandwritingPage() {
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setPadding(dp(8), dp(4), dp(8), dp(2));
+        keyboardArea.addView(wrapper, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 3 + 8)));
+
+        TextView hint = new TextView(this);
+        hint.setText("离线手写 · 一次写一个字");
+        hint.setTextSize(12);
+        hint.setTextColor(cText);
+        hint.setGravity(Gravity.CENTER_VERTICAL);
+        wrapper.addView(hint, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(26)));
+
+        handwritingResult = new TextView(this);
+        handwritingResult.setText("正在准备离线识别模型…");
+        handwritingResult.setTextSize(16);
+        handwritingResult.setTextColor(cAccent);
+        handwritingResult.setGravity(Gravity.CENTER_VERTICAL);
+        wrapper.addView(handwritingResult, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
+
+        handwritingCanvas = new HandwritingCanvasView(this);
+        LinearLayout.LayoutParams canvasLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        canvasLp.topMargin = dp(3);
+        wrapper.addView(handwritingCanvas, canvasLp);
+        handwritingCanvas.setListener((strokes, width, height) -> recognizeHandwriting(
+                strokes, width, height));
+
+        LinearLayout bottom = newRow();
+        bottom.addView(grayKey("撤销", 2, v -> {
+            if (handwritingCanvas != null) handwritingCanvas.undoStroke();
+        }));
+        bottom.addView(grayKey("清空", 2, v -> {
+            if (handwritingCanvas != null) handwritingCanvas.clearInk();
+        }));
+        bottom.addView(grayKey("空格", 2, v -> commitPlain(" ")));
+        bottom.addView(grayKey("退格", 2, v -> deleteOne()));
+        bottom.addView(blueKey("返回", 2, v -> openImePanel()));
+
+        handwritingExecutor.execute(() -> {
+            try {
+                if (handwritingRecognizer == null) {
+                    handwritingRecognizer = new HandwritingRecognizer(getApplicationContext());
+                }
+                uiHandler.post(() -> {
+                    if (handwritingResult != null && "handwriting".equals(mode)) {
+                        handwritingResult.setText("写一个字，点选候选上屏");
+                    }
+                });
+            } catch (Throwable error) {
+                uiHandler.post(() -> {
+                    if (handwritingResult != null) {
+                        handwritingResult.setText("离线模型加载失败：" + error.getMessage());
+                    }
+                });
+            }
+        });
+    }
+
+    private void recognizeHandwriting(float[][] strokes, float width, float height) {
+        final long request = ++handwritingRequestId;
+        if (strokes == null || strokes.length == 0) {
+            if (handwritingResult != null) handwritingResult.setText("写一个字，点选候选上屏");
+            return;
+        }
+        if (handwritingResult != null) handwritingResult.setText("识别中…");
+        handwritingExecutor.execute(() -> {
+            try {
+                if (handwritingRecognizer == null) {
+                    handwritingRecognizer = new HandwritingRecognizer(getApplicationContext());
+                }
+                String[] candidates = handwritingRecognizer.recognize(strokes, width, height);
+                uiHandler.post(() -> {
+                    if (request != handwritingRequestId || handwritingResult == null
+                            || !"handwriting".equals(mode) || page != PAGE_KEY) return;
+                    renderHandwritingCandidates(candidates);
+                });
+            } catch (Throwable error) {
+                uiHandler.post(() -> {
+                    if (request == handwritingRequestId && handwritingResult != null) {
+                        handwritingResult.setText("识别失败，请清空后重写");
+                    }
+                });
+            }
+        });
+    }
+
+    private void renderHandwritingCandidates(String[] candidates) {
+        if (handwritingResult == null) return;
+        handwritingResult.setText(candidates == null || candidates.length == 0
+                ? "未识别到，请重写" : "选择一个字：");
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        choices.setGravity(Gravity.CENTER_VERTICAL);
+        for (String candidate : candidates) {
+            if (candidate == null || candidate.isEmpty()) continue;
+            TextView item = new TextView(this);
+            item.setText(candidate);
+            item.setTextSize(23);
+            item.setTextColor(cAccent);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(10), 0, dp(10), 0);
+            item.setOnClickListener(v -> {
+                commitPlain(candidate);
+                if (handwritingCanvas != null) handwritingCanvas.clearInk();
+                if (handwritingResult != null) handwritingResult.setText("写下一个字");
+            });
+            choices.addView(item, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(keyHeight)));
+        }
+        if (handwritingCanvas != null && handwritingCanvas.getParent() instanceof LinearLayout) {
+            LinearLayout parent = (LinearLayout) handwritingCanvas.getParent();
+            int index = parent.indexOfChild(handwritingCanvas);
+            if (index >= 0) {
+                // Candidate strip is placed immediately above the writing canvas.
+                View old = parent.findViewWithTag("handwriting_candidates");
+                if (old != null) parent.removeView(old);
+                choices.setTag("handwriting_candidates");
+                parent.addView(choices, index, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
+            }
         }
     }
 
