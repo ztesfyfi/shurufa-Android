@@ -50,6 +50,9 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Debug APK
+        env:
+          # 本工作流此前已运行 2 次；下一次新构建从 beta1 开始，之后每次递增。
+          BETA_NUMBER: ${{ github.run_number - 2 }}
         run: gradle --no-daemon assembleDebug
 
       - name: Upload Debug APK
