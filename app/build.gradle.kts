@@ -11,8 +11,10 @@ android {
         applicationId = "com.ztesfyfi.ime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
-        versionName = "2.0bate5"
+        // CI supplies a fresh versionCode/versionName for every workflow run.
+        // Local builds retain the checked-in fallback values.
+        versionCode = providers.gradleProperty("versionCode").orElse("46").get().toInt()
+        versionName = providers.gradleProperty("versionName").orElse("2.0bate5").get()
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
