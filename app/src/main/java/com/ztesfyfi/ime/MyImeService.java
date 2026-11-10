@@ -80,7 +80,6 @@ public class MyImeService extends InputMethodService {
     private static final int PAGE_PHRASE = 6;
     private static final int PAGE_SKIN = 7;
     private static final int PAGE_LAYOUT = 8;
-    private static final int PAGE_HANDWRITING = 9;
     private static final int PAGE_ABOUT = 10;
     private static final int PAGE_NUM = 11;
     private static final int PAGE_MORE = 12;
@@ -149,15 +148,6 @@ public class MyImeService extends InputMethodService {
     private final java.util.LinkedHashMap<String, String> userWords = new java.util.LinkedHashMap<>();
     private long learnToastAt = 0;
     private final StringBuilder composing = new StringBuilder();
-    private HandwritingRecognizer handwritingRecognizer;
-    private HandwritingCanvasView handwritingCanvas;
-    private TextView handwritingResult;
-    /** 手写候选显示在顶部候选栏，不占用画板空间。 */
-    private boolean handwritingHasCandidates = false;
-    private final java.util.concurrent.ExecutorService handwritingExecutor =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
-    private long handwritingRequestId = 0;
-
     private int keyHeight = 56;
     /** 电视模式：没有触摸屏，全靠遥控器方向键，键位要更大、可聚焦、有焦点框。 */
     private boolean tv;
@@ -316,13 +306,6 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onDestroy() {
-        handwritingExecutor.execute(() -> {
-            if (handwritingRecognizer != null) {
-                handwritingRecognizer.close();
-                handwritingRecognizer = null;
-            }
-        });
-        handwritingExecutor.shutdown();
         super.onDestroy();
     }
 
@@ -333,6 +316,11 @@ public class MyImeService extends InputMethodService {
         // 先把空壳放上：6.3MB / 22.5 万行的解析绝不能占着主线程
         dict = Dictionary.empty(this);
         mode = prefs.getString(KEY_MODE, "stroke");
+        // 旧版本曾提供离线手写；该模式已移除，升级后回退到拼音。
+        if ("handwriting".equals(mode)) {
+            mode = "pinyin";
+            prefs.edit().putString(KEY_MODE, mode).apply();
+        }
         // v1.3 起整体压矮键盘（约占屏幕三分之一），老版本存的高度做一次迁移
         if (!prefs.getBoolean("height_v13", false)) {
             prefs.edit().putInt(KEY_HEIGHT, 56).putBoolean("height_v13", true).apply();
@@ -1281,7 +1269,6 @@ public class MyImeService extends InputMethodService {
                 closeToKeyboard();
                 break;
             case "pinyin":
-            case "handwriting":
                 mode = key;
                 english = false;
                 prefs.edit().putString(KEY_MODE, mode).apply();
@@ -1559,7 +1546,6 @@ public class MyImeService extends InputMethodService {
             LinearLayout row2 = panelRow(rowH);
             row2.addView(tile("五", "86五笔", "wubi".equals(mode), v -> switchInputMode("wubi")));
             row2.addView(tile("笔", "笔画", "stroke".equals(mode), v -> switchInputMode("stroke")));
-            row2.addView(tile("✍", "离线手写", "handwriting".equals(mode), v -> switchInputMode("handwriting")));
         } else if (inputModeCategory == 1) {
             LinearLayout row = panelRow(rowH);
             row.addView(tile("ABC", "英文26键", english && !"english9".equals(mode),
@@ -2455,7 +2441,6 @@ public class MyImeService extends InputMethodService {
             default:
                 if (english) buildEnglishKeyboard();
                 else if ("english9".equals(mode)) buildEnglishT9Keyboard();
-                else if ("handwriting".equals(mode)) buildHandwritingPage();
                 else if ("stroke".equals(mode)) buildStrokeKeyboard();
                 else if ("wubi".equals(mode)) buildWubiKeyboard();
                 else if ("pinyin9".equals(mode)) buildT9Keyboard();
@@ -2490,136 +2475,6 @@ public class MyImeService extends InputMethodService {
         bottom.addView(key(".", null, 2, v -> commit(".")));
         bottom.addView(grayKey("⌫", 2, v -> backspace()));
         bottom.addView(blueKey("Go", 2, v -> enter()));
-    }
-
-    /** 离线逐字手写：一次只识别一个汉字，候选点击后上屏。 */
-    private void buildHandwritingPage() {
-        handwritingHasCandidates = false;
-        candidateRow.removeAllViews();
-        LinearLayout wrapper = new LinearLayout(this);
-        wrapper.setOrientation(LinearLayout.VERTICAL);
-        wrapper.setPadding(dp(8), dp(4), dp(8), dp(2));
-        // 手写模式单独放大：画板本身约占屏幕高度 42%，加上工具行后整体接近半屏。
-        int canvasHeight = Math.max(dp(260),
-                Math.round(getResources().getDisplayMetrics().heightPixels * 0.42f));
-        keyboardArea.addView(wrapper, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView hint = new TextView(this);
-        hint.setText("离线手写 · 一次写一个字");
-        hint.setTextSize(12);
-        hint.setTextColor(cText);
-        hint.setGravity(Gravity.CENTER_VERTICAL);
-        wrapper.addView(hint, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(26)));
-
-        handwritingResult = new TextView(this);
-        handwritingResult.setText("正在准备离线识别模型…");
-        handwritingResult.setTextSize(16);
-        handwritingResult.setTextColor(cAccent);
-        handwritingResult.setGravity(Gravity.CENTER_VERTICAL);
-        wrapper.addView(handwritingResult, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
-
-        handwritingCanvas = new HandwritingCanvasView(this);
-        LinearLayout.LayoutParams canvasLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, canvasHeight);
-        canvasLp.topMargin = dp(3);
-        wrapper.addView(handwritingCanvas, canvasLp);
-        handwritingCanvas.setListener((strokes, width, height) -> recognizeHandwriting(
-                strokes, width, height));
-
-        LinearLayout bottom = newRow();
-        bottom.addView(grayKey("撤销", 2, v -> {
-            if (handwritingCanvas != null) handwritingCanvas.undoStroke();
-        }));
-        bottom.addView(grayKey("清空", 2, v -> {
-            if (handwritingCanvas != null) handwritingCanvas.clearInk();
-        }));
-        bottom.addView(grayKey("空格", 2, v -> commitPlain(" ")));
-        bottom.addView(grayKey("退格", 2, v -> backspace()));
-        bottom.addView(blueKey("返回", 2, v -> openImePanel()));
-
-        handwritingExecutor.execute(() -> {
-            try {
-                if (handwritingRecognizer == null) {
-                    handwritingRecognizer = new HandwritingRecognizer(getApplicationContext());
-                }
-                uiHandler.post(() -> {
-                    if (handwritingResult != null && "handwriting".equals(mode)) {
-                        handwritingResult.setText("写一个字，点选候选上屏");
-                    }
-                });
-            } catch (Throwable error) {
-                uiHandler.post(() -> {
-                    if (handwritingResult != null) {
-                        handwritingResult.setText("离线模型加载失败：" + error.getMessage());
-                    }
-                });
-            }
-        });
-    }
-
-    private void recognizeHandwriting(float[][] strokes, float width, float height) {
-        final long request = ++handwritingRequestId;
-        if (strokes == null || strokes.length == 0) {
-            handwritingHasCandidates = false;
-            candidateRow.removeAllViews();
-            refreshHeader();
-            if (handwritingResult != null) handwritingResult.setText("写一个字，点选候选上屏");
-            return;
-        }
-        if (handwritingResult != null) handwritingResult.setText("识别中…");
-        handwritingExecutor.execute(() -> {
-            try {
-                if (handwritingRecognizer == null) {
-                    handwritingRecognizer = new HandwritingRecognizer(getApplicationContext());
-                }
-                String[] candidates = handwritingRecognizer.recognize(strokes, width, height);
-                uiHandler.post(() -> {
-                    if (request != handwritingRequestId || handwritingResult == null
-                            || !"handwriting".equals(mode) || page != PAGE_KEY) return;
-                    renderHandwritingCandidates(candidates);
-                });
-            } catch (Throwable error) {
-                uiHandler.post(() -> {
-                    if (request == handwritingRequestId && handwritingResult != null) {
-                        handwritingResult.setText("识别失败，请清空后重写");
-                    }
-                });
-            }
-        });
-    }
-
-    private void renderHandwritingCandidates(String[] candidates) {
-        if (handwritingResult == null) return;
-        handwritingResult.setText(candidates == null || candidates.length == 0
-                ? "未识别到，请重写" : "选择一个字：");
-        candidateRow.removeAllViews();
-        handwritingHasCandidates = false;
-        if (candidates != null) {
-            for (String candidate : candidates) {
-                if (candidate == null || candidate.isEmpty()) continue;
-                TextView item = new TextView(this);
-                item.setText(candidate);
-                item.setTextSize(23);
-                item.setTextColor(cAccent);
-                item.setGravity(Gravity.CENTER);
-                item.setPadding(dp(10), 0, dp(10), 0);
-                item.setOnClickListener(v -> {
-                    commitPlain(candidate);
-                    handwritingHasCandidates = false;
-                    candidateRow.removeAllViews();
-                    refreshHeader();
-                    if (handwritingCanvas != null) handwritingCanvas.clearInk();
-                    if (handwritingResult != null) handwritingResult.setText("写下一个字");
-                });
-                candidateRow.addView(item, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-                handwritingHasCandidates = true;
-            }
-        }
-        refreshHeader();
     }
 
     private void buildStrokeKeyboard() {
@@ -3315,8 +3170,7 @@ public class MyImeService extends InputMethodService {
         if (headerBox == null) return;
         boolean keyPage = page == PAGE_KEY;
         boolean typing = !english && composing.length() > 0;
-        boolean showCandidates = keyPage && (associating || typing
-                || ("handwriting".equals(mode) && handwritingHasCandidates));
+        boolean showCandidates = keyPage && (associating || typing);
         toolbarBar.setVisibility(showCandidates ? View.GONE : (keyPage ? View.VISIBLE : View.GONE));
         candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE : View.GONE);
         titleBar.setVisibility(keyPage ? View.GONE : View.VISIBLE);
