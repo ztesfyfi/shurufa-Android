@@ -22,13 +22,15 @@ concurrency:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build Android test APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -37,14 +39,35 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK and NDK
+        shell: bash
         run: |
+          set -euo pipefail
           SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "cmake;3.22.1" \
+            "ndk;27.2.12479018"
 
-      - name: Fetch and verify bundled offline handwriting model
+      - name: Prepare version for this build
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The repository currently ends at 2.0bate5 / versionCode 46.
+          # Each new workflow run advances both values, so test APKs can
+          # be installed as updates instead of colliding with an older build.
+          beta_number=$((5 + GITHUB_RUN_NUMBER))
+          version_code=$((46 + GITHUB_RUN_NUMBER))
+          version_name="2.0bate${beta_number}"
+          echo "version_name=${version_name}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${version_code}" >> "$GITHUB_OUTPUT"
+          echo "Building ${version_name} (versionCode ${version_code})"
+
+      - name: Fetch and verify offline handwriting model
         shell: bash
         run: |
           set -euo pipefail
@@ -78,19 +101,43 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle assembleDebug --no-daemon --stacktrace \
+            -PversionName="${{ steps.version.outputs.version_name }}" \
+            -PversionCode="${{ steps.version.outputs.version_code }}"
 
-      - name: Report APK size and bundled offline model
+      - name: Verify APK and generate checksum
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           set -euo pipefail
           apk="app/build/outputs/apk/debug/app-debug.apk"
-          stat -c "APK size: %s bytes" "$apk"
+          test -s "$apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "$apk" | tee build/apk-badging.txt
+          grep -q "package: name='com.ztesfyfi.ime'" build/apk-badging.txt
+          grep -q "versionCode='${VERSION_CODE}'" build/apk-badging.txt
+          grep -q "versionName='${VERSION_NAME}'" build/apk-badging.txt
           unzip -l "$apk" | grep -E 'handwriting-zh_CN.model|libmyime_handwriting.so'
+          mkdir -p dist
+          output="MyIME-${VERSION_NAME}-debug.apk"
+          cp "$apk" "dist/$output"
+          (cd dist && sha256sum "$output" > "$output.sha256")
+          printf 'versionName=%s\nversionCode=%s\npackage=com.ztesfyfi.ime\n' "$VERSION_NAME" "$VERSION_CODE" > dist/build-info.txt
+          echo "APK ready: dist/$output"
+          stat -c "APK size: %s bytes" "dist/$output"
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyIME-2.0bate5-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: MyIME-${{ steps.version.outputs.version_name }}-debug
+          path: |
+            dist/*.apk
+            dist/*.sha256
+            dist/build-info.txt
           if-no-files-found: error
           retention-days: 30
