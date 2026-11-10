@@ -16,15 +16,6 @@ android {
         versionCode = providers.gradleProperty("versionCode").orElse("46").get().toInt()
         versionName = providers.gradleProperty("versionName").orElse("2.0bate5").get()
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-        }
-
-        externalNativeBuild {
-            cmake {
-                cppFlags += "-std=c++17"
-            }
-        }
     }
 
     buildFeatures {
@@ -37,12 +28,6 @@ android {
         }
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
