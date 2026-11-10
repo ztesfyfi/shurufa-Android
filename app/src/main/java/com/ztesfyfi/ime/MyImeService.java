@@ -198,7 +198,6 @@ public class MyImeService extends InputMethodService {
             {"双", "双拼", "shuangpin"},
             {"五", "86五笔", "wubi"},
             {"笔", "笔画", "stroke"},
-            {"✍", "离线手写", "handwriting"},
             {"ABC", "英文26键", "english"},
             {"9", "英文9键", "english9"},
             {"粵", "粤拼", "jyutping"}};
