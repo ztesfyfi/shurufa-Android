@@ -49,8 +49,7 @@ jobs:
           "$SDKMANAGER" --install \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "cmake;3.22.1" \
-            "ndk;27.2.12479018"
+
 
       - name: Prepare version for this build
         id: version
@@ -66,22 +65,6 @@ jobs:
           echo "version_name=${version_name}" >> "$GITHUB_OUTPUT"
           echo "version_code=${version_code}" >> "$GITHUB_OUTPUT"
           echo "Building ${version_name} (versionCode ${version_code})"
-
-      - name: Fetch and verify offline handwriting model
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive="${RUNNER_TEMP}/tegaki-zinnia-simplified-chinese.tar.gz"
-          model_dir="${RUNNER_TEMP}/handwriting-model"
-          mkdir -p "$model_dir" app/src/main/assets
-          curl --fail --location --retry 3 --output "$archive" "https://deb.debian.org/debian/pool/main/t/tegaki-zinnia-simplified-chinese/tegaki-zinnia-simplified-chinese_0.3.orig.tar.gz"
-          echo "63f29e7d7c7a71e94ab003353924304ab2a870a8e220a77800cf984c0620d41f  $archive" | sha256sum --check -
-          tar -xzf "$archive" -C "$model_dir"
-          model_path="$(find "$model_dir" -type f -name handwriting-zh_CN.model -print -quit)"
-          test -n "$model_path"
-          cp "$model_path" app/src/main/assets/handwriting-zh_CN.model
-          echo "e16153d1ff267cd479aea260d6f71a3edda8b4ba06db2d121513adda65a4449e  app/src/main/assets/handwriting-zh_CN.model" | sha256sum --check -
-          test "$(stat -c%s app/src/main/assets/handwriting-zh_CN.model)" = "26834816"
 
       - name: Fetch and convert attributed Jyutping dictionaries
         shell: bash
@@ -122,7 +105,10 @@ jobs:
           grep -q "package: name='com.ztesfyfi.ime'" build/apk-badging.txt
           grep -q "versionCode='${VERSION_CODE}'" build/apk-badging.txt
           grep -q "versionName='${VERSION_NAME}'" build/apk-badging.txt
-          unzip -l "$apk" | grep -E 'handwriting-zh_CN.model|libmyime_handwriting.so'
+          if unzip -l "$apk" | grep -E 'handwriting-zh_CN.model|libmyime_handwriting.so'; then
+            echo "Unexpected handwriting assets/native library found in APK" >&2
+            exit 1
+          fi
           mkdir -p dist
           output="MyIME-${VERSION_NAME}-debug.apk"
           cp "$apk" "dist/$output"
