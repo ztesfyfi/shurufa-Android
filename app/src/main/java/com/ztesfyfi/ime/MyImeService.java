@@ -62,8 +62,8 @@ public class MyImeService extends InputMethodService {
     private static final int CLIP_LIMIT = 200;
     /** 顶部只有一行：平时是工具栏，打字时被候选栏覆盖，面板页显示标题。 */
     private static final int HEADER_HEIGHT = 42;
-    /** 键盘框外面那一行：专门浮着显示笔画/拼音编码，高度固定，避免打字时键位跳动。 */
-    private static final int CODE_STRIP_HEIGHT = 26;
+    /** 编码并入候选栏，保持搜狗式单行候选布局。 */
+    private static final int CODE_STRIP_HEIGHT = 0;
     /** 同一句话连续打满 3 次，自动收进常用语。 */
     private static final int LEARN_MIN_COUNT = 3;
     private static final int PHRASE_LIMIT = 200;
@@ -3087,16 +3087,11 @@ public class MyImeService extends InputMethodService {
         updateCandidates();
     }
 
-    /** 顶部编码胶囊：有编码就浮出来，没有就藏起来（位置留着，键盘高度不变）。 */
+    /** 编码保留在状态控件中，实际显示合并到候选栏最左侧。 */
     private void showCode(String text) {
         if (composingView == null) return;
-        if (text == null || text.isEmpty()) {
-            composingView.setText("");
-            composingView.setVisibility(View.GONE);
-        } else {
-            composingView.setText(text);
-            composingView.setVisibility(View.VISIBLE);
-        }
+        composingView.setText(text == null ? "" : text);
+        composingView.setVisibility(View.GONE);
     }
 
     /** 编码胶囊底色跟着皮肤走。 */
@@ -3119,6 +3114,26 @@ public class MyImeService extends InputMethodService {
         // 候选行是横向滚动：上一轮滚到右边后，这一轮新的第一候选会被裁在左边看不见，
         // 所以每次重建都滚回开头，保证"第一个就是第一候选"。
         if (candidateBarView != null) candidateBarView.scrollTo(0, 0);
+        String codeLabelText = composingView == null ? "" : composingView.getText().toString();
+        if (!codeLabelText.isEmpty()) {
+            TextView codePrefix = new TextView(this);
+            codePrefix.setText(codeLabelText);
+            codePrefix.setTextSize(13);
+            codePrefix.setTextColor(cAccent);
+            codePrefix.setGravity(Gravity.CENTER);
+            codePrefix.setSingleLine(true);
+            codePrefix.setPadding(dp(9), 0, dp(9), 0);
+            codePrefix.setOnClickListener(v -> {
+                if ("pinyin9".equals(mode) && composing.length() > 0) cycleT9Combo();
+            });
+            candidateRow.addView(codePrefix, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+            View separator = new View(this);
+            separator.setBackgroundColor(cStroke);
+            LinearLayout.LayoutParams separatorLp = new LinearLayout.LayoutParams(dp(1), dp(20));
+            separatorLp.setMargins(dp(2), 0, dp(3), 0);
+            candidateRow.addView(separator, separatorLp);
+        }
         // 拼音「逐字选择」：整串候选再长也可能是「化石」这种半截词，想写「优化师」就选不出来。
         // 所以按音节切开，把第一音节的单字补在后面，选一个只吃掉这一段字母，剩下的继续选。
         int cut = 0;
