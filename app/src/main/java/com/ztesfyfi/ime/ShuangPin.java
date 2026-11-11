@@ -3,69 +3,96 @@ package com.ztesfyfi.ime;
 /**
  * 小鹤双拼 → 全拼。
  *
- * 输入串按两个字母一组切开，每组「声母键 + 韵母键」还原成一个音节，
- * 还原结果直接交给拼音词库查候选（词库的 ü 写成 v，如 lv / nv）。
+ * 按小鹤双拼键位还原声母和韵母。部分韵母需要结合声母判定：
+ * o = uo/o、k = ing/uai、x = ia/ua、l = iang/uang、s = ong/iong。
+ * 零声母 a/o/e 使用双写首字母作为编码前缀（aa/oo/ee）。
  */
 public final class ShuangPin {
-
-    /** 声母键：v/i/u 分别是 zh/ch/sh。 */
-    private static final String[] SM_KEYS = {
-            "b", "p", "m", "f", "d", "t", "n", "l", "g", "h", "j", "q", "x",
-            "r", "z", "c", "s", "y", "w", "v", "i", "u"};
-    private static final String[] SM_VALS = {
-            "b", "p", "m", "f", "d", "t", "n", "l", "g", "h", "j", "q", "x",
-            "r", "z", "c", "s", "y", "w", "zh", "ch", "sh"};
-
-    /** 韵母键（小鹤布局）。 */
-    private static final String[] YM_KEYS = {
-            "a", "o", "e", "i", "u", "v",
-            "d", "w", "c", "z",
-            "j", "f", "b", "y", "h", "g", "k", "s",
-            "x", "n", "p", "q", "m", "l", "r", "t"};
-    private static final String[] YM_VALS = {
-            "a", "o", "e", "i", "u", "v",
-            "ai", "ei", "ao", "ou",
-            "an", "en", "in", "un", "ang", "eng", "ing", "ong",
-            "ia", "iao", "ie", "iu", "ian", "iang", "uan", "ue"};
 
     private ShuangPin() {
     }
 
     private static String sm(char c) {
-        for (int i = 0; i < SM_KEYS.length; i++) {
-            if (SM_KEYS[i].charAt(0) == c) return SM_VALS[i];
+        switch (c) {
+            case 'b': case 'p': case 'm': case 'f': case 'd': case 't':
+            case 'n': case 'l': case 'g': case 'k': case 'h': case 'j':
+            case 'q': case 'x': case 'r': case 'z': case 'c': case 's':
+            case 'y': case 'w':
+                return String.valueOf(c);
+            case 'v': return "zh";
+            case 'i': return "ch";
+            case 'u': return "sh";
+            default: return null;
         }
-        return null;
     }
 
-    private static String ym(char c) {
-        for (int i = 0; i < YM_KEYS.length; i++) {
-            if (YM_KEYS[i].charAt(0) == c) return YM_VALS[i];
-        }
-        return null;
+    private static boolean oneOf(char c, String keys) {
+        return keys.indexOf(c) >= 0;
     }
 
-    /** 双拼串 → 全拼串；无法还原的字母原样保留，避免吃掉用户输入。 */
+    private static String ym(char key, char initialKey) {
+        switch (key) {
+            case 'a': return "a";
+            case 'o': return oneOf(initialKey, "dtnlgkhvuirzcs") ? "uo" : "o";
+            case 'e': return "e";
+            case 'i': return "i";
+            case 'u': return "u";
+            case 'v': return "v";
+            case 'd': return "ai";
+            case 'w': return "ei";
+            case 'c': return "ao";
+            case 'z': return "ou";
+            case 'j': return "an";
+            case 'f': return "en";
+            case 'b': return "in";
+            case 'y': return "un";
+            case 'h': return "ang";
+            case 'g': return "eng";
+            case 'k': return oneOf(initialKey, "gkhvuirzcs") ? "uai" : "ing";
+            case 's': return oneOf(initialKey, "jqx") ? "iong" : "ong";
+            case 'x': return oneOf(initialKey, "gkhvuirzcs") ? "ua" : "ia";
+            case 'n': return "iao";
+            case 'p': return "ie";
+            case 'q': return "iu";
+            case 'm': return "ian";
+            case 'l': return oneOf(initialKey, "jqxnlb") ? "iang" : "uang";
+            case 'r': return "uan";
+            case 't': return "ue";
+            default: return null;
+        }
+    }
+
+    /** 双拼串 → 全拼串；未完成的末尾按键原样保留。 */
     public static String toPinyin(String sp) {
         if (sp == null || sp.isEmpty()) return "";
         sp = sp.toLowerCase(java.util.Locale.ROOT);
-        StringBuilder out = new StringBuilder();
+        StringBuilder out = new StringBuilder(sp.length() * 2);
         int i = 0;
         while (i < sp.length()) {
-            char c1 = sp.charAt(i);
+            char first = sp.charAt(i);
             if (i + 1 >= sp.length()) {
-                out.append(c1);
+                out.append(first);
                 break;
             }
-            char c2 = sp.charAt(i + 1);
-            String sm = sm(c1);
-            String ym = ym(c2);
-            if (sm == null) {
-                // 零声母：a/o/e 开头，第二个键就是韵母键
-                if (c1 == 'e' && c2 == 'r') out.append("er");
-                else out.append(ym != null ? ym : String.valueOf(c2));
+
+            char second = sp.charAt(i + 1);
+            String initial = sm(first);
+            if (initial != null) {
+                String finalPart = ym(second, first);
+                out.append(initial);
+                out.append(finalPart != null ? finalPart : String.valueOf(second));
+            } else if (oneOf(first, "aoe")) {
+                if (first == second) {
+                    out.append(first);
+                } else if (first == 'e' && second == 'r') {
+                    out.append("er");
+                } else {
+                    String finalPart = ym(second, first);
+                    if (finalPart != null) out.append(finalPart);
+                    else out.append(first).append(second);
+                }
             } else {
-                out.append(sm).append(ym != null ? ym : String.valueOf(c2));
+                out.append(first).append(second);
             }
             i += 2;
         }
