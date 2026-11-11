@@ -341,6 +341,7 @@ public class MyImeService extends InputMethodService {
         // 先把空壳放上：6.3MB / 22.5 万行的解析绝不能占着主线程
         dict = Dictionary.empty(this);
         mode = prefs.getString(KEY_MODE, "stroke");
+        english = "english".equals(mode);
         // 旧版本曾提供离线手写；该模式已移除，升级后回退到拼音。
         if ("handwriting".equals(mode)) {
             mode = "pinyin";
