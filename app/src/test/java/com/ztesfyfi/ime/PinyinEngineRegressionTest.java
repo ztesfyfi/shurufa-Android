@@ -17,6 +17,19 @@ public class PinyinEngineRegressionTest {
         assertEquals("", ShuangPin.toPinyin(""));
     }
 
+    @Test public void xiaoheShuangpinIsCaseInsensitive() {
+        assertEquals("nihao", ShuangPin.toPinyin("NICH"));
+        assertEquals("zhongguo", ShuangPin.toPinyin("VSGO"));
+    }
+
+    @Test public void pinyinInputIsCanonicalizedBeforeLookup() {
+        assertEquals("nihao", Dictionary.normalizePinyinInput("NIHAO"));
+        assertEquals("nv", Dictionary.normalizePinyinInput("NÜ"));
+        assertEquals("", Dictionary.normalizePinyinInput("ni'hao"));
+        assertEquals("", Dictionary.normalizePinyinInput("你好"));
+        assertEquals("", Dictionary.normalizePinyinInput(null));
+    }
+
     @Test public void xiaoheShuangpinPreservesUnfinishedKey() {
         assertEquals("n", ShuangPin.toPinyin("n"));
     }
