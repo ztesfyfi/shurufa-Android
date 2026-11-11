@@ -69,6 +69,8 @@ public class MyImeService extends InputMethodService {
     private static final int PHRASE_LIMIT = 200;
     private static final String KEY_RECENT_SYMBOLS = "recent_symbols";
     private static final int RECENT_SYMBOL_LIMIT = 30;
+    private static final String KEY_RECENT_EMOJIS = "recent_emojis";
+    private static final int RECENT_EMOJI_LIMIT = 60;
 
     /** 键盘当前显示的页。 */
     private static final int PAGE_KEY = 0;
@@ -242,8 +244,9 @@ public class MyImeService extends InputMethodService {
             "ཀ ཁ ག ང ཅ ཆ ཇ ཉ ཏ ཐ ད ན པ ཕ བ མ ཙ ཚ ཛ ཝ ཞ ཟ འ ཡ ར ལ ཤ ས ཧ ཨ ་ ། ༎ ༄ ༅ ༆ ༇ ༈ ༉ ༊"};
 
     /** 表情分类与内容：从 assets/emoji.tsv 读，见 gen_emoji.py。 */
-    private String[] emojiTabs = {"表情"};
-    private String[] emojis = {""};
+    private String[] emojiTabs = {"最近", "表情"};
+    private String[] emojis = {"", ""};
+    private final java.util.List<String> recentEmojis = new java.util.ArrayList<>();
 
     /** assets/emoji.tsv 每行「分类<TAB>表情 表情 ...」。 */
     private void loadEmojiAssets() {
@@ -262,11 +265,34 @@ public class MyImeService extends InputMethodService {
         } catch (java.io.IOException e) {
             e.printStackTrace();
         }
-        if (!tabs.isEmpty()) {
-            emojiTabs = tabs.toArray(new String[0]);
-            emojis = data.toArray(new String[0]);
-            if (emojiTab >= emojiTabs.length) emojiTab = 0;
+        // 「最近」固定在首位；原始分类顺序与内容保持一一对应。
+        tabs.add(0, "最近");
+        data.add(0, "");
+        emojiTabs = tabs.toArray(new String[0]);
+        emojis = data.toArray(new String[0]);
+        if (emojiTab >= emojiTabs.length) emojiTab = 0;
+    }
+
+    private void loadRecentEmojis() {
+        recentEmojis.clear();
+        String raw = prefs.getString(KEY_RECENT_EMOJIS, "");
+        if (raw == null || raw.isEmpty()) return;
+        for (String item : raw.split(" ")) {
+            if (!item.isEmpty() && !recentEmojis.contains(item)) {
+                recentEmojis.add(item);
+                if (recentEmojis.size() >= RECENT_EMOJI_LIMIT) break;
+            }
         }
+    }
+
+    private void noteRecentEmoji(String emoji) {
+        if (emoji == null || emoji.isEmpty()) return;
+        recentEmojis.remove(emoji);
+        recentEmojis.add(0, emoji);
+        while (recentEmojis.size() > RECENT_EMOJI_LIMIT) {
+            recentEmojis.remove(recentEmojis.size() - 1);
+        }
+        prefs.edit().putString(KEY_RECENT_EMOJIS, String.join(" ", recentEmojis)).apply();
     }
 
     /**
@@ -328,6 +354,7 @@ public class MyImeService extends InputMethodService {
         loadUserFreq();
         loadUserWords();
         loadEmojiAssets();
+        loadRecentEmojis();
         loadSkins();
         loadPhraseCounts();
         loadRecentSymbols();
@@ -465,10 +492,12 @@ public class MyImeService extends InputMethodService {
         toolbarBar.setOrientation(LinearLayout.HORIZONTAL);
         toolbarBar.setBackgroundColor(cKeyBg);
         toolbarBar.setPadding(dp(4), dp(1), dp(4), dp(1));
-        toolbarBar.addView(toolItem(appIconView(), "设置", v -> openPanel()));
-        toolbarBar.addView(toolItem(iconText("😊"), null, v -> openEmoji()));
-        toolbarBar.addView(toolItem(iconText("⌨️"), null, v -> openImePanel()));
-        toolbarBar.addView(toolItem(iconText("▾"), null, v -> requestHideSelf(0)));
+        toolbarBar.addView(toolItem(appIconView(), "更多", v -> openPanel()));
+        toolbarBar.addView(toolItem(iconText("📋"), "剪贴板", v -> openClipboard()));
+        toolbarBar.addView(toolItem(iconText("😊"), "表情", v -> openEmoji()));
+        toolbarBar.addView(toolItem(iconText("✳"), "符号", v -> openSymbols()));
+        toolbarBar.addView(toolItem(iconText("⌨"), "输入方式", v -> openImePanel()));
+        toolbarBar.addView(toolItem(iconText("⌄"), "收起", v -> requestHideSelf(0)));
         headerBox.addView(toolbarBar, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -1614,11 +1643,22 @@ public class MyImeService extends InputMethodService {
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        String[] items = emojis[emojiTab].trim().split(" ");
+        String rawItems = emojiTab == 0 ? String.join(" ", recentEmojis) : emojis[emojiTab];
+        String[] items = rawItems == null || rawItems.trim().isEmpty()
+                ? new String[0] : rawItems.trim().split(" ");
         // 颜文字比单个表情宽得多：一行两个、字号降下来，不然全被截成省略号
         boolean kaomoji = "颜文字".equals(emojiTabs[emojiTab]);
         int cols = kaomoji ? 2 : 6;
         LinearLayout row = null;
+        if (items.length == 0) {
+            TextView empty = new TextView(this);
+            empty.setText(emojiTab == 0 ? "最近使用的表情会显示在这里" : "暂无内容");
+            empty.setTextSize(13);
+            empty.setTextColor(cText);
+            empty.setGravity(Gravity.CENTER);
+            grid.addView(empty, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 2)));
+        }
         for (int i = 0; i < items.length; i++) {
             if (i % cols == 0) {
                 row = new LinearLayout(this);
@@ -1629,7 +1669,10 @@ public class MyImeService extends InputMethodService {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
             final String em = items[i];
-            TextView cell = key(em, null, 1, v -> commit(em));
+            TextView cell = key(em, null, 1, v -> {
+                noteRecentEmoji(em);
+                commit(em);
+            });
             if (kaomoji) cell.setTextSize(12);
             row.addView(cell);
         }
@@ -3126,8 +3169,9 @@ public class MyImeService extends InputMethodService {
             Dictionary.Entry e = show.get(i);
             TextView tv = new TextView(this);
             tv.setText(e.word);
-            tv.setTextSize(20);
-            tv.setTextColor(cText);
+            tv.setTextSize(i == 0 ? 21 : 19);
+            tv.setTextColor(i == 0 ? cAccent : cText);
+            if (i == 0) tv.setTypeface(null, android.graphics.Typeface.BOLD);
             tv.setGravity(Gravity.CENTER_VERTICAL);
             tv.setPadding(dp(11), 0, dp(11), 0);
             // 单字候选：只吃掉这个音节的字母；整词候选：整串清掉
