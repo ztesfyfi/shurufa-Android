@@ -39,6 +39,12 @@ public class PinyinEngineRegressionTest {
         assertEquals("", Dictionary.normalizePinyinInput(null));
     }
 
+    @Test public void xiaoheShuangpinResolvesContextSensitiveVFinal() {
+        assertEquals("dui", ShuangPin.toPinyin("dv"));
+        assertEquals("ju", ShuangPin.toPinyin("jv"));
+        assertEquals("nv", ShuangPin.toPinyin("nv"));
+    }
+
     @Test public void xiaoheShuangpinPreservesUnfinishedKey() {
         assertEquals("n", ShuangPin.toPinyin("n"));
     }
