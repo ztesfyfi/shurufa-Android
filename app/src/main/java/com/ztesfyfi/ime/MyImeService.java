@@ -2582,18 +2582,25 @@ public class MyImeService extends InputMethodService {
         }
         row2.addView(backspaceKey(2));
         LinearLayout row3 = newRow();
-        row3.addView(grayKey("符", 3, v -> openSymbols()));
+        row3.addView(grayKey("⇧", 3, v -> {
+            english = true;
+            enUpper = true;
+            composing.setLength(0);
+            buildKeyboard();
+            updateCandidates();
+        }));
         for (char c : rows[2].toCharArray()) {
             String ch = String.valueOf(c);
-            row3.addView(key(ch, ch, 2, null));
+            row3.addView(key(ch.toUpperCase(), ch, 2, null));
         }
-        row3.addView(grayKey("分词", 3, v -> splitWord()));
+        row3.addView(backspaceKey(3));
         LinearLayout row4 = newRow();
-        row4.addView(grayKey("中/英", 3, v -> toggleEnglish()));
-        row4.addView(grayKey("空格", 9, v -> commitFirstOrSpace()));
+        row4.addView(grayKey("符", 2, v -> openSymbols()));
+        row4.addView(grayKey("123", 2, v -> openNumberPad()));
         row4.addView(grayKey("，", 2, v -> commit("，")));
-        row4.addView(grayKey("。", 2, v -> commit("。")));
-        row4.addView(blueKey("搜索", 4, v -> enter()));
+        row4.addView(grayKey("空格", 7, v -> commitFirstOrSpace()));
+        row4.addView(grayKey("中/英", 2, v -> toggleEnglish()));
+        row4.addView(blueKey("发送", 3, v -> enter()));
     }
 
     /** 拼音九键：按搜狗九宫格分组排列，2–9 输入拼音，0 直接上屏。 */
