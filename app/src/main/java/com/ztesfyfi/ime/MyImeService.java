@@ -1386,7 +1386,10 @@ public class MyImeService extends InputMethodService {
         g.setColor(cKeyBg);
         g.setCornerRadius(dp(8));
         g.setStroke(1, cStroke);
-        b.setBackground(g);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(34,
+                        Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
+        b.setElevation(dp(1));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(keyHeight - 4), weight);
         lp.setMargins(dp(2), dp(2), dp(2), dp(2));
         b.setLayoutParams(lp);
@@ -1425,7 +1428,9 @@ public class MyImeService extends InputMethodService {
         GradientDrawable g = new GradientDrawable();
         g.setColor(cGrayBg);
         g.setCornerRadius(dp(8));
-        b.setBackground(g);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(34,
+                        Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
         return b;
     }
 
@@ -1434,7 +1439,9 @@ public class MyImeService extends InputMethodService {
         GradientDrawable g = new GradientDrawable();
         g.setColor(cAccent);
         g.setCornerRadius(dp(8));
-        b.setBackground(g);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(34,
+                        Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
         b.setTextColor(Color.WHITE);
         // 蓝底上用白框，遥控器焦点才看得出来
         b.setForeground(focusRing(Color.WHITE));
@@ -1482,7 +1489,10 @@ public class MyImeService extends InputMethodService {
         g.setColor(active ? cAccent : cKeyBg);
         g.setCornerRadius(dp(10));
         g.setStroke(1, active ? cAccent : cStroke);
-        box.setBackground(g);
+        box.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(28,
+                        Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
+        box.setElevation(dp(1));
         if (active) box.setForeground(focusRing(Color.WHITE));
         TextView ic = new TextView(this);
         ic.setText(icon);
