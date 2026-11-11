@@ -62,8 +62,6 @@ public class MyImeService extends InputMethodService {
     private static final int CLIP_LIMIT = 200;
     /** 顶部只有一行：平时是工具栏，打字时被候选栏覆盖，面板页显示标题。 */
     private static final int HEADER_HEIGHT = 42;
-    /** 编码并入候选栏，保持搜狗式单行候选布局。 */
-    private static final int CODE_STRIP_HEIGHT = 0;
     /** 同一句话连续打满 3 次，自动收进常用语。 */
     private static final int LEARN_MIN_COUNT = 3;
     private static final int PHRASE_LIMIT = 200;
@@ -171,7 +169,6 @@ public class MyImeService extends InputMethodService {
     private int cKbBg, cKeyBg, cGrayBg, cStroke, cText, cAccent;
 
     private LinearLayout rootView;
-    private FrameLayout codeStrip;
     private LinearLayout panel;
     private FrameLayout headerBox;
     private LinearLayout toolbarBar;
@@ -429,7 +426,7 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public View onCreateInputView() {
-        // 输入法窗口本身也要透明：不然上方那 26dp 编码行在没输入时会露出主题的白底
+        // 输入法窗口保持透明，避免键盘上方出现多余底色
         try {
             Window win = getWindow() == null ? null : getWindow().getWindow();
             if (win != null) win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -452,29 +449,9 @@ public class MyImeService extends InputMethodService {
         root.setBackgroundColor(Color.TRANSPARENT);
         rootView = root;
 
-        // ---- 编码胶囊：飘在键盘框之外的上方一行，专门显示 横/竖/折 这类笔画记录 ----
-        codeStrip = new FrameLayout(this);
-        codeStrip.setBackgroundColor(Color.TRANSPARENT);
-        codeStrip.setClipChildren(false);
+        // 编码只作为候选栏的状态数据，不再单独占用键盘上方高度。
         composingView = new TextView(this);
-        composingView.setTextSize(15);
-        composingView.setTextColor(Color.WHITE);
-        composingView.setGravity(Gravity.CENTER);
         composingView.setSingleLine(true);
-        composingView.setPadding(dp(16), 0, dp(16), 0);
-        applyingChipBg();
-        composingView.setElevation(dp(6));
-        FrameLayout.LayoutParams chipLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(24 * heightBoost / 100));
-        chipLp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL;
-        codeStrip.addView(composingView, chipLp);
-        composingView.setVisibility(View.GONE);
-        // 九键：点胶囊切换拼音组合（de → fen → …）
-        composingView.setOnClickListener(v -> {
-            if ("pinyin9".equals(mode) && composing.length() > 0) cycleT9Combo();
-        });
-        root.addView(codeStrip, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(CODE_STRIP_HEIGHT * heightBoost / 100)));
 
         // ---- 键盘框（自己的底色，和上面的编码胶囊分成两层） ----
         panel = new LinearLayout(this);
@@ -2386,12 +2363,10 @@ public class MyImeService extends InputMethodService {
     private void refreshChromeColors() {
         if (rootView != null) rootView.setBackgroundColor(Color.TRANSPARENT);
         applyPanelBg();
-        if (codeStrip != null) codeStrip.setBackgroundColor(Color.TRANSPARENT);
         if (toolbarBar != null) toolbarBar.setBackgroundColor(cKeyBg);
         if (candidateBarWrap != null) candidateBarWrap.setBackgroundColor(Color.TRANSPARENT);
         if (candidateBarView != null) candidateBarView.setBackgroundColor(Color.TRANSPARENT);
         if (titleBar != null) titleBar.setBackgroundColor(cKeyBg);
-        if (composingView != null) applyingChipBg();
         if (titleView != null) titleView.setTextColor(cText);
     }
 
@@ -3119,14 +3094,6 @@ public class MyImeService extends InputMethodService {
         if (composingView == null) return;
         composingView.setText(text == null ? "" : text);
         composingView.setVisibility(View.GONE);
-    }
-
-    /** 编码胶囊底色跟着皮肤走。 */
-    private void applyingChipBg() {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(cAccent);
-        g.setCornerRadius(dp(12));
-        composingView.setBackground(g);
     }
 
     /** 按编码铺候选词。 */
