@@ -68,3 +68,20 @@ MyIME 继续使用自己的拼音、双拼、五笔、笔画等输入引擎与�
 - 尚未完成任何页面的 1:1 对照验收。
 
 本文件是迁移审计记录，不代表迁移已完成。
+
+
+## 第二轮资源结构核查
+
+进一步检查发现，原版并非只有键盘预览图：`assets/theme/theme_default/1080/` 中包含可读的 INI 布局配置，直接描述键位、候选区、尺寸、间距和颜色。已确认的关键文件包括：
+
+- `port/py_26.ini`：拼音 26 键的每个按键配置（主键、次键、角标、背景和文字样式）。
+- `port/py_9.ini`：九键数字区、字母组、空格、退格、清空输入和回车键配置。
+- `port/wubi.ini`：五笔键盘特殊键位映射。
+- `layout/cands.ini`：编码区、候选网格、候选标签、候选词和功能区的尺寸/样式。
+- `layout/config.ini`：1080 主题的 9 键/26 键间距参数。
+- `layout/colors.ini`：默认主题颜色与文字颜色状态。
+- `layout/texts.ini`：界面文案映射。
+
+原版 DEX 字符串初检也确认存在独立页面/组件入口，例如 `SogouKeyboardComponent`、`KeyboardSwitchPager`、`ToolbarCustomPage`、`SettingPage`、`ClipboardPage`、`KeyboardSymbolPresenter`、`KeyboardEmojiPresenter` 等。它们将用于后续页面入口和交互映射；字符串索引不等于完整反编译结果。
+
+本轮没有把原版资源直接批量塞进 APK：先确认资源语义和页面归属，避免把广告、手写、语音、斗图或商业推广资源误打包进 MyIME。下一阶段应先把上述 INI 解析成 MyIME 自己的数据模型，再由现有输入引擎提供按键动作。
