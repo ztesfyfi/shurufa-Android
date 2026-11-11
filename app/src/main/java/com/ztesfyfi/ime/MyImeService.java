@@ -766,14 +766,6 @@ public class MyImeService extends InputMethodService {
                 LinearLayout.LayoutParams.MATCH_PARENT, 1));
         icon.setContentDescription(label == null ? "工具按钮" : label);
         box.addView(icon);
-        if (label != null) {
-            TextView tv = new TextView(this);
-            tv.setText(label);
-            tv.setTextSize(10);
-            tv.setTextColor(cText);
-            tv.setGravity(Gravity.CENTER);
-            box.addView(tv);
-        }
         box.setOnClickListener(listener);
         return box;
     }
@@ -781,10 +773,14 @@ public class MyImeService extends InputMethodService {
     private View iconText(String s) {
         TextView tv = new TextView(this);
         tv.setText(s);
-        tv.setTextSize(18);
+        tv.setTextSize(16);
+        tv.setTextColor(cText);
         tv.setGravity(Gravity.CENTER);
-        tv.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(22)));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(cGrayBg);
+        bg.setCornerRadius(dp(16));
+        tv.setBackground(bg);
+        tv.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
         return tv;
     }
 
