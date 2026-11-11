@@ -37,7 +37,10 @@ public final class ShuangPin {
             case 'e': return "e";
             case 'i': return "i";
             case 'u': return "u";
-            case 'v': return "v";
+            case 'v':
+                if (oneOf(initialKey, "dtgkhvuirzcs")) return "ui";
+                if (oneOf(initialKey, "jqx")) return "u";
+                return "v";
             case 'd': return "ai";
             case 'w': return "ei";
             case 'c': return "ao";
