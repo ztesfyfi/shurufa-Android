@@ -48,6 +48,7 @@ public final class ShuangPin {
     /** 双拼串 → 全拼串；无法还原的字母原样保留，避免吃掉用户输入。 */
     public static String toPinyin(String sp) {
         if (sp == null || sp.isEmpty()) return "";
+        sp = sp.toLowerCase(java.util.Locale.ROOT);
         StringBuilder out = new StringBuilder();
         int i = 0;
         while (i < sp.length()) {
