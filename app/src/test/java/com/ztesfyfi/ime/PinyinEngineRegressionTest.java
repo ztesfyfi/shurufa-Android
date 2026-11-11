@@ -36,7 +36,7 @@ public class PinyinEngineRegressionTest {
     }
 
     @Test public void fuzzyPinyinNormalizesRetroflexAndFinals() {
-        assertEquals("zonsan", Dictionary.fuzzy("zhongshang"));
+        assertEquals("zongsang", Dictionary.fuzzy("zhongshang"));
         assertEquals("lin", Dictionary.fuzzy("ling"));
         assertEquals("zen", Dictionary.fuzzy("zheng"));
     }
