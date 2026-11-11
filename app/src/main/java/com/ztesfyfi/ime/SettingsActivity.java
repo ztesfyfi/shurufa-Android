@@ -71,18 +71,35 @@ public class SettingsActivity extends Activity {
         inputCard.addView(imeStatus);
 
         RadioGroup modes = new RadioGroup(this);
-        modes.setOrientation(RadioGroup.HORIZONTAL);
-        RadioButton stroke = new RadioButton(this);
-        stroke.setId(1);
-        stroke.setText("笔画");
-        RadioButton pinyin = new RadioButton(this);
-        pinyin.setId(2);
-        pinyin.setText("拼音");
-        modes.addView(stroke);
-        modes.addView(pinyin);
-        modes.check("pinyin".equals(prefs.getString("default_mode", "stroke")) ? 2 : 1);
-        modes.setOnCheckedChangeListener((group, id) ->
-                prefs.edit().putString("default_mode", id == 2 ? "pinyin" : "stroke").apply());
+        modes.setOrientation(RadioGroup.VERTICAL);
+        String[][] modeOptions = {
+                {"拼音 26 键", "pinyin"},
+                {"拼音 9 键", "pinyin9"},
+                {"双拼", "shuangpin"},
+                {"86 五笔", "wubi"},
+                {"笔画", "stroke"},
+                {"英文 26 键", "english"},
+                {"英文 9 键", "english9"},
+                {"粤拼", "jyutping"}
+        };
+        String savedMode = prefs.getString("default_mode", "stroke");
+        int checkedId = -1;
+        for (int i = 0; i < modeOptions.length; i++) {
+            RadioButton option = new RadioButton(this);
+            option.setId(100 + i);
+            option.setText(modeOptions[i][0]);
+            option.setTextColor(TEXT);
+            option.setPadding(0, dp(3), 0, dp(3));
+            modes.addView(option);
+            if (modeOptions[i][1].equals(savedMode)) checkedId = option.getId();
+        }
+        if (checkedId >= 0) modes.check(checkedId);
+        modes.setOnCheckedChangeListener((group, id) -> {
+            int index = id - 100;
+            if (index >= 0 && index < modeOptions.length) {
+                prefs.edit().putString("default_mode", modeOptions[index][1]).apply();
+            }
+        });
         inputCard.addView(modes);
 
         addButton(inputCard, "启用输入法", v ->
