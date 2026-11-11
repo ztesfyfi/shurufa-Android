@@ -2539,7 +2539,7 @@ public class MyImeService extends InputMethodService {
         row4.addView(grayKey("123", 3, v -> openNumberPad()));
         row4.addView(grayKey("空格", 3, v -> commit(" ")));
         row4.addView(grayKey("中/英", 3, v -> toggleEnglish()));
-        row4.addView(blueKey("搜索", 2, v -> enter()));
+        row4.addView(blueKey("发送", 2, v -> enter()));
     }
 
     /** 五笔 86：25 字母键 + z 万能键，编码直接查 wubi_words.tsv 的前缀。 */
