@@ -2596,38 +2596,40 @@ public class MyImeService extends InputMethodService {
         row4.addView(blueKey("搜索", 4, v -> enter()));
     }
 
-    /** 拼音九键：2–9 对应字母组，0 上屏空格；编码是数字串，按全拼的九宫格编码前缀匹配。 */
+    /** 拼音九键：按搜狗九宫格分组排列，2–9 输入拼音，0 直接上屏。 */
     private void buildT9Keyboard() {
-        String[][] keys = {{"2", "abc"}, {"3", "def"}, {"4", "ghi"},
-                {"5", "jkl"}, {"6", "mno"}, {"7", "pqrs"},
-                {"8", "tuv"}, {"9", "wxyz"}};
-        for (int r = 0; r < 3; r++) {
-            LinearLayout row = newRow();
-            row.addView(spacer(1));
-            for (int c = 0; c < 3; c++) {
-                // 九键只有 2–9 共 8 个数字键，3×3 的第 9 格补一个「分词」，别让下标越界
-                int idx = r * 3 + c;
-                if (idx < keys.length) {
-                    String[] k = keys[idx];
-                    row.addView(t9Key(k[0], k[1]));
-                } else {
-                    TextView split = grayKey("分词", 6, v -> splitWord());
-                    LinearLayout.LayoutParams lp =
-                            (LinearLayout.LayoutParams) split.getLayoutParams();
-                    lp.setMargins(dp(tv ? 12 : 7), dp(tv ? 4 : 2),
-                            dp(tv ? 12 : 7), dp(tv ? 4 : 2));
-                    split.setLayoutParams(lp);
-                    row.addView(split);
-                }
-            }
-            row.addView(spacer(1));
-        }
+        LinearLayout row1 = newRow();
+        row1.addView(grayKey("，", 2, v -> commit("，")));
+        row1.addView(t9Key("2", "abc"));
+        row1.addView(t9Key("3", "def"));
+        row1.addView(t9Key("4", "ghi"));
+        row1.addView(backspaceKey(2));
+
+        LinearLayout row2 = newRow();
+        row2.addView(grayKey("。", 2, v -> commit("。")));
+        row2.addView(t9Key("5", "jkl"));
+        row2.addView(t9Key("6", "mno"));
+        row2.addView(t9Key("7", "pqrs"));
+        row2.addView(grayKey("重输", 2, v -> {
+            composing.setLength(0);
+            t9Combo = "";
+            t9ComboIdx = -1;
+            updateCandidates();
+        }));
+
+        LinearLayout row3 = newRow();
+        row3.addView(grayKey("？", 2, v -> commit("？")));
+        row3.addView(t9Key("8", "tuv"));
+        row3.addView(t9Key("9", "wxyz"));
+        row3.addView(grayKey("0", 2, v -> commit("0")));
+
         LinearLayout row4 = newRow();
-        row4.addView(grayKey("符", 4, v -> openSymbols()));
-        row4.addView(backspaceKey(4));
-        row4.addView(t9SpaceKey(4));
-        row4.addView(grayKey("中/英", 4, v -> toggleEnglish()));
-        row4.addView(blueKey("搜索", 4, v -> enter()));
+        row4.addView(grayKey("符", 2, v -> openSymbols()));
+        row4.addView(grayKey("123", 2, v -> openNumberPad()));
+        row4.addView(grayKey("，", 2, v -> commit("，")));
+        row4.addView(t9SpaceKey(7));
+        row4.addView(grayKey("中/英", 2, v -> toggleEnglish()));
+        row4.addView(blueKey("发送", 3, v -> enter()));
     }
 
     /**
@@ -2662,7 +2664,7 @@ public class MyImeService extends InputMethodService {
         return b;
     }
 
-    /** 搜狗 26 键拼音布局：10 / 9 居中 / 123+7+退格 / 功能行，统一 20 份宽度。 */
+    /** 搜狗式 26 键布局：Shift + 字母 + 退格；底行提供符号、数字、标点、空格和发送。 */
     private void buildPinyinKeyboard() {
         String[] rows = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
         LinearLayout row1 = newRow();
@@ -2676,17 +2678,24 @@ public class MyImeService extends InputMethodService {
         }
         row2.addView(spacer(1));
         LinearLayout row3 = newRow();
-        row3.addView(key("123", null, 3, v -> openNumberPad()));
+        row3.addView(grayKey("⇧", 3, v -> {
+            english = true;
+            enUpper = true;
+            composing.setLength(0);
+            buildKeyboard();
+            updateCandidates();
+        }));
         for (char c : rows[2].toCharArray()) {
             row3.addView(key(upper(c), String.valueOf(c), 2, null));
         }
         row3.addView(backspaceKey(3));
         LinearLayout row4 = newRow();
-        row4.addView(grayKey("符号", 3, v -> openSymbols()));
-        row4.addView(key("中/英", null, 3, v -> toggleEnglish()));
-        row4.addView(key("空格", null, 8, v -> commit(" ")));
-        row4.addView(key("，", null, 3, v -> commit("，")));
-        row4.addView(blueKey("搜索", 3, v -> enter()));
+        row4.addView(grayKey("符", 2, v -> openSymbols()));
+        row4.addView(grayKey("123", 2, v -> openNumberPad()));
+        row4.addView(grayKey("，", 2, v -> commit("，")));
+        row4.addView(key("空格", null, 7, v -> commit(" ")));
+        row4.addView(grayKey("中/英", 2, v -> toggleEnglish()));
+        row4.addView(blueKey("发送", 3, v -> enter()));
     }
 
     /** 「中/英」：切成 26 键英文键盘，按键直接上屏字母；第三行左端是「大写 / 小写」切换。 */
