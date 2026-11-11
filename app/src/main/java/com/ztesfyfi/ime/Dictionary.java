@@ -1115,6 +1115,8 @@ public class Dictionary {
      * 让它去模糊匹配就会把 dao（到）这类毫不相干的字捞进来。
      */
     private List<Entry> lookupPinyin(String input, Freq freq, boolean allowFuzzy) {
+        input = normalizePinyinInput(input);
+        if (input.isEmpty()) return new ArrayList<>();
         List<Entry> bucket = pinyinBuckets.get(input.charAt(0));
         if (bucket == null) return new ArrayList<>();
 
@@ -1235,6 +1237,26 @@ public class Dictionary {
             if (a.charAt(aFrom + k) != b.charAt(bFrom + k)) return false;
         }
         return true;
+    }
+
+    /**
+     * 拼音输入统一转为词库使用的小写 ASCII 编码；ü 统一映射为 v。
+     * 非拼音字符不参与候选查询，避免把标点误当成模糊拼音继续匹配。
+     */
+    static String normalizePinyinInput(String input) {
+        if (input == null || input.isEmpty()) return "";
+        StringBuilder out = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char c = Character.toLowerCase(input.charAt(i));
+            if (c >= 'a' && c <= 'z') {
+                out.append(c);
+            } else if (c == 'ü') {
+                out.append('v');
+            } else {
+                return "";
+            }
+        }
+        return out.toString();
     }
 
     /** zh/z、ch/c、sh/s、in/ing、en/eng、an/ang 归一化后按最宽松的前缀匹配。 */
