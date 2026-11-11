@@ -46,7 +46,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** 自研输入法主体：默认笔画输入，可切拼音 / 英文 / 符号 / 表情 / 语音。 */
+/** MyIME 输入法主体：拼音、双拼、五笔、笔画、英文及辅助面板。 */
 public class MyImeService extends InputMethodService {
 
     private static final String PREF = "myime";
