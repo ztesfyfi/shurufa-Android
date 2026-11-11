@@ -12,13 +12,22 @@ public class PinyinEngineRegressionTest {
     }
 
     @Test public void xiaoheShuangpinMapsCommonWords() {
-        assertEquals("nihao", ShuangPin.toPinyin("nich"));
+        assertEquals("nihao", ShuangPin.toPinyin("nihc"));
         assertEquals("zhongguo", ShuangPin.toPinyin("vsgo"));
         assertEquals("", ShuangPin.toPinyin(""));
     }
 
+    @Test public void xiaoheShuangpinHandlesFlypyFinalsAndZeroInitials() {
+        assertEquals("ai", ShuangPin.toPinyin("ad"));
+        assertEquals("eng", ShuangPin.toPinyin("eg"));
+        assertEquals("a", ShuangPin.toPinyin("aa"));
+        assertEquals("o", ShuangPin.toPinyin("oo"));
+        assertEquals("e", ShuangPin.toPinyin("ee"));
+        assertEquals("ka", ShuangPin.toPinyin("ka"));
+    }
+
     @Test public void xiaoheShuangpinIsCaseInsensitive() {
-        assertEquals("nihao", ShuangPin.toPinyin("NICH"));
+        assertEquals("nihao", ShuangPin.toPinyin("NIHC"));
         assertEquals("zhongguo", ShuangPin.toPinyin("VSGO"));
     }
 
