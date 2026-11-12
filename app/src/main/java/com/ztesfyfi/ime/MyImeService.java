@@ -2128,9 +2128,11 @@ public class MyImeService extends InputMethodService {
         if (userWords.containsKey(word)) return;
         userWords.put(word, code);
         while (userWords.size() > USER_WORDS_MAX) {
-            java.util.Iterator<String> it = userWords.keySet().iterator();
+            java.util.Iterator<java.util.Map.Entry<String, String>> it =
+                    userWords.entrySet().iterator();
             if (!it.hasNext()) break;
-            it.next();
+            java.util.Map.Entry<String, String> eldest = it.next();
+            dict.removeWord(eldest.getKey(), eldest.getValue());
             it.remove();
         }
         // 权重给高一点：下次打全拼/简拼能排进前几位。
