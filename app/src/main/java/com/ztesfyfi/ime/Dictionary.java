@@ -41,6 +41,12 @@ public class Dictionary {
     private static final long DAY_MS = 86400000L;
     private static final double FREQ_HALF_LIFE_DAYS = 30.0;
 
+    /** 用户实际上屏记录；词库只读取统计，不负责持久化。 */
+    public interface Freq {
+        int count(String word);
+        long lastUsed(String word);
+    }
+
     /** 对数增长：常用词逐步前移，高频后边际收益递减。 */
     static int dynamicFreqBoost(int count) {
         if (count <= 0) return 0;
