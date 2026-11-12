@@ -459,7 +459,11 @@ public class MyImeService extends InputMethodService {
         composingView.setTextColor(cAccent);
         composingView.setGravity(Gravity.CENTER);
         composingView.setPadding(dp(10), 0, dp(10), 0);
-        composingView.setBackground(roundBg(cKeyBg, cStroke, 14));
+        GradientDrawable capsuleBg = new GradientDrawable();
+        capsuleBg.setColor(cKeyBg);
+        capsuleBg.setCornerRadius(dp(14));
+        capsuleBg.setStroke(Math.max(1, dp(1)), cStroke);
+        composingView.setBackground(capsuleBg);
         composingView.setOnClickListener(v -> {
             if ("pinyin9".equals(mode) && composing.length() > 0) cycleT9Combo();
         });
@@ -3226,8 +3230,7 @@ public class MyImeService extends InputMethodService {
 
         // 输入时增加独立编码行：上方胶囊、下方候选；空闲时恢复单行工具栏。
         int headerDp = HEADER_HEIGHT + (showCodeCapsule ? CODE_CAPSULE_HEIGHT : 0);
-        FrameLayout.LayoutParams headerLp =
-                (FrameLayout.LayoutParams) headerBox.getLayoutParams();
+        ViewGroup.LayoutParams headerLp = headerBox.getLayoutParams();
         int wantedHeight = dp(headerDp * heightBoost / 100);
         if (headerLp.height != wantedHeight) {
             headerLp.height = wantedHeight;
