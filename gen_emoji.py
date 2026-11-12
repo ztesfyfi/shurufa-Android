@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-由 Unicode 官方 emoji-test.txt 生成输入法表情面板数据：
+由 Unicode 官方 Emoji 17.0 emoji-test.txt 生成输入法表情面板数据：
     app/src/main/assets/emoji.tsv   每行「分类<TAB>表情 表情 ...」
 
 用法：
     python gen_emoji.py path/to/emoji-test.txt
 
 处理规则：
-- 只取 fully-qualified（完整序列），跳过肤色/发色变体与 Component 组
+- 只取 fully-qualified（完整序列），保留肤色变体；跳过 Component 组
 - 重新归到 10 个中文分类，爱心单独成一类
 - 最后一类「颜文字」是手写清单，不来自 Unicode
 """
@@ -31,7 +31,7 @@ GROUPS = OrderedDict([
 ])
 
 HEART_SUBS = {"heart"}
-SKIP_SUBS = {"skin-tone", "component", "hair-style"}
+SKIP_SUBS = {"component"}
 
 KAOMOJI = [
     "(＾▽＾)", "(￣▽￣)", "(・∀・)", "(๑•̀ㅂ•́)و", "(｡•́︿•̀｡)", "(╯°□°）╯︵┻━┻",
