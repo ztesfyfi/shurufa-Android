@@ -255,8 +255,9 @@ public class MyImeService extends InputMethodService {
             while ((line = r.readLine()) != null) {
                 String[] p = line.split("\t", 2);
                 if (p.length < 2 || p[0].isEmpty()) continue;
-                if (!"表情".equals(p[0]) && !"颜文字".equals(p[0])) continue;
-                tabs.add("表情".equals(p[0]) ? "Emoji" : "颜文字");
+                // 保留词库中的全部原始分类；不能只收录「表情/颜文字」，
+                // 否则手势、动物、食物、活动、旅行、物件、符号、旗帜等分类会被整批丢弃。
+                tabs.add(p[0]);
                 data.add(p[1]);
             }
         } catch (java.io.IOException e) {
