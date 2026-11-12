@@ -75,9 +75,6 @@ def parse(path):
             group = group or ""
             if group == "Component" or sub in SKIP_SUBS:
                 continue
-            # 肤色变体（U+1F3FB..U+1F3FF）只留基础形态，否则手势一类能塞两千个
-            if any(0x1F3FB <= ord(c) <= 0x1F3FF for c in chars) or "skin tone" in name:
-                continue
             if sub in HEART_SUBS or "heart" in name:
                 cats["爱心"].append(chars)
             elif group in GROUPS:
