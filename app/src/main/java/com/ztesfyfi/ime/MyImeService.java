@@ -62,6 +62,8 @@ public class MyImeService extends InputMethodService {
     private static final int CLIP_LIMIT = 200;
     /** 顶部只有一行：平时是工具栏，打字时被候选栏覆盖，面板页显示标题。 */
     private static final int HEADER_HEIGHT = 42;
+    /** 输入编码独立占一行，候选栏不再与编码胶囊混排。 */
+    private static final int CODE_CAPSULE_HEIGHT = 26;
     /** 同一句话连续打满 3 次，自动收进常用语。 */
     private static final int LEARN_MIN_COUNT = 3;
     private static final int PHRASE_LIMIT = 200;
@@ -453,6 +455,14 @@ public class MyImeService extends InputMethodService {
         // 编码只作为候选栏的状态数据，不再单独占用键盘上方高度。
         composingView = new TextView(this);
         composingView.setSingleLine(true);
+        composingView.setTextSize(13);
+        composingView.setTextColor(cAccent);
+        composingView.setGravity(Gravity.CENTER);
+        composingView.setPadding(dp(10), 0, dp(10), 0);
+        composingView.setBackground(roundBg(cKeyBg, cStroke, 14));
+        composingView.setOnClickListener(v -> {
+            if ("pinyin9".equals(mode) && composing.length() > 0) cycleT9Combo();
+        });
 
         // ---- 键盘框（自己的底色，和上面的编码胶囊分成两层） ----
         panel = new LinearLayout(this);
@@ -479,6 +489,15 @@ public class MyImeService extends InputMethodService {
         toolbarBar.addView(toolItem(iconText("⌄"), "收起", v -> requestHideSelf(0)));
         headerBox.addView(toolbarBar, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // 编码胶囊独立放在候选栏上方，不再挤占候选字的第一个位置。
+        FrameLayout.LayoutParams codeLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(CODE_CAPSULE_HEIGHT),
+                Gravity.TOP | Gravity.START);
+        codeLp.leftMargin = dp(10);
+        codeLp.topMargin = dp(1);
+        headerBox.addView(composingView, codeLp);
+        composingView.setVisibility(View.GONE);
 
         // ② 候选栏：只有候选词 + 右侧「更多」，编码已经移到上面那行胶囊
         candidateBarWrap = new LinearLayout(this);
@@ -519,7 +538,8 @@ public class MyImeService extends InputMethodService {
         headerBox.setClipChildren(false);
         root.setClipChildren(false);
         FrameLayout.LayoutParams candLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp((HEADER_HEIGHT + 4) * heightBoost / 100));
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT * heightBoost / 100),
+                Gravity.BOTTOM);
         candLp.leftMargin = dp(6);
         candLp.rightMargin = dp(6);
         headerBox.addView(candidateBarWrap, candLp);
@@ -3088,11 +3108,10 @@ public class MyImeService extends InputMethodService {
         updateCandidates();
     }
 
-    /** 编码保留在状态控件中，实际显示合并到候选栏最左侧。 */
+    /** 更新独立编码胶囊；显隐和顶部高度由 refreshHeader 统一管理。 */
     private void showCode(String text) {
         if (composingView == null) return;
         composingView.setText(text == null ? "" : text);
-        composingView.setVisibility(View.GONE);
     }
 
     /** 按编码铺候选词。 */
@@ -3107,26 +3126,7 @@ public class MyImeService extends InputMethodService {
         // 候选行是横向滚动：上一轮滚到右边后，这一轮新的第一候选会被裁在左边看不见，
         // 所以每次重建都滚回开头，保证"第一个就是第一候选"。
         if (candidateBarView != null) candidateBarView.scrollTo(0, 0);
-        String codeLabelText = composingView == null ? "" : composingView.getText().toString();
-        if (!codeLabelText.isEmpty()) {
-            TextView codePrefix = new TextView(this);
-            codePrefix.setText(codeLabelText);
-            codePrefix.setTextSize(13);
-            codePrefix.setTextColor(cAccent);
-            codePrefix.setGravity(Gravity.CENTER);
-            codePrefix.setSingleLine(true);
-            codePrefix.setPadding(dp(9), 0, dp(9), 0);
-            codePrefix.setOnClickListener(v -> {
-                if ("pinyin9".equals(mode) && composing.length() > 0) cycleT9Combo();
-            });
-            candidateRow.addView(codePrefix, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-            View separator = new View(this);
-            separator.setBackgroundColor(cStroke);
-            LinearLayout.LayoutParams separatorLp = new LinearLayout.LayoutParams(dp(1), dp(20));
-            separatorLp.setMargins(dp(2), 0, dp(3), 0);
-            candidateRow.addView(separator, separatorLp);
-        }
+        // 编码已在独立胶囊显示；候选行只放候选词，首选词从最左侧开始。
         // 拼音「逐字选择」：整串候选再长也可能是「化石」这种半截词，想写「优化师」就选不出来。
         // 所以按音节切开，把第一音节的单字补在后面，选一个只吃掉这一段字母，剩下的继续选。
         int cut = 0;
@@ -3222,8 +3222,21 @@ public class MyImeService extends InputMethodService {
         boolean keyPage = page == PAGE_KEY;
         boolean typing = !english && composing.length() > 0;
         boolean showCandidates = keyPage && (associating || typing);
+        boolean showCodeCapsule = keyPage && typing && !associating;
+
+        // 输入时增加独立编码行：上方胶囊、下方候选；空闲时恢复单行工具栏。
+        int headerDp = HEADER_HEIGHT + (showCodeCapsule ? CODE_CAPSULE_HEIGHT : 0);
+        FrameLayout.LayoutParams headerLp =
+                (FrameLayout.LayoutParams) headerBox.getLayoutParams();
+        int wantedHeight = dp(headerDp * heightBoost / 100);
+        if (headerLp.height != wantedHeight) {
+            headerLp.height = wantedHeight;
+            headerBox.setLayoutParams(headerLp);
+        }
+
         toolbarBar.setVisibility(showCandidates ? View.GONE : (keyPage ? View.VISIBLE : View.GONE));
         candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE : View.GONE);
+        composingView.setVisibility(showCodeCapsule ? View.VISIBLE : View.GONE);
         titleBar.setVisibility(keyPage ? View.GONE : View.VISIBLE);
     }
 
