@@ -3310,18 +3310,11 @@ public class MyImeService extends InputMethodService {
         bumpFreq(word, -1);
     }
 
-    /**
-     * 记一次上屏。
-     *
-     * pos 是这次从候选栏里点的是第几个（0 起，-1 表示不是从候选里点的）。
-     * 排在后面还被人挑出来，说明排序判断错了，多给点分让它下次靠前——
-     * 这是「高频词前置」最直接的一手：错一次，下次就对了。
-     */
+    /** 记录一次实际上屏；每次选择只计一次学习事件，不按候选位置人为放大词频。 */
     private void bumpFreq(String word, int pos) {
         if (!isChineseWord(word)) return;
-        int add = pos < 0 ? 1 : (pos >= 6 ? 3 : pos >= 3 ? 2 : 1);
         int n = userFreq.containsKey(word) ? userFreq.get(word) : 0;
-        if (n < FREQ_MAX) userFreq.put(word, Math.min(FREQ_MAX, n + add));
+        if (n < FREQ_MAX) userFreq.put(word, Math.min(FREQ_MAX, n + 1));
         freqTime.put(word, System.currentTimeMillis());
         freqDirty = true;
         scheduleFreqSave();
