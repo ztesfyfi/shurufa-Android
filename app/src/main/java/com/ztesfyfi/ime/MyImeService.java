@@ -3230,7 +3230,8 @@ public class MyImeService extends InputMethodService {
 
         // 输入时增加独立编码行：上方胶囊、下方候选；空闲时恢复单行工具栏。
         int headerDp = HEADER_HEIGHT + (showCodeCapsule ? CODE_CAPSULE_HEIGHT : 0);
-        ViewGroup.LayoutParams headerLp = headerBox.getLayoutParams();
+        LinearLayout.LayoutParams headerLp =
+                (LinearLayout.LayoutParams) headerBox.getLayoutParams();
         int wantedHeight = dp(headerDp * heightBoost / 100);
         if (headerLp.height != wantedHeight) {
             headerLp.height = wantedHeight;
