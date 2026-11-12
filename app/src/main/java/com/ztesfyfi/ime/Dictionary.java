@@ -521,6 +521,38 @@ public class Dictionary {
         if (t9Codes != null) t9Codes.add(toT9(e.code));
     }
 
+    /** 删除本次运行期加入的用户词，不触碰系统词库中的同名词条。 */
+    public void removeWord(String word, String codeWithSpaces) {
+        if (word == null || word.isEmpty() || codeWithSpaces == null) return;
+        String key = word + '\u0000' + codeWithSpaces;
+        if (!addedKeys.remove(key)) return;
+
+        String code = codeWithSpaces.replace(" ", "");
+        int index = -1;
+        // 运行期词追加在词库尾部，从后向前找，避免误删系统词库的同名词。
+        for (int i = pinyin.size() - 1; i >= 0; i--) {
+            Entry e = pinyin.get(i);
+            if (e.word.equals(word) && e.code.equals(code)) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) return;
+
+        Entry removed = pinyin.remove(index);
+        List<Entry> codeBucket = pinyinBuckets.get(removed.code.charAt(0));
+        if (codeBucket != null) {
+            codeBucket.remove(removed);
+            if (codeBucket.isEmpty()) pinyinBuckets.remove(removed.code.charAt(0));
+        }
+        List<Entry> wordBucket = wordBuckets.get(removed.word.charAt(0));
+        if (wordBucket != null) {
+            wordBucket.remove(removed);
+            if (wordBucket.isEmpty()) wordBuckets.remove(removed.word.charAt(0));
+        }
+        if (t9Codes != null && index < t9Codes.size()) t9Codes.remove(index);
+    }
+
     /** 词库里有没有这个词（用来避免重复收录）。 */
     public boolean hasWord(String word) {
         if (word == null || word.isEmpty()) return false;
