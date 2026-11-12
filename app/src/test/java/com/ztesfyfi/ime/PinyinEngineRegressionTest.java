@@ -69,6 +69,23 @@ public class PinyinEngineRegressionTest {
         assertEquals("zen", Dictionary.fuzzy("zheng"));
     }
 
+    @Test public void dynamicWordFrequencyGrowsWithUseButHasACap() {
+        assertEquals(0, Dictionary.dynamicFreqBoost(0));
+        assertTrue(Dictionary.dynamicFreqBoost(1) > 0);
+        assertTrue(Dictionary.dynamicFreqBoost(10) > Dictionary.dynamicFreqBoost(1));
+        assertTrue(Dictionary.dynamicFreqBoost(99) <= Dictionary.DYNAMIC_FREQ_MAX);
+        assertEquals(Dictionary.dynamicFreqBoost(99), Dictionary.dynamicFreqBoost(1000));
+    }
+
+    @Test public void dynamicWordFrequencyDecaysSmoothlyOverTime() {
+        long now = 2_000_000_000_000L;
+        assertEquals(1.0, Dictionary.decay(now, now), 0.0001);
+        assertEquals(0.5, Dictionary.decay(now, now - 30L * 86400000L), 0.0001);
+        assertTrue(Dictionary.decay(now, now - 90L * 86400000L)
+                < Dictionary.decay(now, now - 30L * 86400000L));
+        assertTrue(Dictionary.decay(now, now - 365L * 86400000L) >= 0.05);
+    }
+
     @Test public void pinyinConvertsToT9Digits() {
         assertEquals("64426", Dictionary.toT9("nihao"));
         assertEquals("9684", Dictionary.toT9("youi"));
