@@ -27,53 +27,32 @@ import java.util.Set;
  */
 public class Dictionary {
 
-    // ---------------- 排序打分 ----------------
-    //
-    // 候选顺序 = 匹配分档 + 用户使用加成 + 词库权重，一个分数统一比大小。
-    // 以前是「打够 2 次就整组提到最前」，结果两个毛病：
-    //   1. 只打过 1 次的词一点不提权，下次还得翻半天；
-    //   2. 提权的词之间只按次数+词库权重排，词库权重一大堆并列（3812 有一万五千条），
-    //      谁在前全看词库里的行序，跟「高频」没关系。
-    // 现在改成：打一次就在同类里排第一，打两次开始跨档置顶，久不用的按时间衰减退位。
-
-    /** 编码正好用完（全拼）——最强信号。 */
-    private static final int SCORE_EXACT_FULL = 100000;
-    /** 简拼正好用完（nh → 你好）。 */
-    private static final int SCORE_EXACT_ABBR = 86000;
-    /** 智能拼音整词吃满（haojh → 好家伙）。 */
-    private static final int SCORE_MIXED_EXACT = 70000;
-    /** 全拼还有更多字母（shi → 时候）。 */
-    private static final int SCORE_PREFIX_FULL = 50000;
-    /** 简拼还有更多字母。 */
-    private static final int SCORE_PREFIX_ABBR = 40000;
-    /** 智能拼音只盖住前几节（边打边出）。 */
-    private static final int SCORE_MIXED_PART = 8000;
-
-    /** 用过的词底分：打一次 = 55000（同类第一，但压不过没打过的精确词）。 */
-    private static final int USE_BASE = 35000;
-    /** 每多打一次加多少：打两次 75000，正好跨过没打过的精确词。 */
-    private static final int USE_PER = 20000;
-    /** 次数封顶，跟 MyImeService 存的格式一致。 */
+    // ---------------- 动态词频（按搜狗公开行为说明建立的临时模型） ----------------
+    // 匹配类型优先级保持稳定；动态词频只在同一匹配档位内调整排序。
+    static final int SCORE_EXACT_FULL = 100000;
+    static final int SCORE_EXACT_ABBR = 86000;
+    static final int SCORE_MIXED_EXACT = 70000;
+    static final int SCORE_PREFIX_FULL = 50000;
+    static final int SCORE_PREFIX_ABBR = 40000;
+    static final int SCORE_MIXED_PART = 8000;
+    static final int DYNAMIC_FREQ_MAX = 6000;
     static final int USE_MAX = 99;
-    /**
-     * 词库权重上限。
-     * 词库里最大的权重是 15000（「的」），要是压到 12800，「的 / 地 / 得」就并列了，
-     * 同分只能按字面序排，de 会先出「地」。留到 20000 只是防止以后有人往词库塞离谱权重。
-     */
     private static final int WEIGHT_MAX = 20000;
-
     private static final long DAY_MS = 86400000L;
+    private static final double FREQ_HALF_LIFE_DAYS = 30.0;
 
-    /**
-     * 用户打字习惯：一个词打过几次、最后一次是什么时候。
-     * 只给排序用，Dictionary 不关心它存在哪儿。
-     */
-    public interface Freq {
-        /** 上屏过几次，0 表示没打过。 */
-        int count(String word);
+    /** 对数增长：常用词逐步前移，高频后边际收益递减。 */
+    static int dynamicFreqBoost(int count) {
+        if (count <= 0) return 0;
+        double boost = 1200.0 * Math.log1p(Math.min(count, USE_MAX));
+        return (int) Math.min(DYNAMIC_FREQ_MAX, Math.round(boost));
+    }
 
-        /** 最后一次上屏的时间（毫秒），0 表示不知道。 */
-        long lastUsed(String word);
+    /** 30 天半衰期，至少保留 5% 的历史学习痕迹。 */
+    static double decay(long now, long last) {
+        if (last <= 0 || last > now) return 1.0;
+        double ageDays = (now - last) / (double) DAY_MS;
+        return Math.max(0.05, Math.pow(0.5, ageDays / FREQ_HALF_LIFE_DAYS));
     }
 
     /** 一条候选 + 它的分数，先算好再排，省得比较时反复查表。 */
@@ -1162,24 +1141,9 @@ public class Dictionary {
     private static long score(Entry e, int level, Freq freq, long now) {
         long s = level + Math.min(e.weight, WEIGHT_MAX);
         if (freq == null) return s;
-        int c = freq.count(e.word);
-        if (c <= 0) return s;
-        long used = USE_BASE + (long) Math.min(c, USE_MAX) * USE_PER;
-        return s + (long) (used * decay(now, freq.lastUsed(e.word)));
-    }
-
-    /**
-     * 时间衰减：最近三天全算，半个月 0.8，一个半月 0.55，四个月 0.3，再久只剩 0.12。
-     * 目的只有一个——半年前打过的词别一直霸着第一位。
-     */
-    static double decay(long now, long last) {
-        if (last <= 0 || last > now) return 1.0;   // 没记录或时钟倒着走，按刚打过算
-        long age = now - last;
-        if (age <= 3 * DAY_MS) return 1.0;
-        if (age <= 14 * DAY_MS) return 0.8;
-        if (age <= 45 * DAY_MS) return 0.55;
-        if (age <= 120 * DAY_MS) return 0.3;
-        return 0.12;
+        int count = freq.count(e.word);
+        if (count <= 0) return s;
+        return s + Math.round(dynamicFreqBoost(count) * decay(now, freq.lastUsed(e.word)));
     }
 
     /** 排好序、去重、截断。同一个词可能挂在多个编码下，只留分最高的那一条。 */
