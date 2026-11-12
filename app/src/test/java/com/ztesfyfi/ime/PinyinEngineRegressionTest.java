@@ -86,6 +86,21 @@ public class PinyinEngineRegressionTest {
         assertTrue(Dictionary.decay(now, now - 365L * 86400000L) >= 0.05);
     }
 
+    @Test public void removingUserWordRemovesOnlyRuntimeEntry() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("测试词", "ce shi ci", 8000);
+        assertTrue(dictionary.hasWord("测试词"));
+        assertEquals(1, dictionary.size());
+
+        dictionary.removeWord("测试词", "ce shi ci");
+        assertFalse(dictionary.hasWord("测试词"));
+        assertEquals(0, dictionary.size());
+
+        // 删除同一条用户词是幂等的，不会影响词库状态。
+        dictionary.removeWord("测试词", "ce shi ci");
+        assertEquals(0, dictionary.size());
+    }
+
     @Test public void pinyinConvertsToT9Digits() {
         assertEquals("64426", Dictionary.toT9("nihao"));
         assertEquals("9684", Dictionary.toT9("youi"));
