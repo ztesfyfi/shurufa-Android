@@ -1,0 +1,1351 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:compileSdkVersion="33" android:compileSdkVersionCodename="13" android:installLocation="internalOnly" package="com.sohu.inputmethod.sogou" platformBuildVersionCode="33" platformBuildVersionName="13">
+    <queries>
+        <intent>
+            <action android:name="android.view.InputMethod"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+        </intent>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:host="*" android:scheme="intent"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:mimeType="*/*"/>
+        </intent>
+        <intent>
+            <action android:name="*"/>
+            <data android:scheme="tbopen"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <category android:name="android.intent.category.BROWSABLE"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND"/>
+            <data android:mimeType="*/*"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <package android:name="com.android.mms"/>
+        <package android:name="com.tencent.mm"/>
+        <package android:name="com.eg.android.AlipayGphone"/>
+        <package android:name="com.eg.android.AlipayGphoneRC"/>
+        <package android:name="hk.alipay.wallet"/>
+        <package android:name="hk.alipay.walletRC"/>
+        <package android:name="com.tencent.qqlite"/>
+        <package android:name="com.tencent.mobileqq"/>
+        <package android:name="com.qzone"/>
+        <package android:name="com.tencent.tim"/>
+        <package android:name="com.tencent.WBlog"/>
+        <package android:name="com.sina.weibo"/>
+        <package android:name="com.sina.weibog3"/>
+        <package android:name="com.kuaishou.nebula"/>
+        <package android:name="com.ss.android.ugc.aweme"/>
+        <package android:name="com.ss.android.ugc.aweme.lite"/>
+        <package android:name="com.android.creator"/>
+        <package android:name="com.mdid.msa"/>
+        <package android:name="com.samsung.android.deviceidservice"/>
+        <package android:name="com.coolpad.deviceidsupport"/>
+        <package android:name="com.heytap.openid"/>
+        <package android:name="cn.cyberIdentity.certification"/>
+        <package android:name="com.oplus.cosa"/>
+        <package android:name="com.coloros.gamespace"/>
+        <package android:name="com.oplus.battery"/>
+        <package android:name="com.coloros.ocs.opencapabilityservice"/>
+        <package android:name="com.oplus.ocs"/>
+        <package android:name="com.hihonor.id"/>
+        <intent>
+            <action android:name="com.hihonor.id.HnOaIdService"/>
+        </intent>
+        <intent>
+            <action android:name="com.huawei.hms.core.aidlservice"/>
+        </intent>
+        <intent>
+            <action android:name="com.huawei.hms.core"/>
+        </intent>
+        <intent>
+            <action android:name="com.hihonor.push.action.BIND_PUSH_SERVICE"/>
+        </intent>
+    </queries>
+    <supports-screens android:anyDensity="true" android:largeScreens="true" android:normalScreens="true" android:smallScreens="true" android:xlargeScreens="true"/>
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.FLASHLIGHT"/>
+    <uses-permission android:name="android.permission.READ_LOGS"/>
+    <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT"/>
+    <uses-permission android:name="com.android.launcher.permission.UNINSTALL_SHORTCUT"/>
+    <uses-permission android:name="android.permission.CLEAR_APP_CACHE"/>
+    <uses-permission android:name="sogou.mobile.explorer.permission.ACTIVATION"/>
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR"/>
+    <uses-permission android:name="android.permission.MANAGE_ACCOUNTS"/>
+    <uses-permission android:name="com.huawei.hwid.permission.ACCESS"/>
+    <uses-permission android:name="com.huawei.hwid.permission.CONTENT_PROVIDER"/>
+    <uses-permission android:name="com.xiaomi.permission.AUTH_SERVICE"/>
+    <uses-feature android:name="android.hardware.telephony" android:required="false"/>
+    <uses-feature android:name="android.hardware.telephony.cdma" android:required="false"/>
+    <uses-feature android:name="android.hardware.telephony.gsm" android:required="false"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="com.huawei.appmarket.service.commondata.permission.GET_COMMON_DATA"/>
+    <uses-permission android:name="android.permission.REORDER_TASKS"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    <uses-permission android:name="com.huawei.android.launcher.permission.CHANGE_BADGE"/>
+    <uses-permission android:name="com.hihonor.android.launcher.permission.CHANGE_BADGE"/>
+    <uses-permission android:name="com.vivo.notification.permission.BADGE_ICON"/>
+    <uses-permission android:name="com.vivo.abe.permission.launcher.notification.num"/>
+    <uses-permission android:name="android.permission.SET_WALLPAPER"/>
+    <uses-permission android:name="android.permission.BLUETOOTH"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
+    <permission android:name="com.sohu.inputmethod.sogou.permission.EXPORT_USER_DICT" android:protectionLevel="signature"/>
+    <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
+    <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION"/>
+    <permission android:name="com.sohu.inputmethod.sogou.permission.TIPS_ROUTER" android:protectionLevel="signatureOrSystem"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+    <permission android:name="com.sohu.inputmethod.sogou.permission.KUIKLY_NOTIFY" android:protectionLevel="signature"/>
+    <uses-permission android:name="com.sohu.inputmethod.sogou.permission.KUIKLY_NOTIFY"/>
+    <permission android:name="com.sohu.inputmethod.sogou.permission.TDOS_DIAGNOSE_BROADCAST" android:protectionLevel="signature"/>
+    <uses-permission android:name="com.sohu.inputmethod.sogou.permission.TDOS_DIAGNOSE_BROADCAST"/>
+    <uses-permission android:name="android.permission.AUTHENTICATE_ACCOUNTS"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <permission android:name="com.sohu.inputmethod.sogou.permission.PROCESS_PUSH_MSG" android:protectionLevel="signature"/>
+    <permission android:name="com.sohu.inputmethod.sogou.permission.PUSH_PROVIDER" android:protectionLevel="signature"/>
+    <permission android:name="com.sohu.inputmethod.sogou.permission.PUSH_WRITE_PROVIDER" android:protectionLevel="signature"/>
+    <uses-permission android:name="com.sohu.inputmethod.sogou.permission.PROCESS_PUSH_MSG"/>
+    <uses-permission android:name="com.sohu.inputmethod.sogou.permission.PUSH_PROVIDER"/>
+    <uses-permission android:name="com.asus.msa.SupplementaryDID.ACCESS"/>
+    <permission android:name="com.sohu.inputmethod.sogou.hihonor.permission.PROCESS_PUSH_MSG" android:protectionLevel="signatureOrSystem"/>
+    <uses-permission android:name="com.hihonor.push.permission.READ_PUSH_NOTIFICATION_INFO"/>
+    <permission android:name="com.sohu.inputmethod.sogou.permission.MIPUSH_RECEIVE" android:protectionLevel="signature"/>
+    <uses-permission android:name="com.sohu.inputmethod.sogou.permission.MIPUSH_RECEIVE"/>
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS"/>
+    <uses-permission android:name="android.permission.MANAGE_USERS"/>
+    <uses-permission android:name="com.coloros.mcs.permission.RECIEVE_MCS_MESSAGE"/>
+    <uses-permission android:name="com.heytap.mcs.permission.RECIEVE_MCS_MESSAGE"/>
+    <application android:allowBackup="false" android:appComponentFactory="androidx.core.app.CoreComponentFactory" android:icon="@drawable/logo" android:label="@string/duk" android:largeHeap="true" android:name="com.sohu.inputmethod.sogou.SogouTinkerApplication" android:preserveLegacyExternalStorage="true" android:process="com.sohu.inputmethod.sogou" android:requestLegacyExternalStorage="true" android:supportsRtl="true" android:theme="@style/fa" android:usesCleartextTraffic="true">
+        <uses-library android:name="org.apache.http.legacy" android:required="false"/>
+        <service android:exported="true" android:icon="@drawable/logo" android:label="@string/dul" android:name="com.sohu.inputmethod.sogou.SogouIME" android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter android:priority="100">
+                <action android:name="android.view.InputMethod"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/k"/>
+        </service>
+        <provider android:authorities="com.sohu.inputmethod.sogou.KeyboardRemoteContentProvider" android:enabled="true" android:exported="false" android:name="com.sogou.bu.ipc.provider.SKeyboardProvider" android:process="com.sohu.inputmethod.sogou"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.AppRemoteContentProvider" android:enabled="true" android:exported="false" android:name="com.sogou.bu.ipc.provider.SAppProvider" android:process=":home"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.provider" android:exported="false" android:grantUriPermissions="true" android:name="androidx.core.content.FileProvider">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/d"/>
+        </provider>
+        <service android:exported="false" android:name="com.sogou.input.service.RequestBodyService" android:process="com.sohu.inputmethod.sogou">
+            <intent-filter>
+                <action android:name="com.sohu.inputmethod.sogou.RSPONSE_SCOOKIE"/>
+            </intent-filter>
+        </service>
+        <activity android:exported="false" android:name="com.sogou.stick.route.HostFileReceiverActivity" android:process=":home" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="audio/*"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:exported="true" android:launchMode="singleInstance" android:name="com.sohu.inputmethod.sogou.wxapi.WXEntryActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:exported="false" android:launchMode="singleTask" android:name="com.sina.weibo.sdk.share.ShareTransActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.sina.weibo.sdk.action.ACTION_SDK_REQ_ACTIVITY"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <meta-data android:name="XG_V2_ACCESS_ID" android:value="1500023719"/>
+        <meta-data android:name="XG_V2_ACCESS_KEY" android:value="A050UHKU6F2X"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.home.MainSearchActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing|stateVisible"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleTask" android:name="com.sohu.inputmethod.sogou.SogouIMEHomeActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/fa" android:windowSoftInputMode="adjustPan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+            <intent-filter>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="com.sohu.sogou.SogouIMEHome" android:scheme="sogou"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.SogouIMEHome" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.splashscreen.AppSplashActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/sh"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sohu.inputmethod.sogou.SogouAssetTransferActivity" android:process=":home" android:theme="@android:style/Theme.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sogou.asset.pay" android:scheme="sogou"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sogou.asset.detail" android:scheme="sogou"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.sogou.asset.jump"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.asset.PaidAssetPreview" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.asset.like.MyLikeActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="locale|orientation|screenSize|layoutDirection|fontScale" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:name="com.huawei.android.hms.agent.common.HMSAgentActivity" android:theme="@android:style/Theme.Translucent">
+            <meta-data android:name="hwc-theme" android:value="androidhwext:style/Theme.Emui.Translucent"/>
+        </activity>
+        <activity android:configChanges="locale|orientation|screenSize|layoutDirection|fontScale" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:name="com.huawei.android.hms.agent.hwid.HMSSignInAgentActivity" android:theme="@android:style/Theme.Translucent">
+            <meta-data android:name="hwc-theme" android:value="androidhwext:style/Theme.Emui.Translucent"/>
+        </activity>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.passport.account.AccountActivity" android:screenOrientation="portrait" android:theme="@style/ku"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.inputmethod.passport.account.QqOrWxDialogKuiklyActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.inputmethod.passport.account.AccountLoginActivity" android:screenOrientation="portrait">
+            <meta-data android:name="hwc-theme" android:value="androidhwext:style/Theme.Emui"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <action android:name="com.sogou.explorer.action.account.login"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.inputmethod.passport.auth.QQAuthAssistActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.inputmethod.passport.account.qrlogin.QrCodeLoginActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.inputmethod.passport.account.qrlogin.QrCodeScanActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:launchMode="singleInstance" android:name="com.sogou.inputmethod.passport.auth.QQMessageTargetAssistActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.ucenter.grade.MyCenterGradeActivity" android:process=":home" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.ucenter.account.ModifyNameActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:excludeFromRecents="true" android:name="com.sogou.ucenter.account.SogouUserInfoEditActicity" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.ucenter.account.SogouMailActivity" android:screenOrientation="portrait" android:theme="@style/ku" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.ucenter.account.MyCenterInterestActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleTask" android:name="com.sogou.ucenter.welfare.MyWelfareActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.mybag" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleTask" android:name="com.sogou.ucenter.welfare.WelfareOutOfDateActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/kz" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.ucenter.report.MytabDailyReport" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sohu.inputmethod.sogou.home.twolevelhome.CardActivity" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.CardActivity" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.sogou.home.twolevelhome.MoreActivity" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sogou.inputmethod.sousou.app.activity.CorpusSearchActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateVisible|adjustPan"/>
+        <activity android:configChanges="navigation|screenLayout|screenSize" android:excludeFromRecents="true" android:name="com.sogou.inputmethod.sousou.app.creater.page.ContentManageActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="navigation|orientation|screenLayout|screenSize" android:excludeFromRecents="true" android:name="com.sogou.inputmethod.sousou.app.creater.page.DirectoryManageActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize" android:excludeFromRecents="true" android:name="com.sogou.inputmethod.sousou.app.activity.MyCorpusActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.sousou.app.creater.page.UltraEditActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.sousou.app.activity.ContentPreviewActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.sousou.app.activity.SouSouListActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.sousou.app.activity.PublishTaskActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.sousou.app.activity.TaskDetailActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:launchMode="singleInstance" android:name="com.sogou.inputmethod.sousou.app.activity.AuthorDetailActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="navigation|orientation|screenLayout|screenSize|smallestScreenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.inputmethod.sousou.app.creater.page.CorpusEditPage" android:process=":home" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="com.sohu.sogou.corpuseditage" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.sousou.app.activity.MyCollectedActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.imskit.feature.home.game.center.kuikly.GameCenterKuiklyActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.theme.setting.SmartThemeSettingActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.theme.setting.QqJointThemeNewsSettingActivity" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sohu.inputmethod.install.PracticeThemeActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysVisible|adjustResize"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.install.PracticeThemeForExperienceActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent" android:windowSoftInputMode="stateAlwaysVisible|adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:exported="false" android:name="com.sogou.theme.shortvideo.ThemeVideoListActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.theme.shortvideo.ThemeMusicListActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.theme.ThemeListActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sogou.smarttheme.list" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.theme.ThemePreviewActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.theme.AdVideoActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize" android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sogou.theme.MainSkinActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.theme.SmartThemeSkinDetailActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.smarttheme" android:scheme="sogou"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sogou.receive.smarttheme" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTask" android:name="com.sogou.theme.ThemeRankActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTask" android:name="com.sohu.inputmethod.account.MyCenterThemeActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.theme.AuthorMoreThemeActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/sh"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.costume.suit.CostumeSuitListActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.costume.suit.MySuitActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.home.costume.suit.CostumeSuitDetailActivity" android:process=":home" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sogou.home.costume.suitdetail" android:scheme="sogou"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sogou.receive.suit" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.costume.suit.StoreSuitListActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:launchMode="singleTask" android:name="com.sohu.inputmethod.skinmaker.SkinMakerActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@android:style/Theme.NoTitleBar"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.skinmaker.ai.AIBgEditActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/kz" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <activity android:multiprocess="true" android:name="com.sohu.inputmethod.skinmaker.ImageCropProxyActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.skinmaker.ai.MyAiBgRecentActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/kz" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="false" android:name="com.sohu.inputmethod.wallpaper.CropImage" android:process=":home" android:screenOrientation="portrait" android:theme="@style/rw" android:windowSoftInputMode="stateAlwaysHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.home.font.InstallFontActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysVisible|adjustResize"/>
+        <activity android:name="com.sohu.inputmethod.fontmall.MyFontActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.fontmall.MoreFontsActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.fontmall.FontsSaleActivity" android:process=":home" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.fontmall.FontDetailActivity" android:process=":home" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize" android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sogou.home.font.MainFontActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.dict.category.DictCategoryListActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.dict.my.MyDictActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|uiMode|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.dict.create.DictCreateActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.dict.create.ImportDictFileActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.dict.search.DictSearchActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateVisible|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.dict.detail.DictDetailActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.dict.author.DictAuthorActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.home.SyncDictActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.home.DownloadDictActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.home.HomeLBSDictActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|fontScale" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleTask" android:name="com.sogou.listentalk.bussiness.main.ui.activity.ListenTalkMainActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/bff" android:name="com.sogou.listentalk.bussiness.setting.activity.ListenTalkSettingActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/bfe" android:name="com.sogou.listentalk.bussiness.setting.activity.ListenTalkFontSettingActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/bf7" android:name="com.sogou.listentalk.bussiness.setting.activity.ListenTalkLanguageSettingActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/bfg" android:name="com.sogou.listentalk.bussiness.setting.activity.ListenTalkToneSettingActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <service android:name="com.sogou.listentalk.asr.AsrService" android:process=":home"/>
+        <service android:name="com.sogou.listentalk.notification.NotificationService" android:process=":home"/>
+        <service android:exported="true" android:name="com.sogou.imskit.feature.home.live.wallpaper.service.LiveWallpaperService" android:permission="android.permission.BIND_WALLPAPER" android:process=":home">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService"/>
+            </intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/h"/>
+        </service>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.home.live.wallpaper.LiveWallpaperListActivity" android:process=":home" android:resizeableActivity="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.home.live.wallpaper.MyWallpaperActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.home.live.wallpaper.StoreWallpaperListActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.shortcutphrase.setting.PhraseSettingActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.shortcutphrase.setting.PhraseLoadActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.shortcutphrase.setting.PhrasePasteLoadActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.shortcutphrase.setting.PhraseLoadFileActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.shortcutphrase.setting.CustomPhraseSetting" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/erq" android:name="com.sogou.imskit.feature.shortcut.symbol.activity.UserSymbolSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.home.pcgoods.PcGoodsDetailActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.home.pcgoods.PcGoodsInstallActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.home.pcgoods.PcGoodsListActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.home.pcgoods.MainPcGoodsActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="false" android:name="com.sogou.imskit.feature.settings.imageselector.PreviewActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.settings.imageselector.ImageFloderActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.settings.imageselector.ImageSelectorActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/enc" android:name="com.sogou.imskit.feature.settings.activity.InputSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/esn" android:name="com.sogou.imskit.feature.settings.activity.WubiSettings" android:screenOrientation="portrait" android:taskAffinity="com.sohu.inputmethod.settings.WubiSettings"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/etc" android:name="com.sogou.imskit.feature.settings.activity.WubiPlanManagerSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/esq" android:name="com.sogou.imskit.feature.settings.activity.WubiPlanCustomSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/et1" android:name="com.sogou.imskit.feature.settings.WubiCustomDictDescriptionActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/el_" android:name="com.sogou.imskit.feature.settings.activity.DoubleInputSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/erq" android:name="com.sogou.imskit.feature.settings.activity.EnglishSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/erq" android:name="com.sogou.imskit.feature.settings.activity.EnglishProSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/erq" android:name="com.sogou.imskit.feature.settings.activity.EnglishNineSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/enk" android:name="com.sogou.imskit.feature.settings.activity.KeyboardSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/eq2" android:name="com.sogou.imskit.feature.settings.activity.KeyboardCandidateSetting" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/dsi" android:name="com.sogou.imskit.feature.settings.activity.SmartEngineSetting" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/drj" android:name="com.sogou.imskit.feature.settings.activity.SmartSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/ejy" android:name="com.sogou.imskit.feature.settings.activity.VoiceLauangeSetting" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/en7" android:name="com.sogou.imskit.feature.settings.activity.HandWritingSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/esg" android:name="com.sogou.imskit.feature.settings.activity.VoiceSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/eki" android:name="com.sogou.imskit.feature.settings.activity.DictSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/ep8" android:name="com.sogou.imskit.feature.settings.activity.QuickSearchSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:label="@string/els" android:launchMode="singleTask" android:name="com.sogou.imskit.feature.settings.activity.ElderModeSettings" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.eldersettings" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/elp" android:launchMode="singleTask" android:name="com.sogou.imskit.feature.settings.activity.ElderHwSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/ekn" android:name="com.sogou.imskit.feature.settings.activity.DictContactsSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/e82" android:name="com.sogou.imskit.feature.settings.activity.TalkbackSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/e6t" android:name="com.sogou.imskit.feature.settings.activity.TalkbackGestureSetting" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/eon" android:name="com.sogou.imskit.feature.settings.activity.OtherSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/eix" android:name="com.sogou.imskit.feature.settings.activity.AdvertisementSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/ej2" android:name="com.sogou.imskit.feature.settings.activity.InteractiveAdSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/ep4" android:name="com.sogou.imskit.feature.settings.activity.PrivacySettingActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/ep6" android:name="com.sogou.imskit.feature.settings.activity.PrivacySettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/eot" android:name="com.sogou.imskit.feature.settings.activity.PermissionSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/es3" android:name="com.sogou.imskit.feature.settings.activity.UserInfoDownloadSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/erp" android:name="com.sogou.imskit.feature.settings.activity.UserInfoCollectSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/ekg" android:name="com.sogou.imskit.feature.settings.activity.DeviceInfoSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/es1" android:name="com.sogou.imskit.feature.settings.activity.UserinfoBasicSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/es2" android:name="com.sogou.imskit.feature.settings.activity.UserinfoCapitalSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/db6" android:name="com.sogou.imskit.feature.settings.activity.UserinfoCapitalItemSetting" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/ekc" android:name="com.sogou.imskit.feature.settings.activity.DataSyncSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/e7x" android:name="com.sogou.imskit.feature.settings.TalkbackDescriptionActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/emi" android:name="com.sogou.imskit.feature.settings.FuzzyCodeSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/erb" android:name="com.sogou.imskit.feature.settings.UModeSettings" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/er3" android:name="com.sogou.imskit.feature.settings.feedback.ui.FeedBackActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/er3" android:name="com.sogou.imskit.feature.settings.feedback.ui.FeedBackSearchActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.settings.ui.SettingsWebViewActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/eiq" android:name="com.sogou.imskit.feature.settings.AboutActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleInstance" android:name="com.sogou.imskit.feature.settings.LogFeedBackActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTask" android:name="com.sogou.imskit.feature.settings.TextDirectionActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateVisible|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleInstance" android:name="com.sogou.imskit.feature.settings.status.StartSogouIMEActivity" android:process="com.sohu.inputmethod.status" android:theme="@style/ez" android:windowSoftInputMode="stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.imskit.feature.settings.activity.UncommonWordSettings" android:screenOrientation="portrait"/>
+        <receiver android:exported="false" android:name="com.sogou.imskit.feature.settings.status.BootCompletedReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            </intent-filter>
+        </receiver>
+        <service android:name="com.sogou.imskit.feature.settings.status.SogouStatusService"/>
+        <receiver android:name="com.sogou.imskit.feature.settings.AutoUpgradeReceiver"/>
+        <receiver android:name="com.sogou.imskit.feature.settings.internet.notify.NetNotifyReceiver"/>
+        <receiver android:name="com.sogou.imskit.feature.settings.UpgradeTip" android:process=":remote"/>
+        <receiver android:name="com.sogou.imskit.feature.settings.status.CheckSogouIMStatusReceiver"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou" android:enabled="true" android:exported="false" android:name="com.sogou.imskit.feature.settings.SogouContentProvider"/>
+        <activity android:excludeFromRecents="true" android:label="@string/en9" android:launchMode="singleTop" android:name="com.sogou.imskit.feature.settings.ImeSwitchSettingActivity" android:taskAffinity="com.sohu.inputmethod.settings.ImeSwitchSettingActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/emy" android:name="com.sogou.imskit.feature.settings.activity.HardKeyboardSettingActivity" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"/>
+        <service android:name="com.sogou.imskit.feature.settings.ui.NotifyProgressService"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/emy" android:name="com.sogou.imskit.feature.settings.hardkeyboard.HKBPageTurnSettingActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleTask" android:name="com.sohu.inputmethod.sogou.SogouIMESettingsLauncher" android:theme="@style/sh">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/duk" android:name="com.sohu.inputmethod.sogou.SogouIMESettings">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="singleTop" android:name="com.sohu.inputmethod.sogou.cooperation.SogouIMECooperationWebView" android:process="sogou.mobile.explorer.hotwords" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.multimedia.MultimediaSettingActivity"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.zxing.CaptureActivity" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:icon="@drawable/a93" android:label="@string/dkf" android:name="com.sohu.inputmethod.zxing.scanpic.ScanPicActivity" android:windowSoftInputMode="stateAlwaysHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.inputmethod.navigation.NewTransferActivity" android:theme="@style/sh">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:name="com.sohu.inputmethod.wallpaper.SogouWallpaperPreviewActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <service android:exported="false" android:name="com.sogou.passportsdk.service.PassportService">
+            <intent-filter>
+                <action android:name="com.sogou.passport.service.aidl"/>
+            </intent-filter>
+        </service>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.WebViewLoginActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.RegistActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.FindPasswordActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.LoginActivity" android:screenOrientation="portrait" android:theme="@style/rf" android:windowSoftInputMode="stateVisible|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.SSOActivity" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.SgWebViewLoginActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.tencent.connect.common.AssistActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:excludeFromRecents="true" android:exported="true" android:launchMode="singleTask" android:name="com.tencent.tauth.AuthActivity" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="tencent100294784"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.QQAssistActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.WeiboAssistActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.WeiboShareAssistActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.AccountCenterActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden|adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.AccountCenterAssistActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden|adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sina.weibo.sdk.component.WeiboSdkBrowser" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.xiaomi.account.openauth.AuthorizeActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <meta-data android:name="sg_passport_sdk_version" android:value="1.4"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:launchMode="standard" android:name="com.sogou.permission.RequestPermissionActivity" android:taskAffinity="com.sohu.inputmethod.requestpermission" android:theme="@style/qs" android:windowSoftInputMode="stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <service android:name="com.sogou.userguide.SettingGuideService"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.passportsdk.activity.SogouWBAssistActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <service android:exported="false" android:name="com.sohu.inputmethod.crossplatform.internet.MessageService"/>
+        <receiver android:name="base.sogou.mobile.hotwordsbase.basefunction.notification.PromoteNotificationMsgReceiver"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="false" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.basefunction.HotwordsBaseFunctionInsidePageActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.inside.browser.base" android:theme="@style/ep" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="false" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.minibrowser.HotwordsBaseMiniDialogActivity" android:process="sogou.mobile.explorer.hotwords" android:taskAffinity="sogou.mobile.explorer.hotwords.miniwebview.base" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.basefunction.HotwordsBaseFunctionNormalPageActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.sdk.webview.base" android:theme="@style/ep" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="false" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.basefunction.HotwordsBaseUserCenterPageActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.sdk.webview.base" android:theme="@style/ep" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.basefunction.HotwordsBaseSimplePageActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.sdk.webview.base" android:theme="@style/ep" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="false" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.basefunction.SpecialExplorerActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.sdk.webview.base" android:theme="@style/ep" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="false" android:exported="false" android:icon="@drawable/am7" android:label="@string/du8" android:launchMode="standard" android:name="base.sogou.mobile.hotwordsbase.basefunction.HotwordsBaseSettingsActivity" android:noHistory="true" android:process="sogou.mobile.explorer.hotwords" android:taskAffinity="sogou.mobile.explorer.hotwords.settings.base"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="false" android:exported="false" android:hardwareAccelerated="true" android:icon="@drawable/am7" android:label="@string/du8" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.common.HotwordsDisplayWebViewActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.base" android:theme="@style/ep" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="false" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.minibrowser.HotwordsBaseMiniDialogForLingXiActivity" android:process="sogou.mobile.explorer.hotwords" android:taskAffinity="sogou.mobile.explorer.hotwords.miniwebview.base" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="false" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.minibrowser.HotwordsBaseMiniDialogFullScreenActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.miniwebview.base" android:theme="@style/mi" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.minibrowser.HotwordsFullScreenBaseActivity" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.miniwebview.base" android:theme="@style/mr" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="false" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.minibrowser.HotwordsBaseMiniDialogNewActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.miniwebview.base" android:theme="@style/mi" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="false" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.minibrowser.HotwordsBaseMiniProgramActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:taskAffinity="sogou.mobile.explorer.hotwords.miniwebview.base" android:theme="@style/mi" android:windowSoftInputMode="adjustPan"/>
+        <service android:exported="true" android:name="base.sogou.mobile.service.ExplorerCallbackService" android:process="sogou.mobile.explorer.hotwords" android:taskAffinity="sogou.mobile.explorer.hotwords.miniwebview.base"/>
+        <service android:exported="true" android:name="base.sogou.mobile.service.HomeProcessExplorerCallbackService" android:process=":home"/>
+        <meta-data android:name="QBSDKAppKey" android:value="ACR8D+367NCAy7ZECvRBVmMC"/>
+        <meta-data android:name="SOGOUPLUS_APPID" android:value="2003"/>
+        <meta-data android:name="com.huawei.hms.version" android:value="2.6.3"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.sogouzxing.result.URLResultActivity"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.sogouzxing.result.ZxingResultActivity"/>
+        <activity android:configChanges="orientation|screenSize" android:name="com.sogou.pay.sdk.wechat.WechatAssistActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sohu.inputmethod.crossplatform.ConnectPCAvtivity" android:taskAffinity="com.sogou.crossplatform" android:theme="@style/fa"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sohu.inputmethod.crossplatform.CrossPlatformInputActivity" android:taskAffinity="com.sogou.crossplatform" android:theme="@style/fa"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.foreigninput.views.UpdateLanguageActivity" android:screenOrientation="portrait" android:taskAffinity="com.sohu.inputmethod.foreigninput.views.UpdateLanguageActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.wakeup.notification.NotificationWakeupActivity" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugMainActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugCrashActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugInfoActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugUploadActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugObjectActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugLogActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugMemoryActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugDexActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugThreadActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.debug.DebugVoiceEvaluateActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugNetSwitchActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.settings.internet.hotfix.DebugHotFixActivity">
+            <intent-filter>
+                <action android:name="com.sogou.hotfix.status"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugSwitchActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.debug.DebugSCrashActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.debug.DebugTinkerActivity"/>
+        <service android:name="com.sohu.inputmethod.sogou.leakanalysis.LeakUploadService"/>
+        <meta-data android:name="android.max_aspect" android:value="2.2"/>
+        <meta-data android:name="SOGOUPLUS_CHANNEL" android:value="default"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.expression.ExpressionListActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.expression.ExpressionRankActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.expression.HotSingleListActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.expression.HotDetailActivity" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.bigdata.test.LocalTaskTestActivity" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.bigdata.test.TaskTestActivity" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sohu.inputmethod.account.AccountActivity" android:screenOrientation="portrait" android:theme="@style/ku"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTask" android:name="com.sohu.inputmethod.voiceinput.accessories.OfflineSettingActivity" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTask" android:name="com.sohu.inputmethod.voiceinput.accessories.VoicePuncSettingActivity" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <receiver android:name="com.sohu.inputmethod.internet.networkmanager.nano.PushNotificationParser$PushNotiReceiver"/>
+        <activity android:name="com.sogou.passportsdk.activity.QQShareAssistActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.sogou.theme.adapter.TestActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.expressionplugin.expression.ExpressionTransferActivity" android:theme="@style/sh">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.expressionplugin.expression.QQExpressionActivity" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:exported="true" android:name="com.sdk.doutu.ui.activity.ExportedLaunchActivity" android:process=":home">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.expression" android:path="/search" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DtMainActivity" android:process=":home" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustNothing"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.expression.TglAddTextActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustNothing"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.expression.TugelePicDetailsActivity" android:process=":home" android:theme="@style/ke"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.expression.TugeleMoreExpressionActivity" android:process=":home" android:theme="@style/kd"/>
+        <activity android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sdk.doutu.expression.TugeleExpressionDetailsActivity" android:process=":home" android:theme="@style/ke"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.OfficialExpPackageDetailActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.IndexActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.SearchActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateAlwaysHidden|adjustNothing"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.RecentUsedActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.CollectActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.MyWorksActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.ShowWebviewActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.SelfExpPackageDetailsActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateHidden|adjustResize"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity1" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateHidden|adjustResize"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity4" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateHidden|adjustResize"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity5" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateAlwaysHidden|adjustNothing"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity6" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateAlwaysHidden|adjustNothing"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity7" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateHidden|adjustResize"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity8" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateHidden|adjustResize"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity9" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustNothing"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity10" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustNothing"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity2" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateHidden"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DTActivity3" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateHidden"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.DetailFirstCategoryActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="true" android:name="com.sdk.doutu.ui.activity.BiaoqingRankActivity" android:process=":home" android:theme="@style/kd" android:windowSoftInputMode="stateHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize" android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sdk.doutu.ui.activity.MainExpressionActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.author.AuthorEntranceActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.author.AuthorFollowActivity" android:process=":home" android:theme="@style/mh"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.author.AuthorMoreExpressionActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/sh"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.author.AuthorMoreSymbolActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/sh"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="standard" android:name="com.sogou.upgrade.ShiplyUpgradeDialogActivity" android:taskAffinity="com.sohu.inputmethod.settings.internet.upgrade" android:theme="@style/sr" android:windowSoftInputMode="stateHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="standard" android:name="com.sogou.upgrade.ShiplyUpgradeDownloadActivity" android:process=":home" android:theme="@style/sq" android:windowSoftInputMode="stateHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleInstance" android:name="com.sogou.upgrade.PublicDialogTokenActivity" android:theme="@style/qs" android:windowSoftInputMode="stateHidden"/>
+        <receiver android:name="com.sogou.upgrade.ShiplyUpgradeReceiver"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.airecord.voicetranslate.VoiceTranslateActivity" android:screenOrientation="portrait" android:taskAffinity="com.sohu.inputmethod.sogou.voicetranslate.task" android:theme="@style/fa"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.airecord.voicetranslate.LanguageActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTask" android:name="com.sogou.ocrplugin.CameraIdentifyActivity" android:screenOrientation="portrait" android:taskAffinity="com.sohu.inputmethod.sogou.ocr.task" android:theme="@style/ml">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.ocrplugin.OcrPhotoIdentifyResultActivity" android:screenOrientation="portrait" android:taskAffinity="com.sohu.inputmethod.sogou.ocr.task" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.ocrplugin.OcrTranslateResultActivity" android:screenOrientation="portrait" android:taskAffinity="com.sohu.inputmethod.sogou.ocr.task">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.customphrase.app.CustomPhraseSetting" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|navigation|orientation|screenLayout|screenSize" android:excludeFromRecents="true" android:name="com.sogou.customphrase.app.manager.CustomPhraseGroupListActivity" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sogou.clipboard.setting.ClipboardSettingActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.copytranslate.CopyTranslateSettingActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.copytranslate.CopyTranslateResultActivity" android:taskAffinity="com.sogou.copyautotranslate" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.input.satisfaction.debug.DebugSatisfactionInfoActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.input.satisfaction.view.TuxWebActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.context.PlatformTransferActivity" android:theme="@style/sh">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.inputmethod.navigation.SogouDeliverActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="sogouinput"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="file"/>
+                <data android:pathPattern=".*\\.ssf"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.ssf"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.ssf"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="file"/>
+                <data android:pathPattern=".*\\.sge"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.sge"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.sge"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="file"/>
+                <data android:pathPattern=".*\\.sga"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.sga"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.sga"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="file"/>
+                <data android:pathPattern=".*\\.scel"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:host="*"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.scel"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="com.sogou.sogouinput"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="com.sogou.input"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="com.sogou.sginput"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.inputmethod.navigation.UniRouteActivity" android:process=":home">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sogou.sogouinput" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <service android:exported="true" android:name="com.sogou.explorer.ExplorerCommunicateService"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTask" android:name="com.sogou.explorer.SogouExplorerActivity" android:taskAffinity="sogou.mobile.explorer.hotwords.sdk.webview.share" android:theme="@android:style/Theme.Translucent" android:windowSoftInputMode="adjustPan">
+            <intent-filter>
+                <action android:name="com.sogou.explorer.action.share"/>
+                <action android:name="com.sogou.explorer.action.download.expression"/>
+                <action android:name="com.sogou.explorer.action.show.theme.preview"/>
+                <action android:name="com.sogou.explorer.action.show.font.detail"/>
+                <action android:name="com.sogou.explorer.action.show.exp.preview"/>
+                <action android:name="com.sogou.explorer.action.account.logout"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sohu.inputmethod.dict.CellDictCateListActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTask" android:name="com.sohu.inputmethod.dict.LBSDictProActivity" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.home.HomeCellDictActivity" android:screenOrientation="portrait"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.score.box.DrawGiftActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.inputmethod.score.homepage.MoreWelfareActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@android:style/Theme.Light.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.morewelfare" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.score.box.AddressDetailActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.inputmethod.score.homepage.ScoreCenterHomepageActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@android:style/Theme.Light.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.scorecenter" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.inputmethod.score.userinfo.EditAddressActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@android:style/Theme.Light.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.addressdetail" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="com.sogou.inputmethod.score.homepage.TaskCenterActivity" android:process=":home" android:screenOrientation="portrait" android:taskAffinity="com.sogou.inputmethod.score.homepage" android:theme="@style/kz"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.keyboard.ai.debug.AiDebugActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.smartcandidate.widget.SmartDeeplinkActivity" android:taskAffinity="com.sohu.inputmethod.sogou.deeplink" android:theme="@style/sh">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="standard" android:name="com.sogou.feature.shortcut.ShortCutDialogAcitvity" android:theme="@style/ez" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sogou.feature.shortcut.ShortcutTransferActivity" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.feature.shortcut.TypingExperienceActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateVisible|adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.feature.shortcut.UserGuideExperienceActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateVisible|adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.debug.DebugBlockActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.debug.DebugLocationActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="true" android:icon="@drawable/logo" android:label="@string/duk" android:launchMode="singleTask" android:name="com.sohu.inputmethod.sogou.SogouIMELauncher" android:theme="@style/sh">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity-alias android:configChanges="keyboardHidden|orientation" android:enabled="false" android:excludeFromRecents="true" android:exported="true" android:icon="@drawable/logo" android:label="@string/duk" android:launchMode="singleTask" android:name="com.sohu.inputmethod.sogou.SogouIMEAliasLauncher" android:targetActivity="com.sohu.inputmethod.sogou.SogouIMELauncher" android:theme="@style/sh">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.debug.DebugVoiceFailActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleInstance" android:name="com.sohu.inputmethod.sogou.VoiceRequestPermissionActivity" android:theme="@style/qs" android:windowSoftInputMode="stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <service android:enabled="true" android:exported="true" android:label="@string/ak" android:name="com.sohu.inputmethod.flx.quicktype.QuickAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/a"/>
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+        </service>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleTask" android:name="com.sogou.userguide.UserGuideActivity" android:screenOrientation="portrait" android:theme="@style/sh"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:launchMode="singleInstance" android:name="com.sogou.userguide.LottieGuideActivity" android:theme="@style/qt" android:windowSoftInputMode="stateHidden"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/dbr" android:name="com.sogou.userguide.PrivacyDetailActivity" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="com.sogou.privacy_detail"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/epn" android:launchMode="singleTask" android:name="com.sogou.userguide.SettingGuideActivity" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:name="com.sogou.userguide.kuikly.NewUserGuideKuiklyActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:name="com.sogou.userguide.kuikly.UserGuideKuiklyActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:name="com.sogou.bu.kuikly.SogouKuiklyActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:name="com.sogou.bu.kuikly.SogouKuiklyKeyboardActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:name="com.sogou.bu.kuikly.dynamic.SogouDynamicHomeActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:name="com.sogou.bu.kuikly.dynamic.SogouDynamicKeyboardActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.kuikly.utils.SchemeTransferActivity" android:taskAffinity="com.sohu.inputmethod.sogou.deeplink" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:label="@string/axd" android:name="com.sogou.sysservice.OcrServiceActivity" android:theme="@android:style/Theme.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
+        </activity>
+        <service android:exported="true" android:icon="@drawable/cda" android:label="@string/axd" android:name="com.sogou.sysservice.OcrQuickSettingService" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+        <receiver android:exported="true" android:name="com.sogou.sysservice.OcrWidgetProvider">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/i"/>
+        </receiver>
+        <provider android:authorities="com.sohu.inputmethod.sogou.userdict.export" android:exported="true" android:name="com.sogou.imskit.feature.lib.dict.export.UserDictExportProvider"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.imskit.feature.lib.dict.export.DictExportHandshakeActivity" android:noHistory="true" android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
+        <meta-data android:name="com.coloros.ocs.hyper.AUTH_CODE" android:value="ATBFAiAbRtxCTOmanYhLoXOvMEXxVlE0/dCVKJ64pyojhIp1DQIhAI/0ycthhZWPg/TrYEu8TTVU1PL1CcLfSWD0zTfN6PrhahwoHEAAAAA="/>
+        <meta-data android:name="com.oplus.ocs.sysresource.AUTH_CODE" android:value="ATBEAiAiwES7VSrmK/L+D9AlzoImApHK2tnD8o1x3CCwg70r7QIgfEMav5ceiPsk3Q/SsSSnF9SeVq1+n4e39inuKTb7gFFyKyDCgAAAAA=="/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.gift.GiftDetailActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:name="com.sohu.inputmethod.sogou.gift.MyGiftActivity" android:process=":home" android:screenOrientation="portrait" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|uiMode|screenSize" android:excludeFromRecents="true" android:name="com.sogou.home.common.ui.storelist.HalfScreenStoreListActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/si" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.commercialnotification.NotificationHandlerActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sohu.inputmethod.commercialnotification.NotificationSettingActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <activity android:exported="true" android:multiprocess="true" android:name="base.sogou.mobile.hotwordsbase.utils.ExplorerTransferActivity" android:theme="@android:style/Theme.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:host="com.sohu.sogou.explorer" android:scheme="sogou"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.basefunction.CleanModeExplorerActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:theme="@style/ep" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:launchMode="standard" android:name="base.sogou.mobile.hotwordsbase.basefunction.CleanModeExplorerStandardActivity" android:process="sogou.mobile.explorer.hotwords" android:screenOrientation="portrait" android:theme="@style/ep" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.basefunction.HomeProcessExplorerActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/ep" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:launchMode="singleTask" android:name="base.sogou.mobile.hotwordsbase.basefunction.MainProcessExplorerActivity" android:screenOrientation="portrait" android:theme="@style/ep" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:launchMode="standard" android:name="base.sogou.mobile.hotwordsbase.basefunction.HomeProcessExplorerStandardActivity" android:process=":home" android:screenOrientation="portrait" android:theme="@style/ep" android:windowSoftInputMode="adjustResize"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:launchMode="standard" android:name="base.sogou.mobile.hotwordsbase.basefunction.MainProcessExplorerStandardActivity" android:screenOrientation="portrait" android:theme="@style/ep" android:windowSoftInputMode="adjustResize"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.fileprovider" android:exported="false" android:grantUriPermissions="true" android:name="com.sogou.imskit.feature.lib.tangram.common.CustomProvider">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/g"/>
+        </provider>
+        <activity android:configChanges="navigation|orientation|screenLayout|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTop" android:name="com.sogou.imskit.feature.lib.tangram.tag.SimpleExplorerActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.imskit.feature.lib.tangram.jump.AmsJumpActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustPan"/>
+        <service android:name="com.sogou.imskit.feature.lib.tangram.jump.AmsService" android:process=":home"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.inputmethod.pay.midas.MidasTestActivity" android:process=":home"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:name="com.tencent.midas.proxyactivity.APMidasPayProxyActivity" android:process=":midasPay" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:exported="true" android:name="com.tencent.midas.wx.APMidasWXPayActivity" android:process=":midasPay" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:exported="true" android:launchMode="singleTop" android:name="com.tencent.midas.qq.APMidasQQWalletActivity" android:process=":midasPay" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="qwallet100703379"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:name="com.tencent.midas.jsbridge.APWebJSBridgeActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <activity android:exported="true" android:label="IM SDK Demo" android:name="com.sogou.imskit.feature.lib.mpnetbase.IMDemoActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleInstance" android:name="com.sogou.inputmethod.lib_share.SogouIMEShareActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustPan"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:launchMode="singleInstance" android:name="com.sogou.inputmethod.lib_share.QQShareActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.sogou.imskit.feature.lib.imagetools.imagepreview.activity.ImagePreviewActivity" android:process=":home" android:theme="@style/l7"/>
+        <activity android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.sogou.imskit.feature.lib.imagetools.imageselector.PreviewActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:multiprocess="true" android:name="com.sogou.imskit.feature.lib.imagetools.imageselector.FileSelectProxyActivity" android:screenOrientation="portrait" android:theme="@style/kz"/>
+        <activity android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.sogou.imskit.feature.lib.imagetools.imageselector.ImageFloderActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.sogou.imskit.feature.lib.imagetools.imageselector.ImageSelectorActivity" android:process=":home" android:screenOrientation="portrait"/>
+        <activity android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize" android:multiprocess="true" android:name="com.sogou.imskit.feature.lib.imagetools.imagecroper.activity.ImageCroperActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.sogou.imskit.feature.lib.imagetools.imageselector.SystemAlbumTransferActivity" android:theme="@style/sh"/>
+        <activity android:configChanges="orientation|screenSize" android:excludeFromRecents="true" android:launchMode="singleInstance" android:name="com.sogou.bu.permission.dialog.PermissionDialogActivity" android:theme="@android:style/Theme.Translucent" android:windowSoftInputMode="stateHidden"/>
+        <activity android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sogou.bu.permission.bridge.BridgeActivity" android:taskAffinity="com.sogou.bu.permission" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:excludeFromRecents="true" android:name="com.sogou.bu.permission.bridge.ClearTopActivity" android:taskAffinity="com.sogou.bu.permission" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.lib.common.permission.InstallApkPermissionActiviity" android:screenOrientation="portrait"/>
+        <activity android:name="com.sogou.bu.debug.SendNetworkInfoActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/eof" android:name="com.sogou.bu.debug.NetworkDiagnosticsActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="@string/eog" android:name="com.sogou.bu.debug.NetworkMonitorActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.debug.DebugLaunchActivity"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="热修复验证" android:name="com.sogou.bu.debug.DebugHotFixActivity">
+            <intent-filter>
+                <action android:name="com.sogou.hotfix.status"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <service android:name="com.sogou.theme.install.SkinInstallService"/>
+        <service android:name="com.lib.ac.ACService" android:process=":ac_checker"/>
+        <activity android:configChanges="touchscreen|keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleTask" android:name="com.tencent.qqlive.modules.vb.tips.impl.internal.tips.TipsRouterActivity" android:screenOrientation="behind" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <data android:host="com.sohu.inputmethod.sogou" android:scheme="tips"/>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <activity android:configChanges="touchscreen|keyboard|keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleTask" android:name="com.tencent.qqlive.modules.vb.tips.impl.internal.tips.QbPushDispatchActivity" android:screenOrientation="behind" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <action android:name="com.sogou.MTT_RECEIVE_PUSH"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <meta-data android:name="com.huawei.hms.client.appid" android:value="1002682"/>
+        <meta-data android:name="com.sohu.inputmethod.sogou.app_id.xiaomi" android:value="\2882303761517128751"/>
+        <meta-data android:name="com.sohu.inputmethod.sogou.app_key.xiaomi" android:value="\5441712841751"/>
+        <meta-data android:name="com.sohu.inputmethod.sogou.app_key.oppo" android:value="86fmJU54bP8gsksggCs8W0OW8"/>
+        <meta-data android:name="com.sohu.inputmethod.sogou.app_secret.oppo" android:value="c78C7BE92b5a0143Cb21878F73b2dce5"/>
+        <meta-data android:name="com.hihonor.push.app_id" android:value="104420769"/>
+        <service android:exported="false" android:name="com.tencent.qqlive.modules.vb.tips.impl.internal.tips.thirdpush.hw.TipsHmsMessageService">
+            <intent-filter>
+                <action android:name="com.huawei.push.action.MESSAGING_EVENT"/>
+            </intent-filter>
+        </service>
+        <service android:exported="false" android:name="com.tencent.qqlive.modules.vb.tips.impl.internal.tips.thirdpush.hw.TipsHonorMessageService">
+            <intent-filter>
+                <action android:name="com.hihonor.push.action.MESSAGING_EVENT"/>
+            </intent-filter>
+        </service>
+        <receiver android:exported="true" android:name="com.tencent.qqlive.modules.vb.tips.impl.internal.tips.thirdpush.ThirdPushMiMessageReceiver">
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.RECEIVE_MESSAGE"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.MESSAGE_ARRIVED"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.ERROR"/>
+            </intent-filter>
+        </receiver>
+        <receiver android:exported="false" android:name="com.tencent.qqlive.modules.vb.tips.impl.internal.tips.thirdpush.ThirdPushVivoMessageReceiver">
+            <intent-filter>
+                <action android:name="com.vivo.pushclient.action.RECEIVE"/>
+            </intent-filter>
+        </receiver>
+        <receiver android:exported="false" android:name="com.tencent.qqlive.modules.vb.tips.impl.internal.tips.TipsMessageReceiver">
+            <intent-filter>
+                <action android:name="com.tencent.android.tips.action.THIRD_PUSH_MESSAGE"/>
+                <action android:name="com.tencent.android.tips.action.FEEDBACK"/>
+                <action android:name="com.tencent.android.tips.action.MQTT_PUSH_MESSAGE"/>
+            </intent-filter>
+        </receiver>
+        <receiver android:exported="false" android:name="com.tencent.qqlive.modules.vb.tips.impl.internal.tips.qb.QbPushReceiver">
+            <intent-filter>
+                <action android:name="com.tencent.android.tips.action.QB_FEEDBACK"/>
+            </intent-filter>
+        </receiver>
+        <service android:exported="true" android:name="com.vivo.push.sdk.service.CommandClientService" android:permission="com.push.permission.UPSTAGESERVICE"/>
+        <activity android:exported="false" android:name="com.vivo.push.sdk.LinkProxyClientActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <meta-data android:name="sdk_version_vivo" android:value="486"/>
+        <meta-data android:name="local_iv" android:value="MzMsMzQsMzUsMzYsMzcsMzgsMzksNDAsNDEsMzIsMzgsMzcsMzYsMzUsMzQsMzMsI0AzNCwzMiwzMywzNywzMywzNCwzMiwzMywzMywzMywzNCw0MSwzNSwzNSwzMiwzMiwjQDMzLDM0LDM1LDM2LDM3LDM4LDM5LDQwLDQxLDMyLDM4LDM3LDMzLDM1LDM0LDMzLCNAMzQsMzIsMzMsMzcsMzMsMzQsMzIsMzMsMzMsMzMsMzQsNDEsMzUsMzIsMzIsMzI"/>
+        <meta-data android:name="com.vivo.push.api_key" android:value="0cfa646a-9da4-4ff7-b9ae-ae77a2391edf"/>
+        <meta-data android:name="com.vivo.push.app_id" android:value="17166"/>
+        <meta-data android:name="com.sohu.inputmethod.sogou.app_user_id.vivo" android:value=""/>
+        <meta-data android:name="com.sohu.inputmethod.sogou.tips_channel_id" android:value="\2"/>
+        <meta-data android:name="com.sohu.inputmethod.sogou.tips_scheme_release" android:value="api.pushproxy.ime.local"/>
+        <meta-data android:name="com.sohu.inputmethod.sogou.tips_scheme_debug" android:value="api.pushproxy.ime.local"/>
+        <receiver android:name="com.sogou.inputmethod.beacon.BeaconDelayReceiver"/>
+        <receiver android:exported="false" android:name="com.sogou.base.permission.bridge.BridgeReceiver">
+            <intent-filter>
+                <action android:name="com.sogou.permission_action"/>
+            </intent-filter>
+        </receiver>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.sogou.bu.channel.DebugChannelActivity"/>
+        <receiver android:name="com.sogou.base.stimer.STimerReceiver"/>
+        <service android:name="com.sogou.bu.networktrick.NetworkTrickForegroundService"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.androidtool.ShortCutProxyActivity" android:screenOrientation="unspecified" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="singleTask" android:multiprocess="true" android:name="com.sogou.base.plugin.PluginLoadingActivity" android:screenOrientation="portrait" android:theme="@style/g4"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="singleTask" android:multiprocess="true" android:name="com.sogou.base.plugin.PluginLoadingActivityFailed" android:screenOrientation="portrait" android:theme="@style/g4"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="singleTask" android:multiprocess="true" android:name="com.sogou.base.plugin.TestActivity" android:screenOrientation="portrait" android:theme="@style/g4"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="false" android:label="热修复调试页面" android:name="com.sogou.base.hotfix.HotFixDebugActivity" android:screenOrientation="portrait"/>
+        <receiver android:name="com.sogou.lib.common.notification.NotificationServiceImpl$NotificationReceiver"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:name="com.sogou.lib.common.share.ShareActivity" android:noHistory="true" android:taskAffinity="com.sohu.inputmethod.requestpermission" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:name="com.tencent.upgrade.ui.UpgradeDialogActivity" android:theme="@style/ss"/>
+        <activity android:name="com.tencent.upgrade.ui.UpgradeActiveActivity"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.UpdateFileProvider" android:exported="false" android:grantUriPermissions="true" android:name="com.tencent.upgrade.download.UpdateFileProvider">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/n"/>
+        </provider>
+        <provider android:authorities="com.sohu.inputmethod.sogou.loader.p.mainN1" android:exported="false" android:name="com.qihoo360.replugin.component.process.ProcessPitProviderUI"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.Plugin.NP.UIP" android:exported="false" android:name="com.qihoo360.replugin.component.provider.PluginPitProviderUI"/>
+        <service android:name="com.qihoo360.replugin.component.service.server.PluginPitServiceUI"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.loader.p.pip" android:exported="false" android:name="com.qihoo360.replugin.packages.PluginFastInstallProvider"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true" android:exported="true" android:name="com.sogou.replugin.ShortcutProxyActivity" android:screenOrientation="unspecified" android:theme="@android:style/Theme.Translucent"/>
+        <service android:exported="false" android:name="com.tencent.rfix.lib.engine.TinkerResultService" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <service android:enabled="true" android:exported="false" android:name="com.tencent.tinker.lib.service.TinkerPatchForeService" android:process=":patch"/>
+        <service android:exported="false" android:name="com.tencent.tinker.lib.service.TinkerPatchService" android:permission="android.permission.BIND_JOB_SERVICE" android:process=":patch"/>
+        <service android:exported="false" android:name="com.tencent.tinker.lib.service.TinkerPatchService$InnerService" android:process=":patch"/>
+        <service android:exported="false" android:name="com.tencent.tinker.lib.service.DefaultTinkerResultService" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_00"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_01"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_02"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_03"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_04"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_05"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_06"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_07"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_08"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_09"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_00_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_01_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$STDStub_02_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_00"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_01"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_02"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_03"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_04"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_05"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_06"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_07"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_08"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_09"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_00_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_01_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:launchMode="singleTop" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTStub_02_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_00"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_01"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_02"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_03"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_04"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_05"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_06"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_07"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_08"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_09"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_00_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_01_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:launchMode="singleTask" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SGTKStub_02_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_00"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_01"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_02"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_03"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_04"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_05"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_06"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_07"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_08"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_09"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_00_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_01_T" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:launchMode="singleInstance" android:name="com.tencent.tinker.loader.hotplug.ActivityStubs$SIStub_02_T" android:theme="@android:style/Theme.Translucent"/>
+        <meta-data android:name="tinker_version" android:value="1.9.14.20(RFix)"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.dt.ipc.DTMainProcessContentProvider" android:enabled="true" android:exported="false" android:name="com.tencent.qqlive.module.videoreport.provider.DTMainProcessContentProvider"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.lifecycle-process" android:exported="false" android:multiprocess="true" android:name="androidx.lifecycle.ProcessLifecycleOwnerInitializer"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.rmonitor-installer" android:exported="false" android:name="com.tencent.rmonitor.launch.AppLaunchMonitorInstaller"/>
+        <receiver android:exported="false" android:name="com.tencent.rmonitor.natmem.NatMemReceiver">
+            <intent-filter>
+                <action android:name="com.tencent.rmonitor.natmem.USAGE_DUMP"/>
+                <action android:name="com.tencent.rmonitor.natmem.LEAK_DUMP"/>
+            </intent-filter>
+        </receiver>
+        <provider android:authorities="com.sohu.inputmethod.sogou.androidx-startup" android:exported="false" android:name="androidx.startup.InitializationProvider">
+            <meta-data android:name="androidx.profileinstaller.ProfileInstallerInitializer" android:value="androidx.startup"/>
+        </provider>
+        <receiver android:directBootAware="false" android:enabled="true" android:exported="true" android:name="androidx.profileinstaller.ProfileInstallReceiver" android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="androidx.profileinstaller.action.SKIP_FILE"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION"/>
+            </intent-filter>
+        </receiver>
+        <uses-library android:name="com.oppo.hyberboost.unit.sdk" android:required="false"/>
+        <activity android:configChanges="orientation|screenSize" android:exported="false" android:name="com.sina.weibo.sdk.web.WebActivity" android:windowSoftInputMode="adjustResize"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.fileprovider" android:exported="false" android:grantUriPermissions="true" android:name="com.sina.weibo.sdk.content.FileProvider">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/e"/>
+        </provider>
+        <activity android:configChanges="mcc|mnc|keyboardHidden|navigation|orientation|screenSize" android:name="com.bbk.account.oauth.activity.AuthorizeActivity" android:screenOrientation="portrait" android:theme="@style/lv"/>
+        <activity android:configChanges="mcc|mnc|locale|keyboardHidden|navigation|orientation|screenSize|layoutDirection" android:name="com.bbk.account.oauth.activity.PermissionActivity" android:theme="@style/f3"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:excludeFromRecents="true" android:launchMode="singleTask" android:name="com.sogou.passportsdk.permission.RequestActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:configChanges="uiMode|fontScale" android:excludeFromRecents="true" android:exported="false" android:name="com.huawei.hms.hwid.internal.ui.activity.HwIdSignInHubActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:excludeFromRecents="true" android:exported="false" android:name="com.huawei.hms.account.internal.ui.activity.AccountSignInHubActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <meta-data android:name="com.huawei.hms.client.service.name:hwid" android:value="hwid:6.7.0.300"/>
+        <meta-data android:name="com.huawei.hms.min_api_level:hwid:hwid" android:value="1"/>
+        <meta-data android:name="com.huawei.hms.min_api_level:hwid:account" android:value="13"/>
+        <activity android:multiprocess="true" android:name="com.sogou.stick.route.PluginToHostRouteActivity" android:taskAffinity="com.sogou.stick" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"/>
+        <activity android:name="com.sogou.stick.route.PluginToHostSecondaryRouteActivity" android:process=":home" android:taskAffinity="com.sogou.stick" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"/>
+        <activity android:name="com.sogou.stick.route.PluginToHostPayActivity" android:taskAffinity="com.sogou.stick" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"/>
+        <activity android:launchMode="singleTask" android:name="com.sogou.stick.route.BringStickTaskBackActivity" android:taskAffinity="com.sogou.stick" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"/>
+        <activity android:name="com.sogou.stick.route.ClearStickTaskActivity" android:process=":p2" android:taskAffinity="com.sogou.stick" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:exported="true" android:name="com.sogou.appcontainer.ImeEntranceActivity" android:process=":p2" android:taskAffinity="com.sogou.stick" android:theme="@style/hz"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:fitsSystemWindows="true" android:label="@string/dz1" android:launchMode="singleTask" android:name="com.sogou.teemo.translatepen.business.home.view.HomeActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:fitsSystemWindows="true" android:label="@string/dz1" android:name="com.sogou.teemo.translatepen.business.home.view.WebVersionActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.setting.view.FeedbackActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.help.HelpActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.home.view.MyInterestActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.share.ShareActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.share.PreviewActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.shorthand.view.ShorthandEditActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/i2" android:windowSoftInputMode="stateVisible|adjustResize"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.shorthand.view.PoiSearchActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.shorthand.view.ShorthandActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:launchMode="singleTask" android:name="com.sogou.teemo.translatepen.business.shorthand.view.LongRecordingActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:launchMode="singleTask" android:name="com.sogou.teemo.translatepen.business.shorthand.view.ShorthandDetailActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.filetrans.importoutermedia.pick.AudioImportingActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.filetrans.importoutermedia.ImportInstructionActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:name="com.sogou.teemo.translatepen.business.filetrans.importoutermedia.FileReceiverActivity" android:process=":p2" android:taskAffinity="com.sogou.stick" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"/>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.sogou.teemo.translatepen.business.pay.OrderConfirmActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.pay.OrderPayActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/i1" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.pay.OrderDetailActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.pay.ChooseDurationCardActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.pay.TransOrderPayResultActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.pay.PayActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.pay.PayResultActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.pay.LanguageSelectActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/i1" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.pay.FieldSelectActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/i1" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:fitsSystemWindows="true" android:name="com.sogou.teemo.translatepen.business.search.ui.SearchActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.pay.ActionHandledBrowserActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.shorthand.view.GlideLoaderActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.shorthand.view.ImagesActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:configChanges="keyboardHidden|orientation" android:name="com.sogou.teemo.translatepen.business.tag.LabelEditActivity" android:process=":p2" android:screenOrientation="portrait" android:taskAffinity="com.sogou.stick" android:theme="@style/hz" android:windowSoftInputMode="stateHidden|adjustPan"/>
+        <activity android:launchMode="singleTask" android:name="com.sogou.teemo.permission.PermissionBridgeActivity" android:process=":p2" android:taskAffinity="com.sogou.teemo.permission" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"/>
+        <service android:name="com.sogou.teemo.translatepen.NotificationService" android:process=":p2"/>
+        <service android:name="com.sogou.stick.route.HostFileReceiverService"/>
+        <meta-data android:name="haptic" android:value="1.0"/>
+        <meta-data android:name="miui_private_label" android:value="PRIVATE_V150"/>
+        <meta-data android:name="core" android:value="2.0"/>
+        <receiver android:directBootAware="true" android:exported="true" android:name="com.huawei.hms.support.api.push.PushMsgReceiver" android:permission="com.sohu.inputmethod.sogou.permission.PROCESS_PUSH_MSG">
+            <intent-filter>
+                <action android:name="com.huawei.intent.action.PUSH_DELAY_NOTIFY"/>
+                <action android:name="com.huawei.intent.action.PUSH"/>
+            </intent-filter>
+        </receiver>
+        <receiver android:directBootAware="true" android:exported="true" android:name="com.huawei.hms.support.api.push.PushReceiver" android:permission="com.sohu.inputmethod.sogou.permission.PROCESS_PUSH_MSG">
+            <intent-filter>
+                <action android:name="com.huawei.android.push.intent.REGISTRATION"/>
+                <action android:name="com.huawei.android.push.intent.RECEIVE"/>
+            </intent-filter>
+        </receiver>
+        <service android:directBootAware="true" android:enabled="true" android:exported="true" android:name="com.huawei.hms.support.api.push.service.HmsMsgService" android:process=":pushservice">
+            <intent-filter>
+                <action android:name="com.huawei.push.msg.NOTIFY_MSG"/>
+                <action android:name="com.huawei.push.msg.PASSBY_MSG"/>
+            </intent-filter>
+        </service>
+        <provider android:authorities="com.sohu.inputmethod.sogou.huawei.push.provider" android:exported="true" android:name="com.huawei.hms.support.api.push.PushProvider" android:readPermission="com.sohu.inputmethod.sogou.permission.PUSH_PROVIDER" android:writePermission="com.sohu.inputmethod.sogou.permission.PUSH_WRITE_PROVIDER"/>
+        <meta-data android:name="com.huawei.hms.client.service.name:push" android:value="push:6.5.0.300"/>
+        <meta-data android:name="com.huawei.hms.min_api_level:push:push" android:value="1"/>
+        <activity android:exported="false" android:name="com.huawei.hms.support.api.push.TransActivity"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.aaidinitprovider" android:exported="false" android:initOrder="500" android:name="com.huawei.hms.aaid.InitProvider"/>
+        <meta-data android:name="com.huawei.hms.client.service.name:opendevice" android:value="opendevice:6.3.0.305"/>
+        <meta-data android:name="com.huawei.hms.min_api_level:opendevice:push" android:value="1"/>
+        <meta-data android:name="com.huawei.hms.client.service.name:base" android:value="base:6.6.0.300"/>
+        <meta-data android:name="com.huawei.hms.min_api_level:base:hmscore" android:value="1"/>
+        <service android:exported="false" android:multiprocess="true" android:name="com.qq.e.comm.DownloadService"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:name="com.qq.e.tg.ADActivity"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:launchMode="singleTop" android:name="com.qq.e.tg.ADActivitySingleTop"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:name="com.qq.e.tg.WebAdActivity" android:process=":tangramweb"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:multiprocess="true" android:name="com.qq.e.tg.PortraitADActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:multiprocess="true" android:name="com.qq.e.tg.LandscapeADActivity" android:screenOrientation="landscape"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:multiprocess="true" android:name="com.qq.e.tg.RewardvideoPortraitADActivity" android:screenOrientation="portrait" android:theme="@android:style/Theme"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:multiprocess="true" android:name="com.qq.e.tg.TransPortraitADActivity" android:theme="@android:style/Theme.Translucent"/>
+        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:multiprocess="true" android:name="com.qq.e.tg.RewardvideoLandscapeADActivity" android:screenOrientation="landscape" android:theme="@android:style/Theme"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.ipsgame.downloadengine.service.DownloadService"/>
+        <meta-data android:name="availableLoaded" android:value="yes"/>
+        <activity android:configChanges="locale|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|layoutDirection|fontScale" android:excludeFromRecents="true" android:exported="false" android:hardwareAccelerated="true" android:name="com.huawei.hms.activity.BridgeActivity" android:screenOrientation="behind" android:theme="@style/ei">
+            <meta-data android:name="hwc-theme" android:value="androidhwext:style/Theme.Emui.Translucent"/>
+        </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:exported="false" android:name="com.huawei.hms.activity.EnableServiceActivity"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.AGCInitializeProvider" android:exported="false" android:name="com.huawei.agconnect.core.provider.AGConnectInitializeProvider"/>
+        <service android:exported="false" android:name="com.huawei.agconnect.core.ServiceDiscovery"/>
+        <receiver android:exported="true" android:name="com.hihonor.push.sdk.PushReceiver" android:permission="com.sohu.inputmethod.sogou.hihonor.permission.PROCESS_PUSH_MSG">
+            <intent-filter>
+                <action android:name="com.hihonor.push.action.REGISTRATION"/>
+                <action android:name="com.hihonor.push.action.RECEIVE"/>
+            </intent-filter>
+        </receiver>
+        <service android:exported="false" android:name="com.tencent.android.tpush.honor.HonorMessageService">
+            <intent-filter>
+                <action android:name="com.hihonor.push.action.MESSAGING_EVENT"/>
+            </intent-filter>
+        </service>
+        <provider android:authorities="com.sohu.inputmethod.sogou.hihonor.autoinitprovider" android:exported="false" android:initOrder="500" android:name="com.hihonor.push.sdk.init.AutoInitProvider"/>
+        <meta-data android:name="com.hihonor.push.sdk_version" android:value="6.0.3.102"/>
+        <activity android:enabled="true" android:exported="true" android:launchMode="singleInstance" android:name="com.xiaomi.mipush.sdk.NotificationClickedActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <service android:enabled="true" android:name="com.xiaomi.push.service.XMPushService" android:process=":pushservice"/>
+        <service android:enabled="true" android:exported="false" android:name="com.xiaomi.push.service.XMJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:process=":pushservice"/>
+        <service android:enabled="true" android:exported="true" android:name="com.xiaomi.mipush.sdk.PushMessageHandler"/>
+        <service android:enabled="true" android:name="com.xiaomi.mipush.sdk.MessageHandleService"/>
+        <receiver android:exported="true" android:name="com.xiaomi.push.service.receivers.NetworkStatusReceiver"/>
+        <receiver android:exported="false" android:name="com.xiaomi.push.service.receivers.PingReceiver" android:process=":pushservice">
+            <intent-filter>
+                <action android:name="com.xiaomi.push.PING_TIMER"/>
+            </intent-filter>
+        </receiver>
+        <receiver android:exported="true" android:name="com.tencent.android.mipush.XMPushMessageReceiver">
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.RECEIVE_MESSAGE"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.MESSAGE_ARRIVED"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.ERROR"/>
+            </intent-filter>
+        </receiver>
+        <meta-data android:name="com.vivo.push.support_monitor" android:value="1"/>
+        <service android:exported="true" android:name="com.heytap.msp.push.service.CompatibleDataMessageCallbackService" android:permission="com.coloros.mcs.permission.SEND_MCS_MESSAGE">
+            <intent-filter>
+                <action android:name="com.coloros.mcs.action.RECEIVE_MCS_MESSAGE"/>
+            </intent-filter>
+        </service>
+        <service android:exported="true" android:name="com.heytap.msp.push.service.DataMessageCallbackService" android:permission="com.heytap.mcs.permission.SEND_PUSH_MESSAGE">
+            <intent-filter>
+                <action android:name="com.heytap.mcs.action.RECEIVE_MCS_MESSAGE"/>
+                <action android:name="com.heytap.msp.push.RECEIVE_MCS_MESSAGE"/>
+            </intent-filter>
+        </service>
+        <meta-data android:name="PATCH_ID" android:value="id_1109181826"/>
+        <meta-data android:name="TINKER_ID" android:value="tinker_id_1109181826"/>
+        <meta-data android:name="com.hihonor.mcs.client.appid" android:value="104420769"/>
+        <meta-data android:name="com.hihonor.mcs.client.developerid" android:value="developerid=109999783197"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService0" android:process="com.sohu.inputmethod.status"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService1" android:process=":remote"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService2" android:process=":midasPay"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService3" android:process=":home"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService4" android:process=":ac_checker"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService5" android:process=":pushservice"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService6" android:process="sogou.mobile.explorer.hotwords"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService7" android:process=":p2"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService8" android:process=":tangramweb"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService9" android:process="com.sohu.inputmethod.sogou"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.stub.CommuStubService$CommuStubService10" android:process=":patch"/>
+        <service android:enabled="true" android:exported="false" android:name="com.sogou.remote.dispatcher.DispatcherService"/>
+        <provider android:authorities="com.sohu.inputmethod.sogou.sogou.remote.dispatcher" android:enabled="true" android:exported="false" android:name="com.sogou.remote.dispatcher.DispatcherProvider"/>
+    </application>
+</manifest>
