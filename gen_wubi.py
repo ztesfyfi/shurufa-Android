@@ -46,7 +46,7 @@ def parse(path):
 
 
 def keep_char(ch):
-    # 只保留 BMP 内的汉字，扩展区生僻字安卓大多显示成方框
+    # 保留 BMP CJK 扩展 A 与基本区；补充平面暂不纳入当前 char-based 索引。
     if len(ch) != 1:
         return False
     cp = ord(ch)
