@@ -600,7 +600,7 @@ public class SettingsActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_MIME_TYPES,
-                new String[]{"text/plain", "text/tab-separated-values", "text/*", "application/octet-stream"});
+                new String[]{"text/plain", "text/tab-separated-values", "text/yaml", "application/yaml", "application/x-yaml", "text/*", "application/octet-stream"});
         try {
             startActivityForResult(intent, REQ_IMPORT_WORDS);
         } catch (Exception e) {
