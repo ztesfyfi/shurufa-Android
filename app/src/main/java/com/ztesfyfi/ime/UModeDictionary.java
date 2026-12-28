@@ -40,6 +40,16 @@ final class UModeDictionary {
                 }
                 bucket.add(entry);
             }
+            // 词库启动时只排序一次。输入过程中按已排序桶扫描，避免每次按键
+            // 都重新对精确码和前缀候选排序。
+            for (List<Dictionary.Entry> bucket : result.buckets.values()) {
+                bucket.sort((a, b) -> {
+                    int byWeight = Integer.compare(b.weight, a.weight);
+                    if (byWeight != 0) return byWeight;
+                    int byWord = a.word.compareTo(b.word);
+                    return byWord != 0 ? byWord : a.code.compareTo(b.code);
+                });
+            }
         } catch (Exception ignored) {
             // Missing asset leaves U mode safely empty; normal pinyin remains available.
         }
@@ -53,12 +63,12 @@ final class UModeDictionary {
         if (bucket == null) return out;
         List<Dictionary.Entry> exact = new ArrayList<>();
         List<Dictionary.Entry> prefix = new ArrayList<>();
+        // Each bucket is already sorted by weight, so both result lists inherit
+        // ranking order and need no per-keystroke sort.
         for (Dictionary.Entry entry : bucket) {
             if (entry.code.equals(input)) exact.add(entry);
             else if (entry.code.startsWith(input)) prefix.add(entry);
         }
-        exact.sort((a, b) -> Integer.compare(b.weight, a.weight));
-        prefix.sort((a, b) -> Integer.compare(b.weight, a.weight));
         for (Dictionary.Entry entry : exact) {
             if (out.size() >= 240) break;
             out.add(entry);
