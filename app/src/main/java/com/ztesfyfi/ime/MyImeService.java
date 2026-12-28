@@ -2991,8 +2991,12 @@ public class MyImeService extends InputMethodService {
             if (morePageIndex > 0) { morePageIndex--; buildKeyboard(); }
         });
         prev.setEnabled(morePageIndex > 0);
-        TextView status = text((morePageIndex + 1) + " / " + pageCount
-                + "（共 " + hits.size() + " 个）", 13, cText, false);
+        TextView status = new TextView(this);
+        status.setText((morePageIndex + 1) + " / " + pageCount
+                + "（共 " + hits.size() + " 个）");
+        status.setTextSize(13);
+        status.setTextColor(cText);
+        status.setGravity(Gravity.CENTER);
         TextView next = key("下一页", null, 1, v -> {
             if (morePageIndex + 1 < pageCount) { morePageIndex++; buildKeyboard(); }
         });
