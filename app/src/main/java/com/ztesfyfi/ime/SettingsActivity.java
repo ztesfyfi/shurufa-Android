@@ -166,7 +166,7 @@ public class SettingsActivity extends Activity {
         CheckBox autoSync = new CheckBox(this);
         autoSync.setText("后台自动同步");
         autoSync.setTextColor(TEXT);
-        autoSync.setChecked(SyncScheduler.autoEnabled(prefs));
+        autoSync.setChecked(SyncScheduler.autoEnabled(prefs) && SyncClient.isConfigured(prefs));
         cloudCard.addView(autoSync);
 
         Spinner interval = new Spinner(this);
