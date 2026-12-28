@@ -28,7 +28,7 @@ import sys
 import urllib.request
 from collections import defaultdict
 
-BASE = "https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/"
+RIME_ICE_REF = "1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9"\nBASE = "https://raw.githubusercontent.com/iDvel/rime-ice/" + RIME_ICE_REF + "/cn_dicts/"
 FILES = ["8105.dict.yaml", "base.dict.yaml", "ext.dict.yaml",
          "tencent.dict.yaml", "41448.dict.yaml", "others.dict.yaml"]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +36,7 @@ OUT = os.path.join(HERE, "app", "src", "main", "assets", "pinyin_words.tsv")
 MAX_WEIGHT = 15000
 MAX_CODE_LEN = 42
 # 每个词长档的条数上限：常用词按权重从高到低取，生僻的扔掉
-QUOTA = {1: 30000, 2: 68000, 3: 55000, 4: 42000, 5: 18000, 6: 18000}
+QUOTA = {1: 80000, 2: 68000, 3: 55000, 4: 42000, 5: 18000, 6: 18000}
 # 没有词频的词表（tencent / others）统一给这个权重：能查到，但排在带频次的词后面
 FLOOR_WEIGHT = 30
 
