@@ -482,9 +482,9 @@ public class SettingsActivity extends Activity {
              BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), 32768)) {
             String line;
             while ((line = reader.readLine()) != null) {
-                int first = line.indexOf('\\t');
+                int first = line.indexOf('\t');
                 if (first <= 0) continue;
-                int second = line.indexOf('\\t', first + 1);
+                int second = line.indexOf('\t', first + 1);
                 if (second <= first + 1) continue;
                 String word = line.substring(first + 1, second);
                 if (word.codePointCount(0, word.length()) != 1) continue;
