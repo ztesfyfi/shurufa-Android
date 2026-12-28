@@ -33,7 +33,7 @@
 
 同步内容包括个人词频、常用语和自造词。同步采用双向合并，不是单向覆盖。
 
-**安全要求：** 当前加固版本默认强制 Token。Worker 未配置至少 32 个字符的 `SYNC_TOKEN`、Token 为空或校验失败时，数据 API 一律拒绝访问（HTTP 401）。必须使用 HTTPS，不要将 Token 提交到仓库、公开日志或截图。
+**升级顺序：** 请先将新版 Worker 部署到 Cloudflare 并配置 SYNC_TOKEN，再更新 Android App。旧版免密 Worker/客户端组合不能继续用于新版同步。\n\n**安全要求：** 当前加固版本默认强制 Token。Worker 未配置至少 32 个字符的 `SYNC_TOKEN`、Token 为空或校验失败时，数据 API 一律拒绝访问（HTTP 401）。必须使用 HTTPS，不要将 Token 提交到仓库、公开日志或截图。
 
 ## 隐私
 
