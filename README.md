@@ -16,7 +16,7 @@
 
 ## 安装
 
-从 [GitHub Actions](https://github.com/ztesfyfi/shurufa-Android/actions) 下载最新测试版：
+测试版可从 [GitHub Actions](https://github.com/ztesfyfi/shurufa-Android/actions) 下载。正式版应从 [GitHub Releases](https://github.com/ztesfyfi/shurufa-Android/releases) 获取；在正式签名发布流程完成前，不将 Debug APK 视为正式发行版。
 
 1. 打开最新一次成功的 **Android Test APK** 构建。
 2. 在 Artifacts 下载 APK 压缩包并解压。
@@ -27,18 +27,18 @@
 ## Cloudflare 同步
 
 1. 将仓库中的 cloudflare-sync Worker 部署到自己的 Cloudflare。
-2. 在输入法设置中填写 Worker 地址；如 Worker 配置了 SYNC_TOKEN，同时填写对应 Token。
-3. 保存后可手动同步，也可开启后台定时同步。
+2. 在 Cloudflare Worker 中必须配置至少 32 个字符的 `SYNC_TOKEN` Secret。\n3. 在输入法设置中填写 HTTPS Worker 地址和同一个 Token。
+4. 保存后可手动同步，也可开启后台定时同步。
 
 同步内容包括个人词频、常用语和自造词。同步采用双向合并，不是单向覆盖。
 
-**安全提示：** 当前 Worker 可按配置启用 Token。若未配置 Token，接口可能允许未认证访问；不要将免密 Worker 公开用于存放私人数据。
+**安全要求：** 当前加固版本默认强制 Token。Worker 未配置至少 32 个字符的 `SYNC_TOKEN`、Token 为空或校验失败时，数据 API 一律拒绝访问（HTTP 401）。必须使用 HTTPS，不要将 Token 提交到仓库、公开日志或截图。
 
 ## 隐私
 
 - 不接入搜狗账号或搜狗云服务。
 - Cloudflare 同步目标由用户自行部署和配置。
-- 请在部署前检查 Worker 的访问控制与 Cloudflare 账户设置。
+- 请在部署前配置强 Token，并检查 Worker 的访问控制与 Cloudflare 账户设置。
 
 ## 从源码构建
 
@@ -56,4 +56,4 @@ APK 输出位置：app/build/outputs/apk/debug/app-debug.apk。
 
 ## 许可与第三方资源
 
-本仓库的代码、词库、皮肤及其他资源可能适用不同许可。使用或再分发前，请查看对应文件的来源说明和许可文件；未明确授权的第三方资源不应擅自再分发。
+本仓库的代码、词库、皮肤及其他资源可能适用不同许可。第三方资源审计台账见 [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)。尚未核实来源或再分发权限的资源均标记为待审计；项目尚未通过该台账宣称所有资源均已获得再分发授权。
