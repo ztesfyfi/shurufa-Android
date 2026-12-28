@@ -2957,9 +2957,11 @@ public class MyImeService extends InputMethodService {
             if (more) {
                 // 还有编码没选完：直接铺下一音节的候选，不打断
                 updateCandidates();
-            } else {
+            } else if (!"u".equals(mode)) {
                 assocChain = text;
                 showAssociation(text);
+            } else {
+                updateCandidates();
             }
         } else {
             updateCandidates();
@@ -2978,8 +2980,10 @@ public class MyImeService extends InputMethodService {
 
     private boolean isChineseWord(String s) {
         if (s == null || s.isEmpty()) return false;
-        for (char c : s.toCharArray()) {
-            if (c < '\u4e00' || c > '\u9fff') return false;
+        for (int i = 0; i < s.length();) {
+            int cp = s.codePointAt(i);
+            if (Character.UnicodeScript.of(cp) != Character.UnicodeScript.HAN) return false;
+            i += Character.charCount(cp);
         }
         return true;
     }
