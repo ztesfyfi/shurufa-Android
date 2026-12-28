@@ -1,0 +1,67 @@
+name: Refresh Offline Dictionaries
+
+on:
+  push:
+    branches: [feature/unified-user-dictionary-tsv]
+    paths:
+      - ".dictionary-refresh-trigger"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-offline-dictionaries
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/unified-user-dictionary-tsv
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Verify dictionary generators
+        run: python -m unittest discover -s tests -v
+
+      - name: Generate pinned Rime Ice pinyin dictionary
+        run: python gen_pinyin.py --dict-dir build/rime-ice
+
+      - name: Generate pinned Rime Wubi dictionary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/rime-wubi
+          ref="3c3ae84262477f41dadb20aff6bc2b39fa3b38de"
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/rime/rime-wubi/$ref/wubi86.dict.yaml" \
+            -o build/rime-wubi/wubi86.dict.yaml
+          test "$(wc -c < build/rime-wubi/wubi86.dict.yaml)" -gt 1000000
+          python gen_wubi.py build/rime-wubi/wubi86.dict.yaml
+
+      - name: Generate expanded stroke dictionary
+        run: python gen_stroke.py
+
+      - name: Commit generated TSV assets once
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/pinyin_words.tsv \
+            app/src/main/assets/wubi_words.tsv \
+            app/src/main/assets/stroke_words.tsv
+          git rm -f .dictionary-refresh-trigger
+          if git diff --cached --quiet; then
+            echo "Generated dictionaries are unchanged."
+            exit 0
+          fi
+          git commit -m "data: refresh expanded offline dictionaries"
+          git push origin HEAD:feature/unified-user-dictionary-tsv
