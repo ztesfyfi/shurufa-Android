@@ -69,6 +69,20 @@ public class PinyinEngineRegressionTest {
         assertEquals("zen", Dictionary.fuzzy("zheng"));
     }
 
+    @Test public void smartPinyinSupportsZeroInitialAndMixedSyllables() {
+        Dictionary.Entry zeroInitial = phrase("aihao", "ah", 2, 3);
+        assertEquals(2, Dictionary.smartMatch(zeroInitial, "aihao"));
+        assertEquals(2, Dictionary.smartMatch(zeroInitial, "ah"));
+        assertEquals(1, Dictionary.smartMatch(zeroInitial, "ai h".replace(" ", "")));
+        Dictionary.Entry mixed = phrase("zhongguoren", "zgr", 4, 2, 2);
+        assertEquals(2, Dictionary.smartMatch(mixed, "zhonggr"));
+    }
+
+    @Test public void fuzzyPinyinCoversMoreCommonFinalConfusions() {
+        assertEquals("suan", Dictionary.fuzzy("suang"));
+        assertEquals("jian", Dictionary.fuzzy("jiang"));
+    }
+
     @Test public void dynamicWordFrequencyGrowsWithUseButHasACap() {
         assertEquals(0, Dictionary.dynamicFreqBoost(0));
         assertTrue(Dictionary.dynamicFreqBoost(1) > 0);
