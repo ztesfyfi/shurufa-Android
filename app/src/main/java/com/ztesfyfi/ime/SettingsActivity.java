@@ -10,6 +10,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -138,7 +140,28 @@ public class SettingsActivity extends Activity {
         cloudCard.addView(cloudHint);
 
         EditText url = edit(cloudCard, prefs.getString("cf_url", ""), "Worker 地址（https://…）", false);
-        EditText token = edit(cloudCard, prefs.getString("cf_token", ""), "同步 Token（可留空）", true);
+        EditText token = edit(cloudCard, prefs.getString("cf_token", ""), "SYNC_TOKEN（至少 32 个字符）", true);
+        TextView tokenWarning = text("", 12, Color.rgb(190, 55, 55), false);
+        tokenWarning.setPadding(0, 0, 0, dp(10));
+        cloudCard.addView(tokenWarning);
+        Runnable refreshTokenWarning = () -> {
+            String value = token.getText().toString().trim();
+            if (value.length() < 32) {
+                tokenWarning.setText("安全警告：未配置至少 32 个字符的 Token 时，云同步将不可用。请先在 Cloudflare Worker 设置 SYNC_TOKEN Secret。");
+                tokenWarning.setTextColor(Color.rgb(190, 55, 55));
+            } else {
+                tokenWarning.setText("Token 长度符合要求。请确保它与 Cloudflare Worker 的 SYNC_TOKEN Secret 完全一致，并仅通过 HTTPS 同步。");
+                tokenWarning.setTextColor(ACCENT);
+            }
+        };
+        refreshTokenWarning.run();
+        token.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                refreshTokenWarning.run();
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
 
         CheckBox autoSync = new CheckBox(this);
         autoSync.setText("后台自动同步");
@@ -161,6 +184,11 @@ public class SettingsActivity extends Activity {
         cloudCard.addView(interval);
 
         autoSync.setOnCheckedChangeListener((button, checked) -> {
+            if (checked && !validSyncConfig(url.getText().toString(), token.getText().toString())) {
+                autoSync.setChecked(false);
+                Toast.makeText(this, "请先填写 HTTPS Worker 地址和至少 32 个字符的 Token", Toast.LENGTH_LONG).show();
+                return;
+            }
             prefs.edit().putBoolean(SyncScheduler.PREF_AUTO, checked).apply();
             interval.setEnabled(checked);
             SyncScheduler.apply(this);
@@ -183,7 +211,7 @@ public class SettingsActivity extends Activity {
 
         addButton(cloudCard, "保存同步设置", v -> saveSync(url, token));
         syncButton = addButton(cloudCard, "立即同步", v -> {
-            saveSync(url, token);
+            if (!saveSync(url, token)) return;
             syncButton.setEnabled(false);
             syncButton.setText("同步中…");
             syncStatus.setText("正在连接 Cloudflare…");
@@ -280,11 +308,25 @@ public class SettingsActivity extends Activity {
         return e;
     }
 
-    private void saveSync(EditText url, EditText token) {
-        prefs.edit().putString("cf_url", url.getText().toString().trim())
-                .putString("cf_token", token.getText().toString().trim()).apply();
+    private boolean validSyncConfig(String rawUrl, String rawToken) {
+        String address = rawUrl == null ? "" : rawUrl.trim();
+        String secret = rawToken == null ? "" : rawToken.trim();
+        if (address.isEmpty() && secret.isEmpty()) return true; // 允许清空并停用同步
+        return address.startsWith("https://") && secret.length() >= 32;
+    }
+
+    private boolean saveSync(EditText url, EditText token) {
+        String address = url.getText().toString().trim();
+        String secret = token.getText().toString().trim();
+        if (!validSyncConfig(address, secret)) {
+            Toast.makeText(this, "保存失败：必须填写 HTTPS Worker 地址和至少 32 个字符的 SYNC_TOKEN", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        prefs.edit().putString("cf_url", address)
+                .putString("cf_token", secret).apply();
         SyncScheduler.apply(this);
         Toast.makeText(this, "同步设置已保存", Toast.LENGTH_SHORT).show();
+        return true;
     }
 
     private void refreshImeStatus() {
