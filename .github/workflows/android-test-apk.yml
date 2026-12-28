@@ -11,7 +11,7 @@ on:
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/android-test-apk.yml"
-      - "scripts/**"
+      - "scripts/**"\n      - "tests/**"\n      - "gen_*.py"\n      - "stroke_source.dict.yaml"\n      - "docs/**"
       - "cloudflare-sync/**"
   pull_request:
     branches: [main]
@@ -88,6 +88,21 @@ jobs:
           test "$(wc -c < build/jyutping/jyut6ping3.chars.dict.yaml)" -gt 300000
           test "$(wc -c < build/jyutping/jyut6ping3.words.dict.yaml)" -gt 2000000
           python3 scripts/build_jyutping.py
+
+      - name: Regenerate expanded offline dictionaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -v
+          python3 gen_pinyin.py --dict-dir build/rime-ice
+          mkdir -p build/rime-wubi
+          wubi_ref="3c3ae84262477f41dadb20aff6bc2b39fa3b38de"
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/rime/rime-wubi/$wubi_ref/wubi86.dict.yaml" \
+            -o build/rime-wubi/wubi86.dict.yaml
+          test "$(wc -c < build/rime-wubi/wubi86.dict.yaml)" -gt 1000000
+          python3 gen_wubi.py build/rime-wubi/wubi86.dict.yaml
+          python3 gen_stroke.py
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
