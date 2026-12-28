@@ -45,7 +45,11 @@ public final class UserDictionary {
             int weight = DEFAULT_WEIGHT;
             String[] columns = line.split("\\t", -1);
             if (columns.length >= 2) {
-                pinyin = columns[0].trim();
+                String first = columns[0].trim();
+                String second = columns[1].trim();
+                if ("pinyin".equalsIgnoreCase(first) && "word".equalsIgnoreCase(second)
+                        || first.contains("拼音") && second.contains("词")) continue;
+                pinyin = first;
                 word = columns[1].trim();
                 if (columns.length >= 3) {
                     try { weight = Integer.parseInt(columns[2].trim()); }
