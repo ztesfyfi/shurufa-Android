@@ -1,5 +1,6 @@
 package com.ztesfyfi.ime;
 
+import android.app.AlertDialog;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -31,6 +32,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -120,6 +122,8 @@ public class MyImeService extends InputMethodService {
     private static final int ASSOC_MAX = 10;
     private ClipboardManager clipboard;
     private final List<String> clipHistory = new ArrayList<>();
+    private final java.util.LinkedHashSet<String> clipPinned = new java.util.LinkedHashSet<>();
+    private String clipSearchQuery = "";
     private final java.util.HashMap<String, Integer> userFreq = new java.util.HashMap<>();
     /** 词 → 最后一次上屏时间（毫秒）。排序时按它做衰减，老词自动让位。 */
     private final java.util.HashMap<String, Long> freqTime = new java.util.HashMap<>();
@@ -1804,53 +1808,106 @@ public class MyImeService extends InputMethodService {
     private void buildClipboardKeyboard() {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
         head.setBackgroundColor(cKeyBg);
         head.setPadding(dp(6), dp(4), dp(6), dp(4));
-        TextView label = new TextView(this);
-        label.setText("剪贴板 " + clipHistory.size() + "/" + CLIP_LIMIT);
-        label.setTextColor(cAccent);
-        label.setTextSize(14);
-        label.setLayoutParams(new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        head.addView(label);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextSize(13);
+        search.setTextColor(cText);
+        search.setHintTextColor(cText);
+        search.setHint("搜索剪贴板");
+        search.setText(clipSearchQuery);
+        search.setPadding(dp(8), 0, dp(8), 0);
+        search.setBackgroundColor(cGrayBg);
+        head.addView(search, new LinearLayout.LayoutParams(0, dp(38), 1));
+        TextView go = new TextView(this);
+        go.setText("搜索");
+        go.setTextColor(cAccent);
+        go.setGravity(Gravity.CENTER);
+        go.setPadding(dp(8), 0, dp(8), 0);
+        go.setOnClickListener(v -> {
+            clipSearchQuery = search.getText().toString().trim();
+            buildKeyboard();
+            updateCandidates();
+        });
+        head.addView(go);
         TextView clear = new TextView(this);
         clear.setText("清空");
         clear.setTextColor(cText);
         clear.setTextSize(13);
         clear.setPadding(dp(8), dp(4), dp(8), dp(4));
-        clear.setOnClickListener(v -> {
-            clipHistory.clear();
-            saveClipHistory();
-            buildKeyboard();
-            updateCandidates();
-        });
+        clear.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage("清空全部剪贴板记录？置顶项目也会一并清除。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("清空", (dialog, which) -> {
+                    clipHistory.clear();
+                    clipPinned.clear();
+                    prefs.edit().remove("clip_pinned").apply();
+                    saveClipHistory();
+                    buildKeyboard();
+                    updateCandidates();
+                }).show());
         head.addView(clear);
         keyboardArea.addView(head, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        if (clipHistory.isEmpty()) {
+        List<String> filtered = new ArrayList<>();
+        for (String value : clipHistory) {
+            if (clipSearchQuery.isEmpty() || value.toLowerCase(java.util.Locale.ROOT)
+                    .contains(clipSearchQuery.toLowerCase(java.util.Locale.ROOT))) filtered.add(value);
+        }
+        if (filtered.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("复制任意文字后会自动记录，最多保存 200 条");
+            empty.setText(clipHistory.isEmpty()
+                    ? "还没有剪贴板记录。复制文字后会自动保存，最多 200 条。"
+                    : "没有找到匹配内容，试试其他关键词。");
             empty.setTextColor(cText);
+            empty.setTextSize(13);
             empty.setPadding(dp(12), dp(20), dp(12), dp(20));
             list.addView(empty);
         } else {
-            for (String s : clipHistory) {
+            for (String value : filtered) {
                 LinearLayout item = new LinearLayout(this);
                 item.setOrientation(LinearLayout.HORIZONTAL);
                 item.setPadding(dp(6), dp(2), dp(6), dp(2));
                 TextView tv = new TextView(this);
-                tv.setText(s.length() > 40 ? s.substring(0, 40) + "…" : s);
+                tv.setText((clipPinned.contains(value) ? "★ " : "") +
+                        (value.length() > 40 ? value.substring(0, 40) + "…" : value));
                 tv.setTextSize(16);
                 tv.setTextColor(cText);
                 tv.setPadding(dp(8), dp(10), dp(8), dp(10));
                 tv.setLayoutParams(new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-                final String full = s;
-                tv.setOnClickListener(v -> commitPlain(full));
+                tv.setContentDescription((clipPinned.contains(value) ? "已置顶，" : "") + value);
+                tv.setOnClickListener(v -> commitPlain(value));
+                tv.setOnLongClickListener(v -> {
+                    boolean pinned = clipPinned.contains(value);
+                    String pinAction = pinned ? "取消置顶" : "置顶";
+                    new AlertDialog.Builder(this)
+                            .setTitle("剪贴板操作")
+                            .setItems(new String[]{pinAction, "删除"}, (dialog, which) -> {
+                                if (which == 0) {
+                                    if (pinned) clipPinned.remove(value);
+                                    else clipPinned.add(value);
+                                    reorderClipHistory();
+                                    prefs.edit().putString("clip_pinned",
+                                            android.text.TextUtils.join("\n", clipPinned)).apply();
+                                } else {
+                                    clipHistory.remove(value);
+                                    clipPinned.remove(value);
+                                    prefs.edit().putString("clip_pinned",
+                                            android.text.TextUtils.join("\n", clipPinned)).apply();
+                                }
+                                saveClipHistory();
+                                buildKeyboard();
+                                updateCandidates();
+                            }).show();
+                    return true;
+                });
                 item.addView(tv);
                 TextView del = new TextView(this);
                 del.setText("×");
@@ -1858,7 +1915,10 @@ public class MyImeService extends InputMethodService {
                 del.setTextColor(cText);
                 del.setPadding(dp(12), dp(8), dp(12), dp(8));
                 del.setOnClickListener(v -> {
-                    clipHistory.remove(full);
+                    clipHistory.remove(value);
+                    clipPinned.remove(value);
+                    prefs.edit().putString("clip_pinned",
+                            android.text.TextUtils.join("\n", clipPinned)).apply();
                     saveClipHistory();
                     buildKeyboard();
                     updateCandidates();
@@ -1878,6 +1938,14 @@ public class MyImeService extends InputMethodService {
         bottom.addView(backspaceKey(2));
         bottom.addView(grayKey("空格", 4, v -> commit(" ")));
         bottom.addView(blueKey("确定", 2, v -> closeClipboard()));
+    }
+
+    private void reorderClipHistory() {
+        List<String> ordered = new ArrayList<>();
+        for (String value : clipPinned) if (clipHistory.contains(value)) ordered.add(value);
+        for (String value : clipHistory) if (!clipPinned.contains(value)) ordered.add(value);
+        clipHistory.clear();
+        clipHistory.addAll(ordered);
     }
 
     // ---------------- 最近用过的符号 ----------------
@@ -3417,6 +3485,10 @@ public class MyImeService extends InputMethodService {
 
     private void loadClipHistory() {
         clipHistory.clear();
+        clipPinned.clear();
+        for (String value : prefs.getString("clip_pinned", "").split("\\n")) {
+            if (!value.isEmpty()) clipPinned.add(value);
+        }
         String raw = prefs.getString(CLIP_KEY, "");
         if (raw.isEmpty()) return;
         try {
@@ -3426,6 +3498,7 @@ public class MyImeService extends InputMethodService {
             }
         } catch (JSONException ignored) {
         }
+        reorderClipHistory();
     }
 
     private void saveClipHistory() {
@@ -3444,7 +3517,11 @@ public class MyImeService extends InputMethodService {
             String s = text.toString().trim();
             if (s.isEmpty() || s.length() > 500) return;
             clipHistory.remove(s);
-            clipHistory.add(0, s);
+            if (clipPinned.contains(s)) {
+                reorderClipHistory();
+            } else {
+                clipHistory.add(clipPinned.size(), s);
+            }
             while (clipHistory.size() > CLIP_LIMIT) {
                 clipHistory.remove(clipHistory.size() - 1);
             }
