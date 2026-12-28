@@ -101,6 +101,15 @@ public class PinyinEngineRegressionTest {
         assertEquals(0, dictionary.size());
     }
 
+    @Test public void singleCharacterCandidatesRemainAvailableWithoutPhraseHit() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("北", "bei", 8000);
+        dictionary.addWord("京", "jing", 8000);
+
+        assertEquals("北", dictionary.lookup("pinyin", "bei").get(0).word);
+        assertEquals("北", dictionary.singleChars("bei").get(0).word);
+    }
+
     @Test public void pinyinConvertsToT9Digits() {
         assertEquals("64426", Dictionary.toT9("nihao"));
         assertEquals("9684", Dictionary.toT9("youi"));
