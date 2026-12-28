@@ -54,10 +54,10 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 \
-            "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip" \
-            -o build/Unihan.zip
-          test "$(wc -c < build/Unihan.zip)" -gt 1000000
-          python gen_u_mode.py build/Unihan.zip
+            "https://raw.githubusercontent.com/mandel59/babelstone-ids/6d0989b007bdfa566a864419448b125799ef5f9f/IDS.TXT" \
+            -o build/IDS.TXT
+          test "$(wc -c < build/IDS.TXT)" -gt 2000000
+          python gen_u_mode.py build/IDS.TXT
 
       - name: Commit generated TSV assets once
         shell: bash
