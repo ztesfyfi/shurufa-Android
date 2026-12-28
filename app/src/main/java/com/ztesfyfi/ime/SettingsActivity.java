@@ -251,6 +251,10 @@ public class SettingsActivity extends Activity {
             });
         });
 
+        LinearLayout toolbarCard = card(page, "键盘工具栏");
+        toolbarCard.addView(text("可调整图标顺序并隐藏不常用入口；「收起」始终保留。", 13, MUTED, false));
+        addButton(toolbarCard, "自定义工具栏", v -> showToolbarCustomization());
+
         TextView footer = text("MyIME  ·  无广告 · 个人数据由你管理", 12, MUTED, false);
         footer.setGravity(android.view.Gravity.CENTER);
         footer.setPadding(0, dp(18), 0, 0);
@@ -354,6 +358,73 @@ public class SettingsActivity extends Activity {
         SyncScheduler.apply(this);
         Toast.makeText(this, "同步设置已保存", Toast.LENGTH_SHORT).show();
         return true;
+    }
+
+    private void showToolbarCustomization() {
+        final String[] ids = {"more", "clip", "emoji", "symbols", "mode", "collapse"};
+        final String[] labels = {"更多", "剪贴板", "表情", "符号", "输入方式", "收起"};
+        final java.util.ArrayList<String> order = new java.util.ArrayList<>();
+        String saved = prefs.getString("toolbar_order", "more,clip,emoji,symbols,mode,collapse");
+        for (String id : saved.split(",")) if (java.util.Arrays.asList(ids).contains(id) && !order.contains(id)) order.add(id);
+        for (String id : ids) if (!order.contains(id)) order.add(id);
+        final java.util.HashSet<String> hidden = new java.util.HashSet<>();
+        for (String id : prefs.getString("toolbar_hidden", "").split(",")) if (!id.isEmpty()) hidden.add(id);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(18), dp(8), dp(18), dp(4));
+        final java.util.HashMap<String, CheckBox> checks = new java.util.HashMap<>();
+        final Runnable[] render = new Runnable[1];
+        render[0] = () -> {
+            list.removeAllViews();
+            for (int i = 0; i < order.size(); i++) {
+                final String id = order.get(i);
+                final int index = i;
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                CheckBox check = new CheckBox(this);
+                check.setText(labels[java.util.Arrays.asList(ids).indexOf(id)]);
+                check.setTextColor(TEXT);
+                check.setChecked(!hidden.contains(id));
+                check.setEnabled(!"collapse".equals(id));
+                checks.put(id, check);
+                row.addView(check, new LinearLayout.LayoutParams(0, dp(48), 1));
+                TextView up = text("↑", 18, TEXT, true);
+                up.setGravity(android.view.Gravity.CENTER);
+                up.setPadding(dp(12), dp(8), dp(12), dp(8));
+                up.setOnClickListener(v -> {
+                    if (index > 0) { java.util.Collections.swap(order, index, index - 1); render[0].run(); }
+                });
+                TextView down = text("↓", 18, TEXT, true);
+                down.setGravity(android.view.Gravity.CENTER);
+                down.setPadding(dp(12), dp(8), dp(12), dp(8));
+                down.setOnClickListener(v -> {
+                    if (index + 1 < order.size()) { java.util.Collections.swap(order, index, index + 1); render[0].run(); }
+                });
+                row.addView(up);
+                row.addView(down);
+                list.addView(row);
+            }
+        };
+        render[0].run();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("自定义工具栏")
+                .setMessage("勾选显示，使用上下箭头调整顺序。")
+                .setView(list)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            java.util.ArrayList<String> hiddenIds = new java.util.ArrayList<>();
+            for (String id : ids) {
+                CheckBox check = checks.get(id);
+                if (check != null && !check.isChecked() && !"collapse".equals(id)) hiddenIds.add(id);
+            }
+            prefs.edit().putString("toolbar_order", android.text.TextUtils.join(",", order))
+                    .putString("toolbar_hidden", android.text.TextUtils.join(",", hiddenIds)).apply();
+            Toast.makeText(this, "工具栏已更新，下次弹出键盘生效", Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        }));
+        dialog.show();
     }
 
     private void refreshImeStatus() {
