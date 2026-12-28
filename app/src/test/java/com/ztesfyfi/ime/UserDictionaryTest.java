@@ -32,7 +32,7 @@ public class UserDictionaryTest {
     }
 
     @Test public void importsRimeYamlRowsInWordPinyinWeightOrder() {
-        String yaml = "name: test\\nversion: \\\"1\\\"\\n...\\n你好\\tni hao\\t1200\\n";
+        String yaml = "name: test\nversion: \"1\"\n...\n你好\tni hao\t1200\n";
         LinkedHashMap<String, UserDictionary.Entry> rows =
                 UserDictionary.parse(yaml, UserDictionaryTest::resolve);
         assertEquals(1, rows.size());
