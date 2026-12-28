@@ -50,7 +50,7 @@ def keep_char(ch):
     if len(ch) != 1:
         return False
     cp = ord(ch)
-    return 0x4E00 <= cp <= 0x9FFF
+    return 0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF
 
 
 def main():
