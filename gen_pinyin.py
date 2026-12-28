@@ -9,8 +9,7 @@
   - rime-ice cn_dicts/tencent.dict.yaml（腾讯词向量词表，覆盖面最广，无词频）
   - rime-ice cn_dicts/41448.dict.yaml（大字库补充字）
   - rime-ice cn_dicts/others.dict.yaml（补充词，无权重）
-  - pinyin_extra.tsv：自建词库（地方名 / 游戏 / 网络等），第一次运行时从旧
-    pinyin_words.tsv 自动备份出来
+  - pinyin_extra.tsv：可选的本地扩展词库；不会自动从历史主词库复制
 
 输出格式：音节用空格分开的全拼  TAB  词  TAB  权重（0–15000）
     ni hao	你好	1200
@@ -108,7 +107,11 @@ def ok_word(word):
     if not word or len(word) > 12:
         return False
     for ch in word:
-        if "\u4e00" <= ch <= "\u9fff":
+        cp = ord(ch)
+        # BMP Extension A + Unified Ideographs; supplementary planes are
+        # intentionally excluded until Android's candidate renderer is
+        # code-point aware end-to-end.
+        if 0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF:
             continue
         if ch.isdigit() or (ch.isascii() and ch.isalpha()):
             continue
@@ -176,11 +179,9 @@ def main():
         print("%s：累计 %d 条" % (os.path.basename(path), len(merged)))
 
     # 自建词库：权重以它为准，音节信息优先用 rime 的
+    # 可选的、来源清楚的本地扩展表。个人自造词应使用 App 的 user_words TSV，
+    # 不再把历史主词库自动复制为扩展表，避免把来源未核实的旧数据继续混入发行包。
     extra = os.path.join(HERE, "pinyin_extra.tsv")
-    if not os.path.exists(extra) and os.path.exists(OUT):
-        with open(OUT, "rb") as src, open(extra, "wb") as dst:
-            dst.write(src.read())
-        print("已把现有词库备份为 pinyin_extra.tsv")
     added = 0
     if os.path.exists(extra):
         for line in open(extra, encoding="utf-8"):
