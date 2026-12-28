@@ -95,6 +95,7 @@ public class SettingsActivity extends Activity {
                 {"拼音 26 键", "pinyin"},
                 {"拼音 9 键", "pinyin9"},
                 {"双拼", "shuangpin"},
+                {"U 拆字", "u"},
                 {"86 五笔", "wubi"},
                 {"笔画", "stroke"},
                 {"英文 26 键", "english"},
