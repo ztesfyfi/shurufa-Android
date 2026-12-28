@@ -91,6 +91,8 @@ public class MyImeService extends InputMethodService {
      * 真正的词条由后台线程解析完再整体换上，主线程一秒都不等。
      */
     private volatile Dictionary dict;
+    private volatile UModeDictionary uDict = new UModeDictionary();
+    private int morePageIndex = 0;
     /** 词库是否已经装好。没装好时不做「新词收录」，否则整词也会被当成新词收进来。 */
     private volatile boolean dictReady = false;
     /** 后台解析失败（一般是内存不够）。下次弹键盘会再试一次。 */
@@ -397,12 +399,16 @@ public class MyImeService extends InputMethodService {
                 return;
             }
             if (loaded.size() == 0) return;
+            UModeDictionary loadedU = UModeDictionary.load(getApplicationContext());
             // 当前输入方式的索引（笔画/五笔/九键）顺手建好，别留到第一次击键才卡
             try {
                 loaded.warm(warmMode);
             } catch (Throwable ignored) {
             }
-            uiHandler.post(() -> onDictLoaded(loaded));
+            uiHandler.post(() -> {
+                uDict = loadedU;
+                onDictLoaded(loaded);
+            });
         }, "myime-dict").start();
     }
 
@@ -1159,6 +1165,7 @@ public class MyImeService extends InputMethodService {
     private void openMoreCandidates() {
         if (composing.length() == 0) return;
         page = PAGE_MORE;
+        morePageIndex = 0;
         associating = false;
         buildKeyboard();
         updateCandidates();
@@ -2794,13 +2801,21 @@ public class MyImeService extends InputMethodService {
 
     /** 更多候选：当前编码的全部候选铺成 4 列网格，点一个上屏并回到键盘。 */
     private void buildMorePage() {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), freqModel);
+        List<Dictionary.Entry> hits = "u".equals(mode)
+                ? uDict.lookup(composing.toString())
+                : dict.lookup(mode, queryCode(composing.toString()), freqModel);
+        final int pageSize = 16;
+        int pageCount = Math.max(1, (hits.size() + pageSize - 1) / pageSize);
+        morePageIndex = Math.max(0, Math.min(morePageIndex, pageCount - 1));
+        int from = morePageIndex * pageSize;
+        int to = Math.min(hits.size(), from + pageSize);
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = null;
-        for (int i = 0; i < hits.size(); i++) {
-            if (i % 4 == 0) {
+        for (int i = from; i < to; i++) {
+            int local = i - from;
+            if (local % 4 == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setPadding(sidePad(), 0, sidePad(), 0);
@@ -2808,22 +2823,41 @@ public class MyImeService extends InputMethodService {
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
-            final String w = hits.get(i).word;
+            Dictionary.Entry entry = hits.get(i);
+            final String w = entry.word;
             final int pos = i;
-            TextView b = key(w, null, 1, v -> {
+            TextView b = key(w + (entry.rare ? " ·" : ""), null, 1, v -> {
                 page = PAGE_KEY;
                 buildKeyboard();
                 commit(w, 0, pos);
             });
+            b.setContentDescription(entry.rare ? w + "，生僻字" : w);
             b.setTextSize(20);
             row.addView(b);
         }
-        if (row != null && hits.size() % 4 != 0) {
-            for (int i = hits.size() % 4; i < 4; i++) row.addView(spacer(1));
+        if (row != null && (to - from) % 4 != 0) {
+            for (int i = (to - from) % 4; i < 4; i++) row.addView(spacer(1));
         }
         sv.addView(grid);
         keyboardArea.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 4)));
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER);
+        TextView prev = key("上一页", null, 1, v -> {
+            if (morePageIndex > 0) { morePageIndex--; buildKeyboard(); }
+        });
+        prev.setEnabled(morePageIndex > 0);
+        TextView status = text((morePageIndex + 1) + " / " + pageCount
+                + "（共 " + hits.size() + " 个）", 13, cText, false);
+        TextView next = key("下一页", null, 1, v -> {
+            if (morePageIndex + 1 < pageCount) { morePageIndex++; buildKeyboard(); }
+        });
+        next.setEnabled(morePageIndex + 1 < pageCount);
+        nav.addView(prev, new LinearLayout.LayoutParams(0, dp(keyHeight), 1));
+        nav.addView(status, new LinearLayout.LayoutParams(0, dp(keyHeight), 1));
+        nav.addView(next, new LinearLayout.LayoutParams(0, dp(keyHeight), 1));
+        keyboardArea.addView(nav);
     }
 
     private void splitWord() {
@@ -2843,6 +2877,7 @@ public class MyImeService extends InputMethodService {
         assocBase = "";
         assocSteps = 0;
         composing.append(code);
+        morePageIndex = 0;
         // 又敲了新数字：拼音组合重来，回到最可能的那个
         t9Combo = "";
         t9ComboIdx = -1;
@@ -2872,6 +2907,7 @@ public class MyImeService extends InputMethodService {
         }
         if (composing.length() > 0) {
             composing.deleteCharAt(composing.length() - 1);
+            morePageIndex = 0;
             // 删了一位，九键的拼音组合就对不上新的数字串了，回到默认组合
             t9Combo = "";
             t9ComboIdx = -1;
@@ -2913,7 +2949,7 @@ public class MyImeService extends InputMethodService {
         assocChain = "";
         learnCommit(text);
         // 拼音逐字上屏 → 攒成一个词收进用户词库（下次能整词打出来）
-        learnNewWord(text, sylCode);
+        if (!"u".equals(mode)) learnNewWord(text, sylCode);
         if (isChineseWord(text)) {
             bumpFreq(text, pos);
             if (more) {
@@ -3086,6 +3122,7 @@ public class MyImeService extends InputMethodService {
     /** 编码胶囊里显示什么：笔画转符号，双拼显示还原后的全拼，其余原样。 */
     private String codeLabel(String code) {
         if ("stroke".equals(mode)) return prettyCode(code);
+        if ("u".equals(mode)) return "U 拆字  " + code;
         if ("shuangpin".equals(mode)) return ShuangPin.toPinyin(code);
         if ("pinyin9".equals(mode)) return t9Label(code);
         return code;
@@ -3116,7 +3153,8 @@ public class MyImeService extends InputMethodService {
 
     /** 按编码铺候选词。 */
     private void candidateView(String code) {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(code), freqModel);
+        List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(code)
+                : dict.lookup(mode, queryCode(code), freqModel);
         // 九键里手动选过拼音组合（点胶囊切换）：按那个组合出词
         if ("pinyin9".equals(mode) && !t9Combo.isEmpty()) {
             List<Dictionary.Entry> comboHits =
@@ -3176,7 +3214,8 @@ public class MyImeService extends InputMethodService {
         for (int i = 0; i < show.size(); i++) {
             Dictionary.Entry e = show.get(i);
             TextView tv = new TextView(this);
-            tv.setText(e.word);
+            tv.setText(e.rare ? e.word + " ·" : e.word);
+            tv.setContentDescription(e.rare ? e.word + "，生僻字" : e.word);
             tv.setTextSize(i == 0 ? 21 : 19);
             tv.setTextColor(i == 0 ? cAccent : cText);
             if (i == 0) tv.setTypeface(null, android.graphics.Typeface.BOLD);
