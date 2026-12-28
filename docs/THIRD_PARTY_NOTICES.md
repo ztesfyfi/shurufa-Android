@@ -12,7 +12,7 @@
 |---|---|---|---|
 | 粤拼：构建时下载的 `jyut6ping3.chars.dict.yaml`、`jyut6ping3.words.dict.yaml` | Rime Cantonese；固定提交 `ac277184f161f297c2031b497588975234019f9d`；见 `scripts/build_jyutping.py` | CC BY 4.0；仓库内已有署名和转换说明 | 已记录；继续核对上游 LICENSE 与署名完整性 |
 | 粤拼许可说明 | `app/src/main/assets/licenses/Jyutping-CC-BY-4.0.txt` | 声明 CC BY 4.0，署名 Rime Cantonese contributors | 保留；发布包需包含可访问的署名/许可文本 |
-| 拼音词库：pinyin_words.tsv | Rime Ice：cn_dicts/8105.dict.yaml、base.dict.yaml、ext.dict.yaml、tencent.dict.yaml、41448.dict.yaml、others.dict.yaml；固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9；生成脚本 gen_pinyin.py | GPL-3.0；上游 LICENSE 已核对 | 已重新生成并提交（231,643 条，含 41448 大字表）；APK assets 附 Rime-Ice-GPL-3.0.txt。pinyin_extra.tsv 仅作为显式可选扩展，不再自动导入历史词库 |
+| 拼音词库：pinyin_words.tsv | Rime Ice：cn_dicts/8105.dict.yaml、base.dict.yaml、ext.dict.yaml、tencent.dict.yaml、41448.dict.yaml、others.dict.yaml；固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9；生成脚本 gen_pinyin.py | GPL-3.0；上游 LICENSE 已核对 | 已重新生成并提交（247,272 条：46,272 单字 + 201,000 多字词，含 41448 大字表）；APK assets 附 Rime-Ice-GPL-3.0.txt。pinyin_extra.tsv 仅作为显式可选扩展，不再自动导入历史词库 |
 | 笔画词库：stroke_source.dict.yaml → stroke_words.tsv | 源文件头部注明主码表来自 CNS11643 全字库、Kunki Chou 整理；附码表来自北大中文论坛；超集扩充来自宋天；生成脚本 gen_stroke.py | **待审计**；文件头部提供来源线索，但尚未核实各组成部分的明确许可和再分发条件 | 新生成脚本保留 BMP CJK 扩展 A 和基本区；继续核验上游许可后再决定是否作为正式发行资源 |
 | U 模式拆字数据：u_components.tsv | BabelStone IDS.TXT（Unicode 16.0，97,680 条），由 Andrew West 整理；固定镜像提交 `6d0989b007bdfa566a864419448b125799ef5f9f`；由 `gen_u_mode.py` 生成 | IDS 结构序列为事实数据；上游文件说明其不受版权保护，可个人/商业使用，无需许可或署名（仍在文档中致谢原作者） | 仅提取可映射到拼音的部件并生成检索表；IDS 描述具有地区字形差异，不保证所有部件均能拼音映射；最终显示取决于系统字体 |
 | 五笔词库（本次构建生成） | rime/rime-wubi 的 wubi86.dict.yaml；固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de；见 gen_wubi.py | LGPL-3.0；上游 LICENSE 已核对 | 构建时固定提交下载并转换；APK assets 中附 Rime-Wubi-LGPL-3.0.txt |
