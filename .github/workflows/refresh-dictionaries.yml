@@ -69,7 +69,8 @@ jobs:
             app/src/main/assets/wubi_words.tsv \
             app/src/main/assets/stroke_words.tsv \
             app/src/main/assets/u_components.tsv
-          git rm -f .dictionary-refresh-trigger
+          rm -f .dictionary-refresh-trigger
+          git add -u .dictionary-refresh-trigger 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "Generated dictionaries are unchanged."
             exit 0
