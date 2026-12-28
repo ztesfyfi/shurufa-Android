@@ -34,6 +34,7 @@ class DictionaryGeneratorTests(unittest.TestCase):
     def test_u_mode_extracts_ids_components(self):
         self.assertEqual(["亻", "人"], gen_u_mode.extract_leaves("⿰亻人"))
         self.assertEqual(["木", "木", "木"], gen_u_mode.extract_leaves("⿱⿰木木木"))
+        self.assertEqual("⿰亻人", gen_u_mode.clean_ids("^⿰亻人$(GHTJKPV)"))
 
     def test_u_mode_supports_supplementary_cjk(self):
         self.assertTrue(gen_u_mode.is_cjk("𠀀"))
