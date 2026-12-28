@@ -10,11 +10,13 @@ PINYIN = ROOT / "app/src/main/assets/pinyin_words.tsv"
 OUTPUT = ROOT / "app/src/main/assets/stroke_words.tsv"
 
 
-def cjk_bmp(ch):
+def cjk_ideograph(ch):
     if len(ch) != 1:
         return False
     cp = ord(ch)
-    return 0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF
+    return (0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF
+            or 0x20000 <= cp <= 0x323AF or 0x2EBF0 <= cp <= 0x2EE5D
+            or 0x30000 <= cp <= 0x3134A or 0x31350 <= cp <= 0x3347F)
 
 
 def main():
@@ -27,7 +29,7 @@ def main():
             fields = line.split("\t")
             if len(fields) >= 2:
                 for ch in fields[1]:
-                    if cjk_bmp(ch):
+                    if cjk_ideograph(ch):
                         common[ch] += 1
 
     rows = {}
@@ -60,7 +62,8 @@ def main():
     if len(rows) < 10000 or OUTPUT.stat().st_size < 100000:
         raise SystemExit("Generated stroke dictionary is unexpectedly small")
     ext_a = sum(1 for _, word in rows if 0x3400 <= ord(word) <= 0x4DBF)
-    print(f"Generated {len(rows)} stroke entries ({ext_a} CJK Extension A, "
+    supplementary = sum(1 for _, word in rows if ord(word) > 0xFFFF)
+    print(f"Generated {len(rows)} stroke entries ({ext_a} CJK Extension A, {supplementary} supplementary, "
           f"{OUTPUT.stat().st_size} bytes)")
 
 
