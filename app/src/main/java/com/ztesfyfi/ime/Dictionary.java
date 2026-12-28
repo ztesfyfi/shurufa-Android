@@ -1180,7 +1180,7 @@ public class Dictionary {
             hits.add(new Hit(e, score(e, level, freq, now)));
         }
 
-        List<Entry> out = collect(hits, 24);
+        List<Entry> out = collect(hits, 240);
 
         // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
         if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq);
@@ -1365,7 +1365,7 @@ public class Dictionary {
             String flat = combo.replace(" ", "");
             if (flat.isEmpty()) continue;
             for (Entry e : lookupPinyin(flat, freq, false)) {
-                if (out.size() >= 24) break;
+                if (out.size() >= 240) break;
                 if (seen.add(e.word)) out.add(e);
             }
             if (out.size() >= 24) break;
@@ -1383,7 +1383,7 @@ public class Dictionary {
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
             hits.add(new Hit(e, score(e, level, freq, now)));
         }
-        return collect(hits, 24);
+        return collect(hits, 240);
     }
 
     /** 全拼 → 九宫格数字：abc=2 def=3 ghi=4 jkl=5 mno=6 pqrs=7 tuv=8 wxyz=9。 */
