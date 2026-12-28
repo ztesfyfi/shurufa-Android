@@ -84,9 +84,9 @@ public final class UserDictionary {
         if (entries == null) return "";
         for (Entry entry : entries) {
             if (entry == null || entry.word.isEmpty() || entry.pinyin.isEmpty()) continue;
-            out.append(entry.pinyin).append('\\t')
-                    .append(entry.word).append('\\t')
-                    .append(entry.weight).append('\\n');
+            out.append(entry.pinyin).append('\t')
+                    .append(entry.word).append('\t')
+                    .append(entry.weight).append('\n');
         }
         return out.toString();
     }
@@ -134,7 +134,7 @@ public final class UserDictionary {
 
     private static boolean looksLikeWord(String word) {
         if (word == null || word.isEmpty() || word.length() > 48
-                || word.indexOf('\\t') >= 0 || word.indexOf('\\n') >= 0) return false;
+                || word.indexOf('\t') >= 0 || word.indexOf('\n') >= 0) return false;
         boolean visible = false;
         for (int i = 0; i < word.length();) {
             int cp = word.codePointAt(i);
