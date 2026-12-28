@@ -1,6 +1,7 @@
 package com.ztesfyfi.ime;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -47,6 +48,8 @@ public class SettingsActivity extends Activity {
     private static final int REQ_SKIN = 1001;
     private static final int REQ_IMPORT_WORDS = 1002;
     private static final int REQ_EXPORT_WORDS = 1003;
+    private static final int REQ_EXPORT_MISSING = 1004;
+    private static final String MISSING_CHARS_KEY = "missing_char_feedback";
     private static final int MAX_IMPORT_BYTES = 8 * 1024 * 1024;
     private static final int ACCENT = Color.rgb(45, 105, 220);
     private static final int TEXT = Color.rgb(32, 35, 40);
@@ -145,7 +148,10 @@ public class SettingsActivity extends Activity {
             Toast.makeText(this, "自造词已清空", Toast.LENGTH_SHORT).show();
         });
         clearUserWordsButton.setEnabled(wordCount > 0);
-        addButton(dataCard, "导入词库（TXT / TSV）", v -> pickUserDictionaryFile());
+        addButton(dataCard, "导入词库（TXT / TSV / Rime YAML）", v -> pickUserDictionaryFile());
+        addButton(dataCard, "手动添加单字 / 词（拼音）", v -> showManualUserWordDialog());
+        addButton(dataCard, "反馈打不出的字（仅本机收集）", v -> showMissingCharacterDialog());
+        addButton(dataCard, "导出缺失字列表", v -> createMissingCharactersExport());
         addButton(dataCard, "导出用户词库（TSV，含拼音和权重）", v -> createUserDictionaryExport());
 
         // 外观
@@ -401,6 +407,10 @@ public class SettingsActivity extends Activity {
             exportUserDictionary(data.getData());
             return;
         }
+        if (requestCode == REQ_EXPORT_MISSING) {
+            exportMissingCharacters(data.getData());
+            return;
+        }
         if (requestCode != REQ_SKIN) return;
         try {
             Skin skin = SogouSkin.importFrom(this, data.getData());
@@ -410,6 +420,103 @@ public class SettingsActivity extends Activity {
             refreshSkinStatus();
         } catch (Throwable e) {
             Toast.makeText(this, "导入失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showManualUserWordDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText pinyin = new EditText(this);
+        pinyin.setSingleLine(true);
+        pinyin.setHint("拼音，例如：zhong qing");
+        form.addView(pinyin);
+        EditText word = new EditText(this);
+        word.setSingleLine(true);
+        word.setHint("汉字或词，例如：重庆");
+        form.addView(word);
+        new AlertDialog.Builder(this)
+                .setTitle("手动添加词条")
+                .setMessage("为多音字明确指定读音，保存后可立即用于拼音输入。")
+                .setView(form)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("添加", (dialog, which) -> {
+                    String code = UserDictionary.normalizePinyin(pinyin.getText().toString());
+                    String value = word.getText().toString().trim();
+                    if (code.isEmpty() || value.isEmpty()) {
+                        Toast.makeText(this, "请填写有效拼音和汉字", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    LinkedHashMap<String, UserDictionary.Entry> merged =
+                            UserDictionary.parse(prefs.getString("user_words", ""), null);
+                    if (!merged.containsKey(value) && merged.size() >= UserDictionary.MAX_ENTRIES) {
+                        Toast.makeText(this, "个人词库已满，请先导出或清理旧词", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    merged.put(value, new UserDictionary.Entry(code, value, UserDictionary.DEFAULT_WEIGHT));
+                    prefs.edit().putString("user_words", UserDictionary.serialize(merged.values())).apply();
+                    SyncClient.reloadNeeded = true;
+                    userWordStatus.setText("自造词  " + merged.size() + " 条");
+                    clearUserWordsButton.setEnabled(true);
+                    Toast.makeText(this, "已添加：" + value, Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void showMissingCharacterDialog() {
+        EditText input = new EditText(this);
+        input.setMinLines(3);
+        input.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        input.setHint("把打不出的汉字粘贴到这里，可一次输入多个");
+        new AlertDialog.Builder(this)
+                .setTitle("反馈打不出的字")
+                .setMessage("内容只保存在本机，不会自动上传。可稍后导出 TXT 发给开发者。")
+                .setView(input)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", (dialog, which) -> {
+                    java.util.LinkedHashSet<String> chars = new java.util.LinkedHashSet<>();
+                    String old = prefs.getString(MISSING_CHARS_KEY, "");
+                    for (String line : old.split("\\r?\\n")) {
+                        if (!line.trim().isEmpty()) chars.add(line.trim());
+                    }
+                    String value = input.getText().toString();
+                    for (int i = 0; i < value.length();) {
+                        int cp = value.codePointAt(i);
+                        if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN) {
+                            chars.add(new String(Character.toChars(cp)));
+                        }
+                        i += Character.charCount(cp);
+                    }
+                    StringBuilder saved = new StringBuilder();
+                    for (String ch : chars) saved.append(ch).append('\n');
+                    prefs.edit().putString(MISSING_CHARS_KEY, saved.toString()).apply();
+                    Toast.makeText(this, "已在本机收集 " + chars.size() + " 个字", Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void createMissingCharactersExport() {
+        String content = prefs.getString(MISSING_CHARS_KEY, "");
+        if (content.trim().isEmpty()) {
+            Toast.makeText(this, "还没有收集缺失字", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TITLE, "MyIME-missing-characters.txt");
+        try {
+            startActivityForResult(intent, REQ_EXPORT_MISSING);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法创建导出文件：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void exportMissingCharacters(Uri uri) {
+        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+            if (out == null) throw new IllegalStateException("无法写入目标文件");
+            out.write(prefs.getString(MISSING_CHARS_KEY, "").getBytes(StandardCharsets.UTF_8));
+            Toast.makeText(this, "缺失字列表已导出", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "导出失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
