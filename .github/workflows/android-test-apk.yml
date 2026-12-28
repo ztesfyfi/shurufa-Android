@@ -1,5 +1,7 @@
 name: Android Test APK
 
+# Worker auth tests and Android regression/build checks run together.
+
 on:
   push:
     branches: [main, "work/ime-offline-inputs-2.0bate4"]
