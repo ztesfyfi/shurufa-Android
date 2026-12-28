@@ -24,6 +24,15 @@ PUSH=0
 [ "${1:-}" = "--push" ] && PUSH=1
 BASE_URL="${BASE_URL%/}"
 
+if [[ "$BASE_URL" != https://* ]]; then
+  echo "同步仅允许 HTTPS Worker 地址。" >&2
+  exit 1
+fi
+if [[ -z "$TOKEN" || "${#TOKEN}" -lt 32 || "$TOKEN" == "你的同步密码" ]]; then
+  echo "请先配置至少 32 个字符的 SYNC_TOKEN；不要使用免密模式。" >&2
+  exit 1
+fi
+
 hash_of() {
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$1" | cut -c1-16
