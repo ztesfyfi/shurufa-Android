@@ -14,7 +14,7 @@
 | 粤拼许可说明 | `app/src/main/assets/licenses/Jyutping-CC-BY-4.0.txt` | 声明 CC BY 4.0，署名 Rime Cantonese contributors | 保留；发布包需包含可访问的署名/许可文本 |
 | 拼音词库：pinyin_words.tsv | Rime Ice：cn_dicts/8105.dict.yaml、base.dict.yaml、ext.dict.yaml、tencent.dict.yaml、41448.dict.yaml、others.dict.yaml；固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9；生成脚本 gen_pinyin.py | GPL-3.0；上游 LICENSE 已核对 | 已重新生成并提交（231,643 条，含 41448 大字表）；APK assets 附 Rime-Ice-GPL-3.0.txt。pinyin_extra.tsv 仅作为显式可选扩展，不再自动导入历史词库 |
 | 笔画词库：stroke_source.dict.yaml → stroke_words.tsv | 源文件头部注明主码表来自 CNS11643 全字库、Kunki Chou 整理；附码表来自北大中文论坛；超集扩充来自宋天；生成脚本 gen_stroke.py | **待审计**；文件头部提供来源线索，但尚未核实各组成部分的明确许可和再分发条件 | 新生成脚本保留 BMP CJK 扩展 A 和基本区；继续核验上游许可后再决定是否作为正式发行资源 |
-| 五笔词库（本次构建生成） | rime/rime-wubi 的 wubi86.dict.yaml；固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de；见 gen_wubi.py | LGPL-3.0；上游 LICENSE 已核对 | 构建时固定提交下载并转换；APK assets 中附 Rime-Wubi-LGPL-3.0.txt |
+| U 模式拆字数据：u_components.tsv | Unicode 18.0.0 Unihan `kIDS` 结构描述，固定下载 `https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip`；由 `gen_u_mode.py` 结合拼音单字表生成 | Unicode License V3 / Unicode-3.0；许可证文本已核对 | 仅提取汉字 IDS 结构并转换为部件拼音检索表；APK assets 附 `Unicode-3.0.txt`。该数据不等同于完整字形字体，最终显示取决于系统字体 |\n| 五笔词库（本次构建生成） | rime/rime-wubi 的 wubi86.dict.yaml；固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de；见 gen_wubi.py | LGPL-3.0；上游 LICENSE 已核对 | 构建时固定提交下载并转换；APK assets 中附 Rime-Wubi-LGPL-3.0.txt |
 | Emoji：`emoji.tsv` | 仓库内数据文件；当前未找到生成脚本或上游版本声明 | **待审计**；需区分 Unicode 字符数据与可能包含的分类/描述内容 | 记录 Unicode 数据版本及来源；核对 Unicode 数据许可/声明 |
 | 内置皮肤：`app/src/main/assets/skins/*.json`（当前 8 款） | JSON 配色配置位于本仓库；从内容看是颜色参数，不足以证明是否引用外部设计/图片 | 待作者确认是否完全原创；目前未发现随附外部图片文件 | 确认设计来源并在此记录；如使用第三方素材逐项列明 |
 | 搜狗 `.ssf` / `.zip` 导入 | 用户自行选择并导入的外部皮肤包；解析器位于 `SogouSkin.java` | 导入包的许可由各自作者决定，不因解析器存在而获得再分发权 | 仅限用户自行导入/使用；不得将用户导入资源自动打包或上传到项目服务器 |
@@ -22,7 +22,7 @@
 ## 本轮固定上游与许可文件
 
 - Rime Ice：https://github.com/iDvel/rime-ice，固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9，LICENSE 为 GNU GPL-3.0。用于本轮构建生成的拼音词库，包含 41448 大字表。对应许可文本已放入 app/src/main/assets/licenses/Rime-Ice-GPL-3.0.txt。
-- Rime Wubi：https://github.com/rime/rime-wubi，固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de，LICENSE 为 GNU LGPL-3.0。用于本轮构建生成的 86 五笔词库。对应许可文本已放入 app/src/main/assets/licenses/Rime-Wubi-LGPL-3.0.txt。
+- Unicode Unihan：https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip，固定 Unicode 18.0.0；使用 `kIDS` 字段生成 U 拆字索引，按 Unicode License V3（SPDX Unicode-3.0）分发。对应许可文本位于 `app/src/main/assets/licenses/Unicode-3.0.txt`。\n- Rime Wubi：https://github.com/rime/rime-wubi，固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de，LICENSE 为 GNU LGPL-3.0。用于本轮构建生成的 86 五笔词库。对应许可文本已放入 app/src/main/assets/licenses/Rime-Wubi-LGPL-3.0.txt。
 - 构建流程从固定提交下载上游原始词表，不使用浮动的 main/master。Rime Ice GPL-3.0 许可会随生成词库进入 APK；这不是宽松许可，发布前必须按 GPL-3.0 要求履行相应义务。
 - pinyin_words.tsv 已由固定版本 Rime Ice 重新生成并提交；生成流程不再把旧词库自动复制成 pinyin_extra.tsv，避免来源不明的数据继续混入新构建。
 
@@ -41,4 +41,4 @@
 
 ## 当前审计结论
 
-截至本次审计，粤拼词库具有明确的 CC BY 4.0 说明；本轮重新生成的拼音词库来源为 GPL-3.0 的 Rime Ice，五笔词库来源为 LGPL-3.0 的 Rime Wubi，均已固定提交并随包提供许可文本。笔画词库的组成来源、Emoji 以及皮肤素材的授权仍需进一步核实。该结论不是法律意见，也不构成对任何待审计资源的授权确认。
+截至本次审计，粤拼词库具有明确的 CC BY 4.0 说明；本轮重新生成的拼音词库来源为 GPL-3.0 的 Rime Ice，五笔词库来源为 LGPL-3.0 的 Rime Wubi，均已固定版本并随包提供许可文本。U 模式结构数据来源为 Unicode 18.0 Unihan。笔画词库的组成来源、Emoji 以及皮肤素材的授权仍需进一步核实。该结论不是法律意见，也不构成对任何待审计资源的授权确认。
