@@ -2,6 +2,11 @@ plugins {
     id("com.android.application")
 }
 
+val releaseKeystorePath = System.getenv("MYIME_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("MYIME_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("MYIME_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("MYIME_KEY_PASSWORD")
+
 android {
     namespace = "com.ztesfyfi.ime"
     compileSdk = 35
@@ -22,9 +27,26 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        create("release") {
+            // Release builds intentionally have no fallback/debug signing key.
+            // CI must inject the private keystore through GitHub Actions Secrets.
+            if (!releaseKeystorePath.isNullOrBlank()) {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseStorePassword ?: ""
+                keyAlias = releaseKeyAlias ?: ""
+                keyPassword = releaseKeyPassword ?: ""
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
+        }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
