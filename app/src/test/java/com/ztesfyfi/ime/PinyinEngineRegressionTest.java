@@ -110,6 +110,19 @@ public class PinyinEngineRegressionTest {
         assertEquals("北", dictionary.singleChars("bei").get(0).word);
     }
 
+    @Test public void supplementaryHanCharactersAreIndexedByFullCodePoint() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("𠀀", "he", 9000);
+        assertEquals("he", dictionary.charPinyin(0x20000));
+        assertEquals("𠀀", dictionary.singleChars("he").get(0).word);
+        assertTrue(new Dictionary.Entry("he", "𠀀", 1, "h", 0).rare);
+    }
+
+    @Test public void extensionACharactersAreMarkedAsRare() {
+        assertTrue(new Dictionary.Entry("qiu", "㐀", 1, "q", 0).rare);
+        assertFalse(new Dictionary.Entry("ni", "你", 1, "n", 0).rare);
+    }
+
     @Test public void pinyinConvertsToT9Digits() {
         assertEquals("64426", Dictionary.toT9("nihao"));
         assertEquals("9684", Dictionary.toT9("youi"));
