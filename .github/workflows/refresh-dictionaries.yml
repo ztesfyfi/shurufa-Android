@@ -67,7 +67,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src/main/assets/pinyin_words.tsv \
             app/src/main/assets/wubi_words.tsv \
-            app/src/main/assets/stroke_words.tsv \\
+            app/src/main/assets/stroke_words.tsv \
             app/src/main/assets/u_components.tsv
           git rm -f .dictionary-refresh-trigger
           if git diff --cached --quiet; then
