@@ -4,6 +4,10 @@
 
 ---
 
+## 升级注意事项
+
+新版 Worker 已取消免密模式。请先部署新版 Worker、配置至少 32 个字符的 SYNC_TOKEN Secret，再更新 Android App 和其他客户端。若先更新 App，旧 Worker/新 App 的组合会因 HTTP 401 导致同步失败；不会自动删除本地个人数据。
+
 ## 它是怎么工作的
 
 ```
