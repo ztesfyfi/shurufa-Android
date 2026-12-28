@@ -3,11 +3,14 @@ package com.ztesfyfi.ime;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.Editable;
@@ -28,11 +31,19 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 /** 简洁设置中心：输入、外观与 Cloudflare 同步。 */
 public class SettingsActivity extends Activity {
     private static final int REQ_SKIN = 1001;
+    private static final int REQ_IMPORT_WORDS = 1002;
+    private static final int REQ_EXPORT_WORDS = 1003;
+    private static final int MAX_IMPORT_BYTES = 8 * 1024 * 1024;
     private static final int ACCENT = Color.rgb(45, 105, 220);
     private static final int TEXT = Color.rgb(32, 35, 40);
     private static final int MUTED = Color.rgb(112, 118, 128);
@@ -41,6 +52,8 @@ public class SettingsActivity extends Activity {
     private TextView skinStatus;
     private TextView syncStatus;
     private Button syncButton;
+    private TextView userWordStatus;
+    private Button clearUserWordsButton;
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -116,16 +129,19 @@ public class SettingsActivity extends Activity {
         int phraseCount = countLines(prefs.getString("phrases", ""));
         int wordCount = countLines(prefs.getString("user_words", ""));
         dataCard.addView(text("常用语  " + phraseCount + " 条", 14, TEXT, false));
-        TextView words = text("自造词  " + wordCount + " 条", 14, TEXT, false);
-        words.setPadding(0, dp(10), 0, dp(10));
-        dataCard.addView(words);
-        Button clearWords = addButton(dataCard, "清空自造词", v -> {
+        userWordStatus = text("自造词  " + wordCount + " 条", 14, TEXT, false);
+        userWordStatus.setPadding(0, dp(10), 0, dp(10));
+        dataCard.addView(userWordStatus);
+        clearUserWordsButton = addButton(dataCard, "清空自造词", v -> {
             prefs.edit().putString("user_words", "").apply();
-            words.setText("自造词  0 条");
+            SyncClient.reloadNeeded = true;
+            userWordStatus.setText("自造词  0 条");
             v.setEnabled(false);
             Toast.makeText(this, "自造词已清空", Toast.LENGTH_SHORT).show();
         });
-        clearWords.setEnabled(wordCount > 0);
+        clearUserWordsButton.setEnabled(wordCount > 0);
+        addButton(dataCard, "导入词库（TXT / TSV）", v -> pickUserDictionaryFile());
+        addButton(dataCard, "导出用户词库（TSV，含拼音和权重）", v -> createUserDictionaryExport());
 
         // 外观
         LinearLayout appearanceCard = card(page, "外观");
@@ -371,8 +387,16 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_SKIN || resultCode != RESULT_OK || data == null
-                || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (requestCode == REQ_IMPORT_WORDS) {
+            importUserDictionary(data.getData());
+            return;
+        }
+        if (requestCode == REQ_EXPORT_WORDS) {
+            exportUserDictionary(data.getData());
+            return;
+        }
+        if (requestCode != REQ_SKIN) return;
         try {
             Skin skin = SogouSkin.importFrom(this, data.getData());
             SkinStore.saveCustom(this, skin);
@@ -381,6 +405,101 @@ public class SettingsActivity extends Activity {
             refreshSkinStatus();
         } catch (Throwable e) {
             Toast.makeText(this, "导入失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void pickUserDictionaryFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"text/plain", "text/tab-separated-values", "text/*", "application/octet-stream"});
+        try {
+            startActivityForResult(intent, REQ_IMPORT_WORDS);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法打开文件选择器：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void createUserDictionaryExport() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/tab-separated-values");
+        intent.putExtra(Intent.EXTRA_TITLE, "MyIME-user-dictionary.tsv");
+        try {
+            startActivityForResult(intent, REQ_EXPORT_WORDS);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法创建导出文件：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void importUserDictionary(Uri uri) {
+        Toast.makeText(this, "正在读取并合并词库…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                String incoming = readText(uri);
+                // Load the main dictionary off the UI thread so plain word lists can
+                // be assigned best-effort character pinyin without freezing Settings.
+                Dictionary resolver = Dictionary.load(getApplicationContext());
+                LinkedHashMap<String, UserDictionary.Entry> merged =
+                        UserDictionary.parse(prefs.getString("user_words", ""), resolver::charPinyin);
+                LinkedHashMap<String, UserDictionary.Entry> imported =
+                        UserDictionary.parse(incoming, resolver::charPinyin);
+                int before = merged.size();
+                merged.putAll(imported);
+                while (merged.size() > UserDictionary.MAX_ENTRIES) {
+                    String eldest = merged.keySet().iterator().next();
+                    merged.remove(eldest);
+                }
+                int added = Math.max(0, merged.size() - before);
+                String saved = UserDictionary.serialize(merged.values());
+                prefs.edit().putString("user_words", saved).apply();
+                SyncClient.reloadNeeded = true;
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    userWordStatus.setText("自造词  " + merged.size() + " 条");
+                    clearUserWordsButton.setEnabled(!merged.isEmpty());
+                    Toast.makeText(this, "导入完成：新增/更新 " + added
+                            + " 条，当前共 " + merged.size() + " 条", Toast.LENGTH_LONG).show();
+                });
+            } catch (Throwable e) {
+                new Handler(Looper.getMainLooper()).post(() ->
+                        Toast.makeText(this, "导入失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }, "myime-user-dict-import").start();
+    }
+
+    private void exportUserDictionary(Uri uri) {
+        try {
+            LinkedHashMap<String, UserDictionary.Entry> entries =
+                    UserDictionary.parse(prefs.getString("user_words", ""), null);
+            byte[] bytes = UserDictionary.serialize(entries.values()).getBytes(StandardCharsets.UTF_8);
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
+                if (out == null) throw new IllegalStateException("无法写入所选文件");
+                out.write(bytes);
+                out.flush();
+            }
+            Toast.makeText(this, "已导出 " + entries.size() + " 条用户词库（含拼音和权重）",
+                    Toast.LENGTH_LONG).show();
+        } catch (Throwable e) {
+            Toast.makeText(this, "导出失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String readText(Uri uri) throws Exception {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            if (in == null) throw new IllegalStateException("无法读取所选文件");
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                total += n;
+                if (total > MAX_IMPORT_BYTES) {
+                    throw new IllegalArgumentException("词库文件超过 8 MB，请拆分后再导入");
+                }
+                out.write(buffer, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
     }
 
