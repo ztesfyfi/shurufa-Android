@@ -9,7 +9,7 @@
 | Android SDK Platform | 35 |
 | Android Build Tools | 35.0.0 |
 | Node.js | 20+（Cloudflare Worker 自动化测试） |
-| Python | 3（构建拼音、五笔、笔画及粤拼词库） |
+| Python | 3（构建拼音、五笔、笔画、U 拆字及粤拼词库） |
 
 Android 项目使用 Android Gradle Plugin 8.6.1。首次构建需要下载 Gradle、Android SDK 组件和依赖。
 
@@ -57,11 +57,15 @@ python3 gen_wubi.py build/rime-wubi/wubi86.dict.yaml
 # 从仓库内带来源说明的 stroke_source.dict.yaml 生成扩展笔画词库
 python3 gen_stroke.py
 
+# 生成 U 拆字数据（Unicode 18.0 Unihan kIDS）
+curl -fL https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip -o build/Unihan.zip
+python3 gen_u_mode.py build/Unihan.zip
+
 # 生成粤拼词库时，按 CI workflow 下载固定版本源 YAML，再执行：
 python3 scripts/build_jyutping.py
 ~~~
 
-生成后的文件位于 app/src/main/assets/。Rime Ice 拼音词库按 GPL-3.0 分发，Rime Wubi 词库按 LGPL-3.0 分发；对应许可证文本随 APK assets 一起提供。构建前请阅读 docs/THIRD_PARTY_NOTICES.md。不要将旧的来源未核实 pinyin_words.tsv 自动复制为 pinyin_extra.tsv；个人自造词应通过 App 的 TSV 导出/导入迁移。
+生成后的文件位于 app/src/main/assets/。Rime Ice 拼音词库按 GPL-3.0 分发，Rime Wubi 词库按 LGPL-3.0 分发；Unicode Unihan U 模式数据按 Unicode License V3 分发；对应许可证文本随 APK assets 一起提供。构建前请阅读 docs/THIRD_PARTY_NOTICES.md。不要将旧的来源未核实 pinyin_words.tsv 自动复制为 pinyin_extra.tsv；个人自造词应通过 App 的 TSV 导出/导入迁移。
 
 ## 3. 正式签名 Release
 
