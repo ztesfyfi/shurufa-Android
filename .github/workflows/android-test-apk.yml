@@ -1,6 +1,7 @@
 name: Android Test APK
 
 # Worker auth tests and Android regression/build checks run together.
+# Run the complete pipeline against the final PR tree before merging.
 
 on:
   push:
