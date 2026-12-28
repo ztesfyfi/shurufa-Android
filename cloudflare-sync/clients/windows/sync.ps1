@@ -22,6 +22,15 @@ $backup   = Join-Path $RimeDir "_backup\$stamp"
 $headers  = @{ Authorization = "Bearer $Token" }
 $BaseUrl  = $BaseUrl.TrimEnd("/")
 
+if (-not $BaseUrl.StartsWith("https://", [System.StringComparison]::OrdinalIgnoreCase)) {
+    Write-Host "同步仅允许 HTTPS Worker 地址。" -ForegroundColor Red
+    exit 1
+}
+if ([string]::IsNullOrWhiteSpace($Token) -or $Token.Length -lt 32 -or $Token -eq "你的同步密码") {
+    Write-Host "请先配置至少 32 个字符的 SYNC_TOKEN；不要使用免密模式。" -ForegroundColor Red
+    exit 1
+}
+
 if (-not (Test-Path $RimeDir)) {
     Write-Host "找不到 RIME 用户目录：$RimeDir" -ForegroundColor Red
     Write-Host "请先安装小狼毫并运行一次。" -ForegroundColor Red
