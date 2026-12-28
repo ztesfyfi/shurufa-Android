@@ -45,7 +45,7 @@ def main():
         if len(fields) < 2:
             continue
         word, code = fields[0].strip(), fields[1].strip().lower()
-        if not cjk_bmp(word) or not code or any(ch not in "hspnz?" for ch in code):
+        if not cjk_ideograph(word) or not code or any(ch not in "hspnz?" for ch in code):
             continue
         try:
             source_weight = int(fields[2]) if len(fields) > 2 else 0
