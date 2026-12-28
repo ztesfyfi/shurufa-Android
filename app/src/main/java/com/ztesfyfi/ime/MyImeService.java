@@ -1320,6 +1320,8 @@ public class MyImeService extends InputMethodService {
     }
 
     private void switchInputMode(String key) {
+        if (key == null || key.equals(mode)) return;
+        prefs.edit().putString("last_mode", mode).apply();
         switch (key) {
             case "wubi":
             case "shuangpin":
@@ -1551,8 +1553,35 @@ public class MyImeService extends InputMethodService {
                 LinearLayout.LayoutParams.MATCH_PARENT, 1);
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         box.setLayoutParams(lp);
+        box.setContentDescription(label + (active ? "，当前选中" : ""));
         box.setOnClickListener(listener);
+        box.setOnLongClickListener(v -> {
+            if (page != PAGE_IME) return false;
+            String previous = prefs.getString("last_mode", "");
+            if (previous.isEmpty() || previous.equals(mode)) {
+                Toast.makeText(this, "还没有上一次输入方式", Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            switchInputMode(previous);
+            Toast.makeText(this, "已快速切换到 " + modeLabel(previous), Toast.LENGTH_SHORT).show();
+            return true;
+        });
         return box;
+    }
+
+    private String modeLabel(String key) {
+        switch (key) {
+            case "pinyin": return "拼音";
+            case "pinyin9": return "拼音9键";
+            case "shuangpin": return "双拼";
+            case "wubi": return "五笔";
+            case "stroke": return "笔画";
+            case "u": return "U拆字";
+            case "jyutping": return "粤拼";
+            case "english": return "英文";
+            case "english9": return "英文9键";
+            default: return key;
+        }
     }
 
     private LinearLayout panelRow(int height) {
@@ -2404,6 +2433,20 @@ public class MyImeService extends InputMethodService {
             swatch.addView(v);
         }
         box.addView(swatch);
+        TextView previewKey = new TextView(this);
+        previewKey.setText("中  abc");
+        previewKey.setTextSize(10);
+        previewKey.setGravity(Gravity.CENTER);
+        previewKey.setTextColor(Color.parseColor(c[4]));
+        GradientDrawable previewBg = new GradientDrawable();
+        previewBg.setColor(Color.parseColor(c[2]));
+        previewBg.setCornerRadius(dp(5));
+        previewBg.setStroke(dp(1), Color.parseColor(c[3]));
+        previewKey.setBackground(previewBg);
+        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
+                dp(52), dp(24));
+        previewLp.setMargins(0, dp(4), 0, 0);
+        box.addView(previewKey, previewLp);
         TextView tv = new TextView(this);
         // 去掉导入前缀再截断；文字颜色跟着格子自己的底色走，深色主题下浅色格子也能看清
         String disp = s.name.startsWith("[导入] ") ? s.name.substring(5) : s.name;
