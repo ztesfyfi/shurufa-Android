@@ -127,20 +127,20 @@ async function handleApi(request, env, url) {
   const { pathname } = url;
   const method = request.method.toUpperCase();
 
-  if (!env.RIME_KV) {
-    return json({
-      ok: false,
-      error: "kv_not_bound",
-      message: "KV 未绑定，请将 KV Namespace 绑定到变量 RIME_KV",
-    }, 500);
-  }
-
   if (!authorized(request, env)) {
     return json({
       ok: false,
       error: "unauthorized",
       message: "认证失败：请检查 Worker 的 SYNC_TOKEN Secret（至少 32 个字符）及客户端 Token",
     }, 401);
+  }
+
+  if (!env.RIME_KV) {
+    return json({
+      ok: false,
+      error: "kv_not_bound",
+      message: "KV 未绑定，请将 KV Namespace 绑定到变量 RIME_KV",
+    }, 500);
   }
 
   if (pathname === "/api/health") {
@@ -150,7 +150,7 @@ async function handleApi(request, env, url) {
     return json({
       ok: true,
       service: "rime-sync",
-      auth: normalizeToken(env.SYNC_TOKEN) ? "enabled" : "disabled",
+      auth: "enabled",
       ts: Date.now(),
     });
   }
