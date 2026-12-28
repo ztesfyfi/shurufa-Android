@@ -11,10 +11,14 @@ on:
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/android-test-apk.yml"
-      - "scripts/**"\n      - "tests/**"\n      - "gen_*.py"\n      - "stroke_source.dict.yaml"\n      - "docs/**"
+      - "scripts/**"
+      - "tests/**"
+      - "gen_*.py"
+      - "stroke_source.dict.yaml"
+      - "docs/**"
       - "cloudflare-sync/**"
   pull_request:
-    branches: [main]
+    branches: [main, "hardening/p0-cloudflare-token-audit"]
   workflow_dispatch:
 
 permissions:
