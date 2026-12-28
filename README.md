@@ -27,7 +27,8 @@
 ## Cloudflare 同步
 
 1. 将仓库中的 cloudflare-sync Worker 部署到自己的 Cloudflare。
-2. 在 Cloudflare Worker 中必须配置至少 32 个字符的 `SYNC_TOKEN` Secret。\n3. 在输入法设置中填写 HTTPS Worker 地址和同一个 Token。
+2. 在 Cloudflare Worker 中必须配置至少 32 个字符的 `SYNC_TOKEN` Secret。
+3. 在输入法设置中填写 HTTPS Worker 地址和同一个 Token。
 4. 保存后可手动同步，也可开启后台定时同步。
 
 同步内容包括个人词频、常用语和自造词。同步采用双向合并，不是单向覆盖。
