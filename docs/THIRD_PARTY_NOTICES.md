@@ -12,7 +12,7 @@
 |---|---|---|---|
 | 粤拼：构建时下载的 `jyut6ping3.chars.dict.yaml`、`jyut6ping3.words.dict.yaml` | Rime Cantonese；固定提交 `ac277184f161f297c2031b497588975234019f9d`；见 `scripts/build_jyutping.py` | CC BY 4.0；仓库内已有署名和转换说明 | 已记录；继续核对上游 LICENSE 与署名完整性 |
 | 粤拼许可说明 | `app/src/main/assets/licenses/Jyutping-CC-BY-4.0.txt` | 声明 CC BY 4.0，署名 Rime Cantonese contributors | 保留；发布包需包含可访问的署名/许可文本 |
-| 拼音词库（本次构建生成） | Rime Ice：cn_dicts/8105.dict.yaml、base.dict.yaml、ext.dict.yaml、tencent.dict.yaml、41448.dict.yaml、others.dict.yaml；固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9；见 gen_pinyin.py | GPL-3.0；上游 LICENSE 已核对 | 构建时固定提交下载并生成 TSV；APK assets 中附 Rime-Ice-GPL-3.0.txt。历史仓库内的旧 pinyin_words.tsv 尚未替换前仍属于待审计数据；构建流程不再把旧表自动复制进新词库 |
+| 拼音词库：pinyin_words.tsv | Rime Ice：cn_dicts/8105.dict.yaml、base.dict.yaml、ext.dict.yaml、tencent.dict.yaml、41448.dict.yaml、others.dict.yaml；固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9；生成脚本 gen_pinyin.py | GPL-3.0；上游 LICENSE 已核对 | 已重新生成并提交（231,643 条，含 41448 大字表）；APK assets 附 Rime-Ice-GPL-3.0.txt。pinyin_extra.tsv 仅作为显式可选扩展，不再自动导入历史词库 |
 | 笔画词库：stroke_source.dict.yaml → stroke_words.tsv | 源文件头部注明主码表来自 CNS11643 全字库、Kunki Chou 整理；附码表来自北大中文论坛；超集扩充来自宋天；生成脚本 gen_stroke.py | **待审计**；文件头部提供来源线索，但尚未核实各组成部分的明确许可和再分发条件 | 新生成脚本保留 BMP CJK 扩展 A 和基本区；继续核验上游许可后再决定是否作为正式发行资源 |
 | 五笔词库（本次构建生成） | rime/rime-wubi 的 wubi86.dict.yaml；固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de；见 gen_wubi.py | LGPL-3.0；上游 LICENSE 已核对 | 构建时固定提交下载并转换；APK assets 中附 Rime-Wubi-LGPL-3.0.txt |
 | Emoji：`emoji.tsv` | 仓库内数据文件；当前未找到生成脚本或上游版本声明 | **待审计**；需区分 Unicode 字符数据与可能包含的分类/描述内容 | 记录 Unicode 数据版本及来源；核对 Unicode 数据许可/声明 |
@@ -24,7 +24,7 @@
 - Rime Ice：https://github.com/iDvel/rime-ice，固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9，LICENSE 为 GNU GPL-3.0。用于本轮构建生成的拼音词库，包含 41448 大字表。对应许可文本已放入 app/src/main/assets/licenses/Rime-Ice-GPL-3.0.txt。
 - Rime Wubi：https://github.com/rime/rime-wubi，固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de，LICENSE 为 GNU LGPL-3.0。用于本轮构建生成的 86 五笔词库。对应许可文本已放入 app/src/main/assets/licenses/Rime-Wubi-LGPL-3.0.txt。
 - 构建流程从固定提交下载上游原始词表，不使用浮动的 main/master。Rime Ice GPL-3.0 许可会随生成词库进入 APK；这不是宽松许可，发布前必须按 GPL-3.0 要求履行相应义务。
-- 旧版已提交的 pinyin_words.tsv 在完成重新生成并替换之前仍保留原有待审计状态；新生成流程已停止把该历史文件自动复制成 pinyin_extra.tsv，防止来源不明的数据继续混入新构建。
+- pinyin_words.tsv 已由固定版本 Rime Ice 重新生成并提交；生成流程不再把旧词库自动复制成 pinyin_extra.tsv，避免来源不明的数据继续混入新构建。
 
 ## 项目代码许可
 
@@ -41,4 +41,4 @@
 
 ## 当前审计结论
 
-截至本次审计，只有粤拼词库在仓库中具有明确的 CC BY 4.0 说明和固定上游提交记录。拼音、笔画、五笔、Emoji 以及皮肤素材的来源/授权仍需进一步核实。该结论不是法律意见，也不构成对任何待审计资源的授权确认。
+截至本次审计，粤拼词库具有明确的 CC BY 4.0 说明；本轮重新生成的拼音词库来源为 GPL-3.0 的 Rime Ice，五笔词库来源为 LGPL-3.0 的 Rime Wubi，均已固定提交并随包提供许可文本。笔画词库的组成来源、Emoji 以及皮肤素材的授权仍需进一步核实。该结论不是法律意见，也不构成对任何待审计资源的授权确认。
