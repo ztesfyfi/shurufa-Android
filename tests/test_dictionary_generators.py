@@ -26,8 +26,10 @@ class DictionaryGeneratorTests(unittest.TestCase):
 
     def test_stroke_generator_keeps_cjk_extension_a(self):
         self.assertTrue(gen_stroke.cjk_ideograph("㐀"))
-        self.assertTrue(gen_stroke.cjk_bmp("龘"))
-        self.assertFalse(gen_stroke.cjk_bmp("🙂"))
+        self.assertTrue(gen_stroke.cjk_ideograph("龘"))
+        self.assertTrue(gen_stroke.cjk_ideograph("𠀀"))
+        self.assertTrue(gen_stroke.cjk_ideograph("龘"))
+        self.assertFalse(gen_stroke.cjk_ideograph("🙂"))
 
     def test_u_mode_extracts_ids_components(self):
         self.assertEqual(["亻", "人"], gen_u_mode.extract_leaves("⿰亻人"))
