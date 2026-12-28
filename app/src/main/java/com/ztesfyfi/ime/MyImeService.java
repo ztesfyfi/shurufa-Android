@@ -2861,7 +2861,8 @@ public class MyImeService extends InputMethodService {
     }
 
     private void splitWord() {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()));
+        List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(composing.toString())
+                : dict.lookup(mode, queryCode(composing.toString()));
         if (!hits.isEmpty()) commit(hits.get(0).word);
         else {
             composing.setLength(0);
@@ -2887,7 +2888,8 @@ public class MyImeService extends InputMethodService {
     /** 五笔、九键下空格上屏首选词（和搜狗一致），没有候选才当空格用。 */
     private void commitFirstOrSpace() {
         if (composing.length() > 0) {
-            List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), freqModel);
+            List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(composing.toString())
+                    : dict.lookup(mode, queryCode(composing.toString()), freqModel);
             if (!hits.isEmpty()) {
                 commit(hits.get(0).word);
                 return;
