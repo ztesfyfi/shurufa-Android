@@ -49,6 +49,16 @@ jobs:
       - name: Generate expanded stroke dictionary
         run: python gen_stroke.py
 
+      - name: Generate U-mode decomposition dictionary
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip" \
+            -o build/Unihan.zip
+          test "$(wc -c < build/Unihan.zip)" -gt 1000000
+          python gen_u_mode.py build/Unihan.zip
+
       - name: Commit generated TSV assets once
         shell: bash
         run: |
