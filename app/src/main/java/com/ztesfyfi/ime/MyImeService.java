@@ -145,9 +145,9 @@ public class MyImeService extends InputMethodService {
     private static final long WORD_LEARN_GAP = 90000;
     private static final String USER_WORDS_KEY = "user_words";
     /** 自造词上限，超了先丢最早收的。 */
-    private static final int USER_WORDS_MAX = 1500;
+    private static final int USER_WORDS_MAX = UserDictionary.MAX_ENTRIES;
     /** 用户自造词：词 → 带音节空格的拼音。 */
-    private final java.util.LinkedHashMap<String, String> userWords = new java.util.LinkedHashMap<>();
+    private final java.util.LinkedHashMap<String, UserDictionary.Entry> userWords = new java.util.LinkedHashMap<>();
     private long learnToastAt = 0;
     private final StringBuilder composing = new StringBuilder();
     private int keyHeight = 56;
@@ -1243,9 +1243,8 @@ public class MyImeService extends InputMethodService {
             return;
         }
         String url = prefs.getString("cf_url", "").trim();
-        // Token 可以不填：Worker 没设 SYNC_TOKEN 时就是免密模式
-        if (url.isEmpty()) {
-            Toast.makeText(this, "还没配置：先去设置里填 Worker 网址（Token 可留空）", Toast.LENGTH_LONG).show();
+        if (!SyncClient.isConfigured(prefs)) {
+            Toast.makeText(this, "请先配置 HTTPS Worker 地址和至少 32 个字符的 SYNC_TOKEN", Toast.LENGTH_LONG).show();
             openSettings();
             return;
         }
@@ -2151,13 +2150,14 @@ public class MyImeService extends InputMethodService {
     private void rememberWord(String word, String code) {
         if (word.isEmpty() || code.isEmpty()) return;
         if (userWords.containsKey(word)) return;
-        userWords.put(word, code);
+        UserDictionary.Entry learned = new UserDictionary.Entry(code, word, 8000);
+        userWords.put(word, learned);
         while (userWords.size() > USER_WORDS_MAX) {
-            java.util.Iterator<java.util.Map.Entry<String, String>> it =
+            java.util.Iterator<java.util.Map.Entry<String, UserDictionary.Entry>> it =
                     userWords.entrySet().iterator();
             if (!it.hasNext()) break;
-            java.util.Map.Entry<String, String> eldest = it.next();
-            dict.removeWord(eldest.getKey(), eldest.getValue());
+            java.util.Map.Entry<String, UserDictionary.Entry> eldest = it.next();
+            dict.removeWord(eldest.getKey(), eldest.getValue().pinyin);
             it.remove();
         }
         // 权重给高一点：下次打全拼/简拼能排进前几位。
@@ -2179,23 +2179,19 @@ public class MyImeService extends InputMethodService {
         userWords.clear();
         String raw = prefs.getString(USER_WORDS_KEY, "");
         if (raw.isEmpty()) return;
-        for (String line : raw.split("\n")) {
-            if (line.isEmpty()) continue;
-            int t = line.indexOf('\t');
-            if (t <= 0 || t + 1 >= line.length()) continue;
-            String code = line.substring(0, t);
-            String word = line.substring(t + 1);
-            userWords.put(word, code);
-            dict.addWord(word, code, 8000);
+        // 兼容旧版「拼音 TAB 词」两列格式，统一迁移为三列 TSV。
+        java.util.LinkedHashMap<String, UserDictionary.Entry> parsed =
+                UserDictionary.parse(raw, null);
+        userWords.putAll(parsed);
+        for (UserDictionary.Entry entry : userWords.values()) {
+            dict.addWord(entry.word, entry.pinyin, entry.weight);
         }
+        saveUserWords();
     }
 
     private void saveUserWords() {
-        StringBuilder sb = new StringBuilder();
-        for (java.util.Map.Entry<String, String> e : userWords.entrySet()) {
-            sb.append(e.getValue()).append('\t').append(e.getKey()).append('\n');
-        }
-        prefs.edit().putString(USER_WORDS_KEY, sb.toString()).apply();
+        prefs.edit().putString(USER_WORDS_KEY,
+                UserDictionary.serialize(userWords.values())).apply();
     }
 
     /** 值得收藏的：一句中文，或者像邮箱/地址/号码这种带 @ 和长数字的。 */
