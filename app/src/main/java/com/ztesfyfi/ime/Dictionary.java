@@ -1292,7 +1292,7 @@ public class Dictionary {
                 hits.add(new Hit(e, score(e, level, freq, now)));
             }
         }
-        return collect(hits, 12);
+        return collect(hits, 120);
     }
 
     /** 编辑距离 1 兜底：只看长度差 ≤1 的条目，够快，也不会给出离谱的结果。 */
@@ -1311,6 +1311,7 @@ public class Dictionary {
 
     static String fuzzy(String s) {
         String r = s.replace("zh", "z").replace("ch", "c").replace("sh", "s");
+        r = r.replace("uang", "uan").replace("iang", "ian");
         r = r.replace("ing", "in").replace("eng", "en").replace("ang", "an");
         return r;
     }
