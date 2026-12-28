@@ -3228,7 +3228,7 @@ public class MyImeService extends InputMethodService {
             tv.setGravity(Gravity.CENTER_VERTICAL);
             tv.setPadding(dp(11), 0, dp(11), 0);
             // 单字候选：只吃掉这个音节的字母；整词候选：整串清掉
-            final int cutFor = (singles != null && e.word.length() == 1
+            final int cutFor = (singles != null && e.word.codePointCount(0, e.word.length()) == 1
                     && contains(singles, e)) ? cut : 0;
             // 带上位置：挑得越靠后，说明排序越不准，这个词提权越多
             final int pos = i;
