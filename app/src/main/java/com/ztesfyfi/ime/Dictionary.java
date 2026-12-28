@@ -97,6 +97,7 @@ public class Dictionary {
          * 一节的长度不会超过 6，4 bit 够用；单音节词不需要（0 表示不用切）。
          */
         public final long sylBits;
+        public final boolean rare;
 
         Entry(String code, String word, int weight, String abbr, long sylBits) {
             this.code = code;
@@ -104,6 +105,7 @@ public class Dictionary {
             this.weight = weight;
             this.abbr = abbr;
             this.sylBits = sylBits;
+            this.rare = isRareWord(word);
         }
 
         /** 第 i 个音节的长度，0 表示没有这个音节。 */
@@ -135,7 +137,7 @@ public class Dictionary {
     /** 音节 → 在词库里出现的次数，用来判断哪个拼音组合更常见。 */
     private Map<String, Integer> syllableFreq;
     /** 单字 → 拼音（懒加载，只在组词需要反查时建）。 */
-    private Map<Character, String> charPinyin;
+    private Map<Integer, String> charPinyin;
     /** 运行期加过的词（词 + 编码），防止同一句被重复灌进桶里。 */
     private final Set<String> addedKeys = new HashSet<>();
     private Context ctx;
@@ -569,14 +571,13 @@ public class Dictionary {
      * 组词时用：简拼或九键上屏拿不到完整拼音，就靠它补。
      */
     public String charPinyin(char c) {
-        if (charPinyin == null) buildCharPinyin();
-        return charPinyin.get(c);
+        return charPinyin((int) c);
     }
 
-    /** Unicode code-point overload used by TXT imports (BMP characters are supported). */
+    /** Unicode code-point lookup supports BMP and supplementary CJK characters. */
     public String charPinyin(int codePoint) {
-        if (!Character.isBmpCodePoint(codePoint)) return null;
-        return charPinyin((char) codePoint);
+        if (charPinyin == null) buildCharPinyin();
+        return charPinyin.get(codePoint);
     }
 
     /**
@@ -610,26 +611,37 @@ public class Dictionary {
         long now = System.currentTimeMillis();
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
-            if (e.word.length() == 1 && e.code.equals(code)) {
+            if (e.word.codePointCount(0, e.word.length()) == 1 && e.code.equals(code)) {
                 hits.add(new Hit(e, score(e, SCORE_EXACT_FULL, freq, now)));
             }
         }
-        return collect(hits, 12);
+        return collect(hits, 120);
     }
 
     private void buildCharPinyin() {
-        Map<Character, Entry> best = new HashMap<>();
+        Map<Integer, Entry> best = new HashMap<>();
         for (Entry e : pinyin) {
-            if (e.word.length() != 1) continue;
-            char c = e.word.charAt(0);
-            Entry old = best.get(c);
-            if (old == null || e.weight > old.weight) best.put(c, e);
+            if (e.word.codePointCount(0, e.word.length()) != 1) continue;
+            int cp = e.word.codePointAt(0);
+            Entry old = best.get(cp);
+            if (old == null || e.weight > old.weight) best.put(cp, e);
         }
-        Map<Character, String> out = new HashMap<>(best.size() * 2);
-        for (Map.Entry<Character, Entry> en : best.entrySet()) {
+        Map<Integer, String> out = new HashMap<>(best.size() * 2);
+        for (Map.Entry<Integer, Entry> en : best.entrySet()) {
             out.put(en.getKey(), en.getValue().code);
         }
         charPinyin = out;
+    }
+
+    private static boolean isRareWord(String word) {
+        if (word == null || word.isEmpty()) return false;
+        for (int i = 0; i < word.length();) {
+            int cp = word.codePointAt(i);
+            if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN
+                    && (cp > 0x9FA5 || cp < 0x4E00)) return true;
+            i += Character.charCount(cp);
+        }
+        return false;
     }
 
     private static void putInto(Map<Character, List<Entry>> map, char key, Entry e) {
@@ -1101,7 +1113,7 @@ public class Dictionary {
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
             hits.add(new Hit(e, score(e, level, freq, now)));
         }
-        return collect(hits, 30);
+        return collect(hits, 240);
     }
 
     /** 粤拼免声调前缀检索；字符与词条均来自独立的 CC BY 4.0 粤语词库。 */
@@ -1294,7 +1306,7 @@ public class Dictionary {
             }
             if (hits.size() >= 40) break;
         }
-        return collect(hits, 10);
+        return collect(hits, 100);
     }
 
     static String fuzzy(String s) {
@@ -1336,7 +1348,7 @@ public class Dictionary {
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
             hits.add(new Hit(e, score(e, level, freq, now)));
         }
-        return collect(hits, 24);
+        return collect(hits, 240);
     }
 
     /**
