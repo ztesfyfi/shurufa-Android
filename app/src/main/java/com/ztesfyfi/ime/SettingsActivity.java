@@ -32,9 +32,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
+import java.io.BufferedReader;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -438,13 +442,13 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             try {
                 String incoming = readText(uri);
-                // Load the main dictionary off the UI thread so plain word lists can
-                // be assigned best-effort character pinyin without freezing Settings.
-                Dictionary resolver = Dictionary.load(getApplicationContext());
+                // Build a lightweight single-character reverse index instead of loading
+                // the entire 230k-entry Dictionary a second time from Settings.
+                UserDictionary.PinyinResolver resolver = loadUserWordPinyinResolver();
                 LinkedHashMap<String, UserDictionary.Entry> merged =
-                        UserDictionary.parse(prefs.getString("user_words", ""), resolver::charPinyin);
+                        UserDictionary.parse(prefs.getString("user_words", ""), resolver);
                 LinkedHashMap<String, UserDictionary.Entry> imported =
-                        UserDictionary.parse(incoming, resolver::charPinyin);
+                        UserDictionary.parse(incoming, resolver);
                 int processed = 0;
                 for (UserDictionary.Entry entry : imported.values()) {
                     if (merged.containsKey(entry.word)
@@ -469,6 +473,36 @@ public class SettingsActivity extends Activity {
                         Toast.makeText(this, "导入失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
             }
         }, "myime-user-dict-import").start();
+    }
+
+    private UserDictionary.PinyinResolver loadUserWordPinyinResolver() throws Exception {
+        Map<Integer, String> codes = new HashMap<>();
+        Map<Integer, Integer> weights = new HashMap<>();
+        try (InputStream in = getAssets().open("pinyin_words.tsv");
+             BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), 32768)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int first = line.indexOf('\\t');
+                if (first <= 0) continue;
+                int second = line.indexOf('\\t', first + 1);
+                if (second <= first + 1) continue;
+                String word = line.substring(first + 1, second);
+                if (word.codePointCount(0, word.length()) != 1) continue;
+                int cp = word.codePointAt(0);
+                String code = UserDictionary.normalizePinyin(line.substring(0, first));
+                if (code.isEmpty()) continue;
+                int weight = 1;
+                try {
+                    weight = Integer.parseInt(line.substring(second + 1).trim());
+                } catch (NumberFormatException ignored) { }
+                Integer old = weights.get(cp);
+                if (old == null || weight > old) {
+                    weights.put(cp, weight);
+                    codes.put(cp, code);
+                }
+            }
+        }
+        return codes::get;
     }
 
     private void exportUserDictionary(Uri uri) {
