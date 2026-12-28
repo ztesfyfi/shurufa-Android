@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""把现有 RIME 词库转成自研输入法用的 TSV（编码 TAB 词条 TAB 权重）。
+"""已弃用的旧版工作区生成器。正式构建请使用 gen_pinyin.py / gen_stroke.py / gen_wubi.py。\n\n此脚本依赖仓库外部的旧词库文件，来源与授权未完整核实，不得用于正式发行词库生成。\n\n旧版说明：把现有 RIME 词库转成自研输入法用的 TSV（编码 TAB 词条 TAB 权重）。
 
 输入：
   ../rime-config/sogou_common.dict.yaml   32,877 条词组
@@ -200,5 +200,4 @@ def write(name, rows):
 
 
 if __name__ == '__main__':
-    write('pinyin_words.tsv', pinyin_rows())
-    write('stroke_words.tsv', stroke_rows())
+    raise SystemExit('gen_dict.py 已弃用；请使用 gen_pinyin.py、gen_stroke.py 和 gen_wubi.py。')
