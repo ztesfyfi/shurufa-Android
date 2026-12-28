@@ -43,7 +43,7 @@
 
 ## 从源码构建
 
-需要 JDK 17、Gradle 8.9、Android SDK Platform 35 和 Build-Tools 35.0.0。
+需要 JDK 17、Gradle 8.9、Android SDK Platform 35 和 Build-Tools 35.0.0。完整的构建、测试、正式签名 Release 和贡献说明见 [docs/BUILDING.md](docs/BUILDING.md)。
 
 ```bash
 gradle assembleDebug
