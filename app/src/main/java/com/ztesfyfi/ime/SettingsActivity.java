@@ -386,6 +386,10 @@ public class SettingsActivity extends Activity {
                 check.setTextColor(TEXT);
                 check.setChecked(!hidden.contains(id));
                 check.setEnabled(!"collapse".equals(id));
+                check.setOnCheckedChangeListener((button, checked) -> {
+                    if (checked) hidden.remove(id);
+                    else if (!"collapse".equals(id)) hidden.add(id);
+                });
                 checks.put(id, check);
                 row.addView(check, new LinearLayout.LayoutParams(0, dp(48), 1));
                 TextView up = text("↑", 18, TEXT, true);
