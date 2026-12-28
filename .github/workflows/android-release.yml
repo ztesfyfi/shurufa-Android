@@ -115,6 +115,11 @@ jobs:
           test "$(wc -c < build/rime-wubi/wubi86.dict.yaml)" -gt 1000000
           python3 gen_wubi.py build/rime-wubi/wubi86.dict.yaml
           python3 gen_stroke.py
+          curl --fail --location --retry 3 \
+            "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip" \
+            -o build/Unihan.zip
+          test "$(wc -c < build/Unihan.zip)" -gt 1000000
+          python3 gen_u_mode.py build/Unihan.zip
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
