@@ -52,10 +52,10 @@ public final class UserDictionary {
                     catch (NumberFormatException ignored) { weight = DEFAULT_WEIGHT; }
                 }
             } else {
-                String[] parts = line.split("\\s+", 2);
-                if (parts.length == 2 && looksLikePinyin(parts[0])) {
-                    pinyin = parts[0];
-                    word = parts[1].trim();
+                int split = line.lastIndexOf(' ');
+                if (split > 0 && looksLikePinyin(line.substring(0, split))) {
+                    pinyin = line.substring(0, split).trim();
+                    word = line.substring(split + 1).trim();
                 } else {
                     word = line;
                 }
