@@ -12,12 +12,19 @@
 |---|---|---|---|
 | 粤拼：构建时下载的 `jyut6ping3.chars.dict.yaml`、`jyut6ping3.words.dict.yaml` | Rime Cantonese；固定提交 `ac277184f161f297c2031b497588975234019f9d`；见 `scripts/build_jyutping.py` | CC BY 4.0；仓库内已有署名和转换说明 | 已记录；继续核对上游 LICENSE 与署名完整性 |
 | 粤拼许可说明 | `app/src/main/assets/licenses/Jyutping-CC-BY-4.0.txt` | 声明 CC BY 4.0，署名 Rime Cantonese contributors | 保留；发布包需包含可访问的署名/许可文本 |
-| 拼音词库：`pinyin_words.tsv` | `gen_dict.py` 显示由工作区外部 `rime-config/sogou_common.dict.yaml`、`词库工具/拼音表.tsv`，以及本仓库自定义词表组合生成；外部源文件未包含在当前仓库 | **待审计**；尚未核实每个输入源的上游、许可和再分发条件 | 需要补齐源仓库/版本/许可证；完成前不得标注为已授权 |
-| 笔画词库：`stroke_source.dict.yaml` → `stroke_words.tsv` | 源文件头部注明主码表来自台湾 CNS11643 全字库、Kunki Chou 整理；附码表来自北大中文论坛整理；超集扩充数据来自宋天；方案由 Rime 相关贡献者制作 | **待审计**；文件头部提供来源线索，但当前尚未确认各组成部分的明确许可及再分发条件 | 逐项核实上游 LICENSE/授权；保留完整署名和来源 |
-| 五笔词库：`wubi_words.tsv` | 当前仓库未找到足以确认生成来源、版本和作者的完整说明 | **待审计** | 追溯生成脚本和原始词库；无法确认时替换为许可清晰的来源 |
+| 拼音词库（本次构建生成） | Rime Ice：cn_dicts/8105.dict.yaml、base.dict.yaml、ext.dict.yaml、tencent.dict.yaml、41448.dict.yaml、others.dict.yaml；固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9；见 gen_pinyin.py | GPL-3.0；上游 LICENSE 已核对 | 构建时固定提交下载并生成 TSV；APK assets 中附 Rime-Ice-GPL-3.0.txt。历史仓库内的旧 pinyin_words.tsv 尚未替换前仍属于待审计数据；构建流程不再把旧表自动复制进新词库 |
+| 笔画词库：stroke_source.dict.yaml → stroke_words.tsv | 源文件头部注明主码表来自 CNS11643 全字库、Kunki Chou 整理；附码表来自北大中文论坛；超集扩充来自宋天；生成脚本 gen_stroke.py | **待审计**；文件头部提供来源线索，但尚未核实各组成部分的明确许可和再分发条件 | 新生成脚本保留 BMP CJK 扩展 A 和基本区；继续核验上游许可后再决定是否作为正式发行资源 |
+| 五笔词库（本次构建生成） | rime/rime-wubi 的 wubi86.dict.yaml；固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de；见 gen_wubi.py | LGPL-3.0；上游 LICENSE 已核对 | 构建时固定提交下载并转换；APK assets 中附 Rime-Wubi-LGPL-3.0.txt |
 | Emoji：`emoji.tsv` | 仓库内数据文件；当前未找到生成脚本或上游版本声明 | **待审计**；需区分 Unicode 字符数据与可能包含的分类/描述内容 | 记录 Unicode 数据版本及来源；核对 Unicode 数据许可/声明 |
 | 内置皮肤：`app/src/main/assets/skins/*.json`（当前 8 款） | JSON 配色配置位于本仓库；从内容看是颜色参数，不足以证明是否引用外部设计/图片 | 待作者确认是否完全原创；目前未发现随附外部图片文件 | 确认设计来源并在此记录；如使用第三方素材逐项列明 |
 | 搜狗 `.ssf` / `.zip` 导入 | 用户自行选择并导入的外部皮肤包；解析器位于 `SogouSkin.java` | 导入包的许可由各自作者决定，不因解析器存在而获得再分发权 | 仅限用户自行导入/使用；不得将用户导入资源自动打包或上传到项目服务器 |
+
+## 本轮固定上游与许可文件
+
+- Rime Ice：https://github.com/iDvel/rime-ice，固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9，LICENSE 为 GNU GPL-3.0。用于本轮构建生成的拼音词库，包含 41448 大字表。对应许可文本已放入 app/src/main/assets/licenses/Rime-Ice-GPL-3.0.txt。
+- Rime Wubi：https://github.com/rime/rime-wubi，固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de，LICENSE 为 GNU LGPL-3.0。用于本轮构建生成的 86 五笔词库。对应许可文本已放入 app/src/main/assets/licenses/Rime-Wubi-LGPL-3.0.txt。
+- 构建流程从固定提交下载上游原始词表，不使用浮动的 main/master。Rime Ice GPL-3.0 许可会随生成词库进入 APK；这不是宽松许可，发布前必须按 GPL-3.0 要求履行相应义务。
+- 旧版已提交的 pinyin_words.tsv 在完成重新生成并替换之前仍保留原有待审计状态；新生成流程已停止把该历史文件自动复制成 pinyin_extra.tsv，防止来源不明的数据继续混入新构建。
 
 ## 项目代码许可
 
