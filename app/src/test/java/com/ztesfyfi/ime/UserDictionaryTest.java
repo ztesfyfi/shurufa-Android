@@ -31,6 +31,15 @@ public class UserDictionaryTest {
         assertEquals(UserDictionary.DEFAULT_WEIGHT, rows.get("北京").weight);
     }
 
+    @Test public void importsRimeYamlRowsInWordPinyinWeightOrder() {
+        String yaml = "name: test\\nversion: \\\"1\\\"\\n...\\n你好\\tni hao\\t1200\\n";
+        LinkedHashMap<String, UserDictionary.Entry> rows =
+                UserDictionary.parse(yaml, UserDictionaryTest::resolve);
+        assertEquals(1, rows.size());
+        assertEquals("ni hao", rows.get("你好").pinyin);
+        assertEquals(1200, rows.get("你好").weight);
+    }
+
     @Test public void importsPlainWordListByResolvingEachCharacter() {
         LinkedHashMap<String, UserDictionary.Entry> rows =
                 UserDictionary.parse("北京\n你好\n", UserDictionaryTest::resolve);
