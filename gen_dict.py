@@ -171,11 +171,14 @@ def stroke_rows():
         word, code = p[0], p[1].strip().lower()
         if len(word) != 1 or not re.fullmatch(r'[hspnz?]+', code):
             continue
-        # 过滤扩展区生僻字，只保留 CJK 基本区（2 万字以内，查找更快）
-        basic = '\u4e00' <= word <= '\u9fff'
-        if not basic and word not in common:
+        # 保留 BMP CJK Extension A 与 Unified Ideographs。
+        # 这部分字在 Android char-based 分桶中仍可正常索引。
+        cp = ord(word)
+        basic = 0x4E00 <= cp <= 0x9FFF
+        extension_a = 0x3400 <= cp <= 0x4DBF
+        if not basic and not extension_a and word not in common:
             continue
-        weight = 5000 + min(common.get(word, 0), 1000) if word in common else (1000 if basic else 100)
+        weight = 5000 + min(common.get(word, 0), 1000) if word in common else (1000 if basic else 500)
         if word in CHAT_CHARS:
             weight += 2000
         if word in TOP_CHAT:
