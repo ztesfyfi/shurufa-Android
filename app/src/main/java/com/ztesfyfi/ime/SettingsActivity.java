@@ -453,13 +453,14 @@ public class SettingsActivity extends Activity {
                         processed++;
                     }
                 }
+                int processedCount = processed;
                 String saved = UserDictionary.serialize(merged.values());
                 prefs.edit().putString("user_words", saved).apply();
                 new Handler(Looper.getMainLooper()).post(() -> {
                     SyncClient.reloadNeeded = true;
                     userWordStatus.setText("自造词  " + merged.size() + " 条");
                     clearUserWordsButton.setEnabled(!merged.isEmpty());
-                    Toast.makeText(this, "导入完成：处理 " + processed
+                    Toast.makeText(this, "导入完成：处理 " + processedCount
                             + " 条（含更新），当前共 " + merged.size()
                             + " 条；超出上限或无法补音的条目未导入", Toast.LENGTH_LONG).show();
                 });
