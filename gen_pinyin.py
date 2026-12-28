@@ -27,7 +27,8 @@ import sys
 import urllib.request
 from collections import defaultdict
 
-RIME_ICE_REF = "1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9"\nBASE = "https://raw.githubusercontent.com/iDvel/rime-ice/" + RIME_ICE_REF + "/cn_dicts/"
+RIME_ICE_REF = "1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9"
+BASE = "https://raw.githubusercontent.com/iDvel/rime-ice/" + RIME_ICE_REF + "/cn_dicts/"
 FILES = ["8105.dict.yaml", "base.dict.yaml", "ext.dict.yaml",
          "tencent.dict.yaml", "41448.dict.yaml", "others.dict.yaml"]
 HERE = os.path.dirname(os.path.abspath(__file__))
