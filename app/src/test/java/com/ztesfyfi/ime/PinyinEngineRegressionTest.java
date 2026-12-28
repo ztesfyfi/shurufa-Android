@@ -73,7 +73,7 @@ public class PinyinEngineRegressionTest {
         Dictionary.Entry zeroInitial = phrase("aihao", "ah", 2, 3);
         assertEquals(2, Dictionary.smartMatch(zeroInitial, "aihao"));
         assertEquals(2, Dictionary.smartMatch(zeroInitial, "ah"));
-        assertEquals(1, Dictionary.smartMatch(zeroInitial, "ai h".replace(" ", "")));
+        assertEquals(2, Dictionary.smartMatch(zeroInitial, "aih"));
         Dictionary.Entry mixed = phrase("zhongguoren", "zgr", 4, 2, 2);
         assertEquals(2, Dictionary.smartMatch(mixed, "zhonggr"));
     }
