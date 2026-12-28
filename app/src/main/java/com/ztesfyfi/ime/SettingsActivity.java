@@ -454,8 +454,8 @@ public class SettingsActivity extends Activity {
                 int added = Math.max(0, merged.size() - before);
                 String saved = UserDictionary.serialize(merged.values());
                 prefs.edit().putString("user_words", saved).apply();
-                SyncClient.reloadNeeded = true;
                 new Handler(Looper.getMainLooper()).post(() -> {
+                    SyncClient.reloadNeeded = true;
                     userWordStatus.setText("自造词  " + merged.size() + " 条");
                     clearUserWordsButton.setEnabled(!merged.isEmpty());
                     Toast.makeText(this, "导入完成：新增/更新 " + added
