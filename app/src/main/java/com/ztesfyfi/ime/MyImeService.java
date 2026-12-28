@@ -491,12 +491,7 @@ public class MyImeService extends InputMethodService {
         toolbarBar.setOrientation(LinearLayout.HORIZONTAL);
         toolbarBar.setBackgroundColor(cKeyBg);
         toolbarBar.setPadding(dp(4), dp(1), dp(4), dp(1));
-        toolbarBar.addView(toolItem(appIconView(), "更多", v -> openPanel()));
-        toolbarBar.addView(toolItem(iconText("📋"), "剪贴板", v -> openClipboard()));
-        toolbarBar.addView(toolItem(iconText("😊"), "表情", v -> openEmoji()));
-        toolbarBar.addView(toolItem(iconText("✳"), "符号", v -> openSymbols()));
-        toolbarBar.addView(toolItem(iconText("⌨"), "输入方式", v -> openImePanel()));
-        toolbarBar.addView(toolItem(iconText("⌄"), "收起", v -> requestHideSelf(0)));
+        buildToolbarItems();
         headerBox.addView(toolbarBar, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -789,6 +784,43 @@ public class MyImeService extends InputMethodService {
     }
 
     /** 工具栏：首项保留「设置」，其余只显示图标。 */
+    /** 工具栏顺序和隐藏状态由设置页保存；「收起」始终保留一个可用入口。 */
+    private void buildToolbarItems() {
+        if (toolbarBar == null) return;
+        toolbarBar.removeAllViews();
+        String raw = prefs.getString("toolbar_order", "more,clip,emoji,symbols,mode,collapse");
+        java.util.Set<String> hidden = new java.util.HashSet<>();
+        String hiddenRaw = prefs.getString("toolbar_hidden", "");
+        for (String id : hiddenRaw.split(",")) if (!id.isEmpty()) hidden.add(id);
+        java.util.Map<String, Runnable> actions = new java.util.LinkedHashMap<>();
+        actions.put("more", () -> openPanel());
+        actions.put("clip", () -> openClipboard());
+        actions.put("emoji", () -> openEmoji());
+        actions.put("symbols", () -> openSymbols());
+        actions.put("mode", () -> openImePanel());
+        actions.put("collapse", () -> requestHideSelf(0));
+        java.util.Map<String, String> labels = new java.util.LinkedHashMap<>();
+        labels.put("more", "更多"); labels.put("clip", "剪贴板");
+        labels.put("emoji", "表情"); labels.put("symbols", "符号");
+        labels.put("mode", "输入方式"); labels.put("collapse", "收起");
+        java.util.Map<String, String> icons = new java.util.LinkedHashMap<>();
+        icons.put("clip", "📋"); icons.put("emoji", "😊");
+        icons.put("symbols", "✳"); icons.put("mode", "⌨"); icons.put("collapse", "⌄");
+        java.util.HashSet<String> added = new java.util.HashSet<>();
+        for (String id : raw.split(",")) {
+            if (!actions.containsKey(id) || !added.add(id)) continue;
+            if (hidden.contains(id) && !"collapse".equals(id)) continue;
+            View icon = "more".equals(id) ? appIconView() : iconText(icons.get(id));
+            toolbarBar.addView(toolItem(icon, labels.get(id), v -> actions.get(id).run()));
+        }
+        for (String id : actions.keySet()) {
+            if (!added.contains(id) && (!hidden.contains(id) || "collapse".equals(id))) {
+                View icon = "more".equals(id) ? appIconView() : iconText(icons.get(id));
+                toolbarBar.addView(toolItem(icon, labels.get(id), v -> actions.get(id).run()));
+            }
+        }
+    }
+
     private View toolItem(View icon, String label, View.OnClickListener listener) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
