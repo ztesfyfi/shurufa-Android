@@ -363,6 +363,6 @@ cloudflare-sync/
 | DELETE | `/api/files/<名字>` | 删除文件 |
 | GET | `/api/health` | 健康检查（返回鉴权启用状态） |
 
-强制鉴权：所有数据 API 都要求 Bearer Token。未配置、为空或少于 32 个字符的 `SYNC_TOKEN` 会导致请求被拒绝；Android 端必须填写一致的 Token。只有你主动在 Cloudflare 中添加非空 `SYNC_TOKEN` Secret 时，API 才要求请求头 `Authorization: Bearer <SYNC_TOKEN>`。首页本身不要求登录，但文件列表和读写接口仍按上述规则鉴权。
+强制鉴权：所有数据 API 都要求 Bearer Token。未配置、为空或少于 32 个字符的 `SYNC_TOKEN` 会导致请求被拒绝；Android 端必须填写一致的 Token。所有 API 请求始终要求请求头 `Authorization: Bearer <SYNC_TOKEN>`；缺少有效 Secret 时 Worker 会拒绝所有 API 请求。首页本身不要求登录，但文件列表和读写接口仍按上述规则鉴权。
 
 内容不变时 PUT 会返回 `changed:false`，不消耗 KV 写入额度。
