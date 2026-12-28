@@ -52,9 +52,12 @@ final class SyncClient {
     private SyncClient() {
     }
 
-    /** 配过网址就算「可用」：Token 可以留空（Worker 免密模式）。 */
+    /** 只有 HTTPS 地址和至少 32 字符 Token 都配置完整时才允许同步/调度。 */
     static boolean isConfigured(SharedPreferences sp) {
-        return sp != null && !trim(sp.getString(KEY_URL, "")).isEmpty();
+        if (sp == null) return false;
+        String url = trim(sp.getString(KEY_URL, ""));
+        String token = trim(sp.getString(KEY_TOKEN, ""));
+        return url.startsWith("https://") && token.length() >= 32;
     }
 
     static void syncAsync(Context ctx, Callback cb) {
@@ -82,10 +85,13 @@ final class SyncClient {
         String base = trim(sp.getString(KEY_URL, ""));
         String token = trim(sp.getString(KEY_TOKEN, ""));
         if (base.isEmpty()) {
-            throw new IllegalStateException("先填 Worker 网址（Token 可以不填）");
+            throw new IllegalStateException("请先填写 Cloudflare Worker 的 HTTPS 地址");
         }
-        if (!base.startsWith("https://") && !base.startsWith("http://")) {
-            throw new IllegalStateException("网址要以 https:// 开头");
+        if (!base.startsWith("https://")) {
+            throw new IllegalStateException("同步仅允许 HTTPS 地址，不能使用 HTTP");
+        }
+        if (token.length() < 32) {
+            throw new IllegalStateException("请配置至少 32 个字符的 SYNC_TOKEN；未配置 Token 时同步会被拒绝");
         }
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
 
@@ -103,7 +109,7 @@ final class SyncClient {
             } else if (code == 404) {
                 cloudHasData = false;    // 云端还没传过，第一次同步
             } else if (code == 401) {
-                throw new IllegalStateException("云端校验失败（401）：请核对 Cloudflare 的 SYNC_TOKEN 与本机 Token 是否完全一致，并确认修改 Secret 后已点击 Deploy。只需填写 Token 本体；新版本也兼容误带 Bearer 前缀的填写方式。");
+                throw new IllegalStateException("云端认证失败（401）：请确认 Worker 已配置至少 32 个字符的 SYNC_TOKEN Secret、已重新 Deploy，且本机 Token 与 Secret 完全一致。只填写 Token 本体。");
             } else {
                 throw new IllegalStateException("读取云端失败（HTTP " + code + "）"
                         + snippet(get));
@@ -216,7 +222,7 @@ final class SyncClient {
         c.setRequestMethod(method);
         c.setConnectTimeout(8000);
         c.setReadTimeout(10000);
-        // 免密模式：Worker 没设 SYNC_TOKEN 时不该带空 Authorization 头
+        // Worker 强制认证；调用方必须先校验 Token，始终发送 Bearer Token。
         if (token != null && !token.isEmpty()) {
             c.setRequestProperty("Authorization", "Bearer " + token);
         }
