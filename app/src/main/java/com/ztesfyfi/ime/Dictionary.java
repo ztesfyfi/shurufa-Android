@@ -573,6 +573,12 @@ public class Dictionary {
         return charPinyin.get(c);
     }
 
+    /** Unicode code-point overload used by TXT imports (BMP characters are supported). */
+    public String charPinyin(int codePoint) {
+        if (!Character.isBmpCodePoint(codePoint)) return null;
+        return charPinyin((char) codePoint);
+    }
+
     /**
      * 有没有编码完全一样的词条。
      * 拼音「逐字选择」靠它判断：youhuashi 一个整词都没有，就该切成 you/hua/shi 一个个选。
