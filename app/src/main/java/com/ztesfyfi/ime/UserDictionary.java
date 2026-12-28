@@ -36,9 +36,16 @@ public final class UserDictionary {
         LinkedHashMap<String, Entry> result = new LinkedHashMap<>();
         if (source == null || source.isEmpty()) return result;
         String text = source.replace("\uFEFF", "");
+        boolean yamlHeader = false;
+        boolean yamlBody = false;
         for (String raw : text.split("\\r?\\n")) {
             String line = raw.trim();
             if (line.isEmpty() || line.startsWith("#")) continue;
+            if ("---".equals(line)) { yamlHeader = true; yamlBody = false; continue; }
+            if (yamlHeader && "...".equals(line)) { yamlBody = true; continue; }
+            if (yamlHeader && !yamlBody) continue;
+            if (!yamlHeader && (line.startsWith("name:") || line.startsWith("version:")
+                    || line.startsWith("sort:"))) { yamlHeader = true; continue; }
 
             String pinyin = "";
             String word = "";
@@ -49,8 +56,13 @@ public final class UserDictionary {
                 String second = columns[1].trim();
                 if ("pinyin".equalsIgnoreCase(first) && "word".equalsIgnoreCase(second)
                         || first.contains("拼音") && second.contains("词")) continue;
-                pinyin = first;
-                word = columns[1].trim();
+                if (yamlBody) {
+                    word = first;
+                    pinyin = second;
+                } else {
+                    pinyin = first;
+                    word = second;
+                }
                 if (columns.length >= 3) {
                     try { weight = Integer.parseInt(columns[2].trim()); }
                     catch (NumberFormatException ignored) { weight = DEFAULT_WEIGHT; }
