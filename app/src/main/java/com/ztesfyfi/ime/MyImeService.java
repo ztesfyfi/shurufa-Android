@@ -123,6 +123,18 @@ public class MyImeService extends InputMethodService {
     /** 联想最多连点多少次（不输入编码，一直点联想词）。 */
     private static final int ASSOC_MAX = 10;
     private ClipboardManager clipboard;
+    /** 当前编辑框是否为密码/明确禁止个性化学习的敏感输入框。 */
+    private boolean sensitiveField = false;
+    private boolean clipboardListenerRegistered = false;
+    private final ClipboardManager.OnPrimaryClipChangedListener clipboardListener = () -> {
+        if (!sensitiveField) {
+            try {
+                captureClip();
+            } catch (RuntimeException error) {
+                android.util.Log.w("MyIME", "剪贴板监听处理失败", error);
+            }
+        }
+    };
     private final List<String> clipHistory = new ArrayList<>();
     private final java.util.LinkedHashSet<String> clipPinned = new java.util.LinkedHashSet<>();
     private String clipSearchQuery = "";
@@ -343,6 +355,7 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onDestroy() {
+        removeClipboardListener();
         super.onDestroy();
     }
 
@@ -374,9 +387,8 @@ public class MyImeService extends InputMethodService {
         loadRecentSymbols();
         loadClipHistory();
         clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.addPrimaryClipChangedListener(() -> captureClip());
-        }
+        // 监听器采用可移除的实例；敏感输入框和服务销毁时必须解绑。
+        updateClipboardListener();
         // 后台定时同步：按设置挂上/取消周期任务。幂等，放子线程避免拖慢第一次弹键盘
         new Thread(() -> {
             try {
@@ -893,6 +905,8 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        sensitiveField = isSensitiveField(info);
+        updateClipboardListener();
         page = PAGE_KEY;
         associating = false;
         assocSteps = 0;
@@ -901,6 +915,15 @@ public class MyImeService extends InputMethodService {
         composing.setLength(0);
         assocChain = "";
         clearWordLearn();
+        if (sensitiveField) {
+            // 密码框不保留上一个输入框的编码/联想状态，也不触碰剪贴板内容。
+            composing.setLength(0);
+            associating = false;
+            assocBase = "";
+            assocChain = "";
+            assocSteps = 0;
+            page = PAGE_KEY;
+        }
         // 刚做过云同步：把内存里的词频和自造词换成本地新数据
         if (SyncClient.reloadNeeded) {
             SyncClient.reloadNeeded = false;
@@ -913,7 +936,7 @@ public class MyImeService extends InputMethodService {
             dictFailed = false;
             startDictLoad();
         }
-        captureClip();
+        if (!sensitiveField) captureClip();
         // 每次弹出键盘都重读皮肤清单：设置页刚导入的搜狗皮肤立刻能看到
         String beforeSkin = skinId;
         loadSkins();
@@ -1008,16 +1031,49 @@ public class MyImeService extends InputMethodService {
         return super.onKeyUp(keyCode, event);
     }
 
-    private boolean isPasswordField(EditorInfo info) {
+    /** 密码与应用明确声明不参与个性化学习的输入框统一按敏感字段处理。 */
+    private boolean isSensitiveField(EditorInfo info) {
         if (info == null) return false;
+        if ((info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return true;
         int type = info.inputType;
         int cls = type & InputType.TYPE_MASK_CLASS;
-        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) return true;
         int variation = type & InputType.TYPE_MASK_VARIATION;
+        if (cls == InputType.TYPE_CLASS_NUMBER) {
+            return variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+        }
         return cls == InputType.TYPE_CLASS_TEXT
                 && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD);
+    }
+
+    private boolean isPasswordField(EditorInfo info) {
+        return isSensitiveField(info);
+    }
+
+    private void updateClipboardListener() {
+        if (clipboard == null) return;
+        if (sensitiveField) {
+            removeClipboardListener();
+        } else if (!clipboardListenerRegistered) {
+            try {
+                clipboard.addPrimaryClipChangedListener(clipboardListener);
+                clipboardListenerRegistered = true;
+            } catch (RuntimeException error) {
+                android.util.Log.w("MyIME", "无法注册剪贴板监听", error);
+            }
+        }
+    }
+
+    private void removeClipboardListener() {
+        if (clipboard == null || !clipboardListenerRegistered) return;
+        try {
+            clipboard.removePrimaryClipChangedListener(clipboardListener);
+        } catch (RuntimeException error) {
+            android.util.Log.w("MyIME", "移除剪贴板监听失败", error);
+        } finally {
+            clipboardListenerRegistered = false;
+        }
     }
 
     /**
@@ -1282,6 +1338,10 @@ public class MyImeService extends InputMethodService {
     }
 
     private void openClipboard() {
+        if (sensitiveField) {
+            Toast.makeText(this, "敏感输入框已禁用剪贴板", Toast.LENGTH_SHORT).show();
+            return;
+        }
         page = PAGE_CLIP;
         associating = false;
         composing.setLength(0);
@@ -2249,6 +2309,10 @@ public class MyImeService extends InputMethodService {
      * 攒到 2–5 个字就按音节拼成编码收进用户词库，下次打全拼或简拼能整词出来。
      */
     private void learnNewWord(String text, String rawCode) {
+        if (sensitiveField) {
+            clearWordLearn();
+            return;
+        }
         // 拼音、双拼、九键、笔画、五笔都是逐字上屏的，都能攒成词；
         // 原来只认拼音，笔画打「高」「跟」「鞋」三遍也学不会，联想自然出不来。
         boolean charMode = "pinyin".equals(mode) || "shuangpin".equals(mode)
@@ -3679,7 +3743,7 @@ public class MyImeService extends InputMethodService {
 
     /** 记录一次实际上屏；每次选择只计一次学习事件，不按候选位置人为放大词频。 */
     private void bumpFreq(String word, int pos) {
-        if (!isChineseWord(word)) return;
+        if (sensitiveField || !isChineseWord(word)) return;
         int n = userFreq.containsKey(word) ? userFreq.get(word) : 0;
         if (n < FREQ_MAX) userFreq.put(word, Math.min(FREQ_MAX, n + 1));
         freqTime.put(word, System.currentTimeMillis());
@@ -3714,7 +3778,7 @@ public class MyImeService extends InputMethodService {
     }
 
     private void captureClip() {
-        if (clipboard == null) return;
+        if (sensitiveField || clipboard == null) return;
         try {
             android.content.ClipData clip = clipboard.getPrimaryClip();
             if (clip == null || clip.getItemCount() == 0) return;
