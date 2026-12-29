@@ -125,6 +125,15 @@ public class SettingsActivity extends Activity {
         });
         inputCard.addView(modes);
 
+        CheckBox showRare = new CheckBox(this);
+        showRare.setText("显示生僻字（关闭时同音候选只显示常用字）");
+        showRare.setTextColor(TEXT);
+        showRare.setChecked(prefs.getBoolean("show_rare_chars", false));
+        showRare.setPadding(0, dp(8), 0, dp(8));
+        showRare.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean("show_rare_chars", checked).apply());
+        inputCard.addView(showRare);
+
         addButton(inputCard, "启用输入法", v ->
                 startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
         addButton(inputCard, "选择当前输入法", v -> {
@@ -150,6 +159,7 @@ public class SettingsActivity extends Activity {
         clearUserWordsButton.setEnabled(wordCount > 0);
         addButton(dataCard, "导入词库（TXT / TSV / Rime YAML）", v -> pickUserDictionaryFile());
         addButton(dataCard, "手动添加单字 / 词（拼音）", v -> showManualUserWordDialog());
+        addButton(dataCard, "查看 / 删除自造词", v -> showUserWordManager());
         addButton(dataCard, "反馈打不出的字（仅本机收集）", v -> showMissingCharacterDialog());
         addButton(dataCard, "导出缺失字列表", v -> createMissingCharactersExport());
         addButton(dataCard, "导出用户词库（TSV，含拼音和权重）", v -> createUserDictionaryExport());
@@ -535,6 +545,41 @@ public class SettingsActivity extends Activity {
                     clearUserWordsButton.setEnabled(true);
                     Toast.makeText(this, "已添加：" + value, Toast.LENGTH_SHORT).show();
                 }).show();
+    }
+
+    private void showUserWordManager() {
+        LinkedHashMap<String, UserDictionary.Entry> entries =
+                UserDictionary.parse(prefs.getString("user_words", ""), null);
+        if (entries.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("自造词管理")
+                    .setMessage("目前没有自造词。可通过逐字输入自动学习，或手动添加词条。")
+                    .setPositiveButton("知道了", null).show();
+            return;
+        }
+        String[] words = entries.keySet().toArray(new String[0]);
+        String[] labels = new String[words.length];
+        for (int i = 0; i < words.length; i++) {
+            UserDictionary.Entry entry = entries.get(words[i]);
+            labels[i] = words[i] + "   ·   " + entry.pinyin;
+        }
+        new AlertDialog.Builder(this).setTitle("自造词（" + words.length + "）")
+                .setItems(labels, (dialog, which) -> {
+                    String selected = words[which];
+                    new AlertDialog.Builder(this).setTitle("删除自造词")
+                            .setMessage("确定删除「" + selected + "」？")
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("删除", (confirm, choice) -> {
+                                LinkedHashMap<String, UserDictionary.Entry> latest =
+                                        UserDictionary.parse(prefs.getString("user_words", ""), null);
+                                latest.remove(selected);
+                                prefs.edit().putString("user_words",
+                                        UserDictionary.serialize(latest.values())).apply();
+                                SyncClient.reloadNeeded = true;
+                                userWordStatus.setText("自造词  " + latest.size() + " 条");
+                                clearUserWordsButton.setEnabled(!latest.isEmpty());
+                                Toast.makeText(this, "已删除：" + selected, Toast.LENGTH_SHORT).show();
+                            }).show();
+                }).setPositiveButton("关闭", null).show();
     }
 
     private void showMissingCharacterDialog() {
