@@ -463,10 +463,12 @@ public class MyImeService extends InputMethodService {
                 loaded.warm(warmMode);
             } catch (Throwable ignored) {
             }
+            // try/catch 两个分支都会给 loadedU 赋值；复制到 final 引用供主线程回调用。
+            final UModeDictionary readyUserDictionary = loadedU;
             uiHandler.post(() -> {
                 dictLoading = false;
                 dictFailed = false;
-                uDict = loadedU;
+                uDict = readyUserDictionary;
                 onDictLoaded(loaded);
             });
         }, "myime-dict").start();
