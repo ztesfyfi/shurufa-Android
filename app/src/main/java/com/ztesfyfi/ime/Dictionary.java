@@ -64,16 +64,23 @@ public class Dictionary {
     /** 一条候选 + 它的分数，先算好再排，省得比较时反复查表。 */
     private static final class Hit {
         final Entry e;
+        final int level;
+        final boolean userWord;
         final long score;
 
-        Hit(Entry e, long score) {
+        Hit(Entry e, int level, boolean userWord, long score) {
             this.e = e;
+            this.level = level;
+            this.userWord = userWord;
             this.score = score;
         }
     }
 
     /** 分数高的在前；同分时短词优先（越接近打的码越想要），再按词条序保证结果稳定。 */
     private static final Comparator<Hit> BY_SCORE = (a, b) -> {
+        // 匹配档位优先；同档内用户自造词优先于系统词。
+        if (a.level != b.level) return Integer.compare(b.level, a.level);
+        if (a.userWord != b.userWord) return a.userWord ? -1 : 1;
         if (a.score != b.score) return Long.compare(b.score, a.score);
         if (a.e.code.length() != b.e.code.length()) {
             return Integer.compare(a.e.code.length(), b.e.code.length());
@@ -140,6 +147,7 @@ public class Dictionary {
     private Map<Integer, String> charPinyin;
     /** 运行期加过的词（词 + 编码），防止同一句被重复灌进桶里。 */
     private final Set<String> addedKeys = new HashSet<>();
+    private final Set<String> userWordTexts = new HashSet<>();
     private Context ctx;
 
     public static Dictionary load(Context ctx) {
@@ -516,6 +524,7 @@ public class Dictionary {
         if (!addedKeys.add(word + '\u0000' + codeWithSpaces)) return;
         Entry e = parse(codeWithSpaces, word, weight, true);
         if (e == null) return;
+        userWordTexts.add(word);
         pinyin.add(e);
         putInto(pinyinBuckets, e.code.charAt(0), e);
         putInto(wordBuckets, word.charAt(0), e);
@@ -542,6 +551,11 @@ public class Dictionary {
         if (index < 0) return;
 
         Entry removed = pinyin.remove(index);
+        boolean remains = false;
+        for (Entry candidate : pinyin) {
+            if (candidate.word.equals(word) && candidate != removed) { remains = true; break; }
+        }
+        if (!remains) userWordTexts.remove(word);
         List<Entry> codeBucket = pinyinBuckets.get(removed.code.charAt(0));
         if (codeBucket != null) {
             codeBucket.remove(removed);
@@ -612,7 +626,7 @@ public class Dictionary {
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             if (e.word.codePointCount(0, e.word.length()) == 1 && e.code.equals(code)) {
-                hits.add(new Hit(e, score(e, SCORE_EXACT_FULL, freq, now)));
+                hits.add(new Hit(e, SCORE_EXACT_FULL, userWordTexts.contains(e.word), score(e, SCORE_EXACT_FULL, freq, now)));
             }
         }
         return collect(hits, 120);
@@ -1111,7 +1125,7 @@ public class Dictionary {
             if (!e.code.startsWith(digits)) continue;
             int level = e.code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
         return collect(hits, 240);
     }
@@ -1127,7 +1141,7 @@ public class Dictionary {
             if (!e.code.startsWith(input)) continue;
             int level = e.code.length() == input.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
         return collect(hits, 30);
     }
@@ -1177,7 +1191,7 @@ public class Dictionary {
                 if (m == 0) continue;
                 level = m == 2 ? SCORE_MIXED_EXACT : SCORE_MIXED_PART;
             }
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
 
         List<Entry> out = collect(hits, 240);
@@ -1289,7 +1303,7 @@ public class Dictionary {
                     || (input.length() >= 2 && e.abbr.startsWith(input))) {
                 int level = e.code.length() == input.length()
                         ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-                hits.add(new Hit(e, score(e, level, freq, now)));
+                hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
             }
         }
         return collect(hits, 120);
@@ -1302,7 +1316,7 @@ public class Dictionary {
         for (Entry e : bucket) {
             if (Math.abs(e.code.length() - input.length()) > 1) continue;
             if (editDistance(e.code, input) <= 1) {
-                hits.add(new Hit(e, score(e, SCORE_MIXED_PART, freq, now)));
+                hits.add(new Hit(e, SCORE_MIXED_PART, userWordTexts.contains(e.word), score(e, SCORE_MIXED_PART, freq, now)));
             }
             if (hits.size() >= 40) break;
         }
@@ -1347,7 +1361,7 @@ public class Dictionary {
             if (!matches(e.code, input, wildcard)) continue;
             int level = e.code.length() == input.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
         return collect(hits, 240);
     }
@@ -1382,7 +1396,7 @@ public class Dictionary {
             Entry e = pinyin.get(i);
             int level = code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
         return collect(hits, 240);
     }
@@ -1427,7 +1441,7 @@ public class Dictionary {
             String w = e.word;
             if (w.length() > word.length() && w.length() <= word.length() + 6
                     && w.startsWith(word)) {
-                hits.add(new Hit(e, score(e, SCORE_PREFIX_FULL, freq, now)));
+                hits.add(new Hit(e, SCORE_PREFIX_FULL, userWordTexts.contains(e.word), score(e, SCORE_PREFIX_FULL, freq, now)));
             }
         }
         hits.sort(BY_SCORE);
