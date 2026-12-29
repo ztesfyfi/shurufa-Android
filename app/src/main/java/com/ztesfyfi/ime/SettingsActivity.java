@@ -152,7 +152,10 @@ public class SettingsActivity extends Activity {
         modes.setOnCheckedChangeListener((group, id) -> {
             int index = id - 100;
             if (index >= 0 && index < modeOptions.length) {
-                prefs.edit().putString("default_mode", modeOptions[index][1]).apply();
+                String selectedMode = modeOptions[index][1];
+                prefs.edit().putString("default_mode", selectedMode)
+                        .putBoolean("default_english_mode", "english".equals(selectedMode))
+                        .apply();
             }
         });
         inputCard.addView(modes);
@@ -546,12 +549,79 @@ public class SettingsActivity extends Activity {
         try {
             Skin skin = SogouSkin.importFrom(this, data.getData());
             SkinStore.saveCustom(this, skin);
-            prefs.edit().putString("skin_id", skin.id).apply();
-            Toast.makeText(this, "已导入并切换：" + skin.name, Toast.LENGTH_LONG).show();
             refreshSkinStatus();
+            showImportedSkinPreview(skin);
         } catch (Throwable e) {
-            Toast.makeText(this, "导入失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+            String reason = e.getMessage();
+            if (reason == null || reason.trim().isEmpty()) {
+                reason = "文件格式不受支持、内容损坏或缺少必要的皮肤配置。";
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("皮肤导入失败")
+                    .setMessage(reason)
+                    .setPositiveButton("知道了", null)
+                    .show();
         }
+    }
+
+    private void showImportedSkinPreview(Skin skin) {
+        String[] colors = skin.colors();
+        LinearLayout preview = new LinearLayout(this);
+        preview.setOrientation(LinearLayout.VERTICAL);
+        preview.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+        LinearLayout swatches = new LinearLayout(this);
+        swatches.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < Math.min(5, colors.length); i++) {
+            View swatch = new View(this);
+            GradientDrawable color = new GradientDrawable();
+            try {
+                color.setColor(Color.parseColor(colors[i]));
+            } catch (IllegalArgumentException ignored) {
+                color.setColor(Color.LTGRAY);
+            }
+            color.setCornerRadius(dp(8));
+            swatch.setBackground(color);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            swatches.addView(swatch, lp);
+        }
+        preview.addView(swatches);
+
+        TextView sample = text("中文输入  abc  123", 18, TEXT, true);
+        sample.setGravity(android.view.Gravity.CENTER);
+        sample.setPadding(dp(10), dp(14), dp(10), dp(14));
+        GradientDrawable sampleBg = new GradientDrawable();
+        try {
+            sampleBg.setColor(Color.parseColor(colors[1]));
+            sample.setTextColor(Color.parseColor(colors[4]));
+            sampleBg.setStroke(dp(1), Color.parseColor(colors[3]));
+        } catch (RuntimeException ignored) {
+            sampleBg.setColor(Color.WHITE);
+            sample.setTextColor(TEXT);
+        }
+        sampleBg.setCornerRadius(dp(10));
+        sample.setBackground(sampleBg);
+        LinearLayout.LayoutParams sampleLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sampleLp.topMargin = dp(12);
+        preview.addView(sample, sampleLp);
+
+        TextView hint = text("皮肤已保存到本机。确认后立即设为当前皮肤；取消则保留在皮肤列表中。",
+                13, MUTED, false);
+        hint.setPadding(0, dp(10), 0, 0);
+        preview.addView(hint);
+
+        new AlertDialog.Builder(this)
+                .setTitle("皮肤预览 · " + skin.name)
+                .setView(preview)
+                .setNegativeButton("稍后应用", null)
+                .setPositiveButton("立即应用", (dialog, which) -> {
+                    prefs.edit().putString("skin_id", skin.id).apply();
+                    refreshSkinStatus();
+                    Toast.makeText(this, "已应用皮肤：" + skin.name, Toast.LENGTH_SHORT).show();
+                })
+                .show();
     }
 
     private void showManualUserWordDialog() {
