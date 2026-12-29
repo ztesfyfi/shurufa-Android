@@ -206,7 +206,6 @@ public class MyImeService extends InputMethodService {
     private LinearLayout candidateRow;
     private TextView composingView;
     private TextView candidateMoreButton;
-    private float candidateTouchDownX;
     private LinearLayout titleBar;
     private TextView titleView;
 
@@ -556,33 +555,11 @@ public class MyImeService extends InputMethodService {
         candidateBarWrap.setBackgroundColor(Color.TRANSPARENT);
         candidateBarWrap.setPadding(dp(6), 0, 0, 0);
 
-        candidateBarView = new HorizontalScrollView(this);
+        candidateBarView = new CandidatePagingScrollView(this);
         candidateBarView.setHorizontalScrollBarEnabled(false);
         candidateBarView.setBackgroundColor(Color.TRANSPARENT);
         candidateBarView.setFillViewport(false);
         candidateBarView.setSmoothScrollingEnabled(true);
-        // 左右滑动按「一屏」翻页并吸附，避免停在半个候选的位置。
-        candidateBarView.setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                candidateTouchDownX = event.getX();
-            } else if (event.getAction() == MotionEvent.ACTION_UP) {
-                float dx = event.getX() - candidateTouchDownX;
-                if (Math.abs(dx) > dp(36)) {
-                    int pageWidth = Math.max(1, candidateBarView.getWidth());
-                    int maxScroll = Math.max(0, candidateRow.getWidth() - pageWidth);
-                    int target = candidateBarView.getScrollX()
-                            + (dx < 0 ? pageWidth : -pageWidth);
-                    target = Math.max(0, Math.min(maxScroll, target));
-                    candidateBarView.smoothScrollTo(target, 0);
-                } else {
-                    int pageWidth = Math.max(1, candidateBarView.getWidth());
-                    int target = Math.round(candidateBarView.getScrollX() / (float) pageWidth)
-                            * pageWidth;
-                    candidateBarView.smoothScrollTo(target, 0);
-                }
-            }
-            return false;
-        });
         candidateRow = new LinearLayout(this);
         candidateRow.setOrientation(LinearLayout.HORIZONTAL);
         candidateRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1185,6 +1162,42 @@ public class MyImeService extends InputMethodService {
         // 收键盘时把攒着的词频落盘，避免进程被回收时丢数据
         if (freqDirty) saveUserFreq();
         super.onFinishInput();
+    }
+
+    /** 候选区按整屏翻页；触摸事件由滚动容器接管后再吸附到页边界。 */
+    private final class CandidatePagingScrollView extends HorizontalScrollView {
+        private float downX;
+
+        CandidatePagingScrollView(Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) downX = event.getX();
+            return super.onInterceptTouchEvent(event);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getAction();
+            boolean handled = super.onTouchEvent(event);
+            if (action == MotionEvent.ACTION_UP) {
+                float dx = event.getX() - downX;
+                int pageWidth = Math.max(1, getWidth());
+                int contentWidth = getChildCount() == 0 ? 0 : getChildAt(0).getWidth();
+                int maxScroll = Math.max(0, contentWidth - pageWidth);
+                int target;
+                if (Math.abs(dx) > dp(36)) {
+                    target = getScrollX() + (dx < 0 ? pageWidth : -pageWidth);
+                } else {
+                    target = Math.round(getScrollX() / (float) pageWidth) * pageWidth;
+                }
+                target = Math.max(0, Math.min(maxScroll, target));
+                post(() -> smoothScrollTo(target, 0));
+            }
+            return handled;
+        }
     }
 
     private int dp(int v) {
