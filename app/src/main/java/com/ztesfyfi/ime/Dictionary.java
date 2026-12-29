@@ -38,6 +38,8 @@ public class Dictionary {
     static final int DYNAMIC_FREQ_MAX = 6000;
     static final int USE_MAX = 99;
     private static final int WEIGHT_MAX = 20000;
+    /** 完整候选查询的安全上限；UI 分页，不让异常输入造成无界结果集。 */
+    private static final int MAX_LOOKUP_CANDIDATES = 1000;
     private static final long DAY_MS = 86400000L;
     private static final double FREQ_HALF_LIFE_DAYS = 30.0;
 
@@ -632,7 +634,7 @@ public class Dictionary {
                 hits.add(new Hit(e, SCORE_EXACT_FULL, priorityUserWord(e, freq), score(e, SCORE_EXACT_FULL, freq, now)));
             }
         }
-        return collect(hits, 120);
+        return collect(hits, 300);
     }
 
     private void buildCharPinyin() {
@@ -1130,7 +1132,7 @@ public class Dictionary {
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
             hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
-        return collect(hits, 240);
+        return collect(hits, MAX_LOOKUP_CANDIDATES);
     }
 
     /** 粤拼免声调前缀检索；字符与词条均来自独立的 CC BY 4.0 粤语词库。 */
@@ -1197,7 +1199,7 @@ public class Dictionary {
             hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
 
-        List<Entry> out = collect(hits, 80);
+        List<Entry> out = collect(hits, MAX_LOOKUP_CANDIDATES);
 
         // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
         if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq);
@@ -1319,7 +1321,7 @@ public class Dictionary {
                 hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
             }
         }
-        return collect(hits, 60);
+        return collect(hits, 300);
     }
 
     /** 编辑距离 1 兜底：只看长度差 ≤1 的条目，够快，也不会给出离谱的结果。 */
@@ -1331,9 +1333,10 @@ public class Dictionary {
             if (editDistance(e.code, input) <= 1) {
                 hits.add(new Hit(e, SCORE_MIXED_PART, userWordTexts.contains(e.word), score(e, SCORE_MIXED_PART, freq, now)));
             }
-            if (hits.size() >= 40) break;
+            // 最多暂存 1000 个近似命中，避免模糊输入扩大内存占用。
+            if (hits.size() >= MAX_LOOKUP_CANDIDATES) break;
         }
-        return collect(hits, 100);
+        return collect(hits, 200);
     }
 
     static String fuzzy(String s) {
@@ -1376,7 +1379,7 @@ public class Dictionary {
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
             hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
-        return collect(hits, 240);
+        return collect(hits, MAX_LOOKUP_CANDIDATES);
     }
 
     /**
@@ -1393,10 +1396,10 @@ public class Dictionary {
             String flat = combo.replace(" ", "");
             if (flat.isEmpty()) continue;
             for (Entry e : lookupPinyin(flat, freq, false)) {
-                if (out.size() >= 240) break;
+                if (out.size() >= MAX_LOOKUP_CANDIDATES) break;
                 if (seen.add(e.word)) out.add(e);
             }
-            if (out.size() >= 24) break;
+            if (out.size() >= MAX_LOOKUP_CANDIDATES) break;
         }
         if (!out.isEmpty()) return out;
 
@@ -1411,7 +1414,7 @@ public class Dictionary {
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
             hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
-        return collect(hits, 240);
+        return collect(hits, MAX_LOOKUP_CANDIDATES);
     }
 
     /** 全拼 → 九宫格数字：abc=2 def=3 ghi=4 jkl=5 mno=6 pqrs=7 tuv=8 wxyz=9。 */

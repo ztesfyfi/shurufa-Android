@@ -229,6 +229,9 @@ public class MyImeService extends InputMethodService {
     /** 九键当前选中的拼音组合（如 de）；空表示用默认（最可能的那个）。 */
     private String t9Combo = "";
     private int t9ComboIdx = -1;
+    /** 用户明确选择的拼音音节切分，例如 ji'an；输入变化时立即失效。 */
+    private String selectedPinyinSplit = "";
+    private TextView pinyinExactButton;
 
     /** 首行工具栏 + 设置面板的图标。 */
     private static final String[][] PANEL_ITEMS = {
@@ -609,6 +612,19 @@ public class MyImeService extends InputMethodService {
         // 浮起来的一行：不铺底色，候选词直接透出下层，像负一屏那样轻轻压在键盘上沿
         candidateBarWrap.setBackgroundColor(Color.TRANSPARENT);
         candidateBarWrap.setPadding(dp(6), 0, 0, 0);
+
+        // 拼音精确切分入口独立于横向候选滚动区。
+        pinyinExactButton = new TextView(this);
+        pinyinExactButton.setText("精确");
+        pinyinExactButton.setTextSize(13);
+        pinyinExactButton.setTextColor(cAccent);
+        pinyinExactButton.setGravity(Gravity.CENTER);
+        pinyinExactButton.setPadding(dp(8), 0, dp(8), 0);
+        pinyinExactButton.setContentDescription("选择拼音音节切分");
+        pinyinExactButton.setVisibility(View.GONE);
+        pinyinExactButton.setOnClickListener(v -> openPinyinSplitPicker());
+        candidateBarWrap.addView(pinyinExactButton, new LinearLayout.LayoutParams(
+                dp(48), LinearLayout.LayoutParams.MATCH_PARENT));
 
         candidateBarView = new CandidatePagingScrollView(this);
         candidateBarView.setHorizontalScrollBarEnabled(false);
@@ -3424,6 +3440,34 @@ public class MyImeService extends InputMethodService {
         List<Dictionary.Entry> hits = "u".equals(mode)
                 ? uDict.lookup(composing.toString())
                 : dict.lookup(mode, queryCode(composing.toString()), freqModel);
+        hits = new ArrayList<>(filterRareCandidates(hits));
+        // 手动选择了多音节边界时，把首音节单字也纳入完整候选页。
+        int firstCut = "pinyin".equals(mode) ? selectedPinyinFirstCut(composing.toString()) : 0;
+        java.util.Map<String, Integer> candidateCuts = new java.util.HashMap<>();
+        if (firstCut > 0 && firstCut < composing.length()) {
+            List<Dictionary.Entry> singles = filterRareCandidates(
+                    dict.singleChars(composing.substring(0, firstCut), freqModel));
+            java.util.LinkedHashMap<String, Dictionary.Entry> merged = new java.util.LinkedHashMap<>();
+            boolean chaining = wordLearnChars.length() > 0;
+            if (chaining) {
+                for (Dictionary.Entry e : singles) {
+                    if (!merged.containsKey(e.word)) {
+                        merged.put(e.word, e);
+                        candidateCuts.put(e.word, firstCut);
+                    }
+                }
+            }
+            for (Dictionary.Entry e : hits) merged.putIfAbsent(e.word, e);
+            if (!chaining) {
+                for (Dictionary.Entry e : singles) {
+                    if (!merged.containsKey(e.word)) {
+                        merged.put(e.word, e);
+                        candidateCuts.put(e.word, firstCut);
+                    }
+                }
+            }
+            hits = new ArrayList<>(merged.values());
+        }
         final int pageSize = 16;
         int pageCount = Math.max(1, (hits.size() + pageSize - 1) / pageSize);
         morePageIndex = Math.max(0, Math.min(morePageIndex, pageCount - 1));
@@ -3446,10 +3490,11 @@ public class MyImeService extends InputMethodService {
             Dictionary.Entry entry = hits.get(i);
             final String w = entry.word;
             final int pos = i;
+            final int commitCut = candidateCuts.containsKey(w) ? candidateCuts.get(w) : 0;
             TextView b = key(w + (entry.rare ? " ·" : ""), null, 1, v -> {
                 page = PAGE_KEY;
                 buildKeyboard();
-                commit(w, 0, pos);
+                commit(w, commitCut, pos);
             });
             b.setContentDescription(entry.rare ? w + "，生僻字" : w);
             b.setTextSize(20);
@@ -3503,6 +3548,7 @@ public class MyImeService extends InputMethodService {
         assocBase = "";
         assocSteps = 0;
         composing.append(code);
+        selectedPinyinSplit = "";
         morePageIndex = 0;
         // 又敲了新数字：拼音组合重来，回到最可能的那个
         t9Combo = "";
@@ -3535,6 +3581,7 @@ public class MyImeService extends InputMethodService {
         }
         if (composing.length() > 0) {
             composing.deleteCharAt(composing.length() - 1);
+            selectedPinyinSplit = "";
             morePageIndex = 0;
             // 删了一位，九键的拼音组合就对不上新的数字串了，回到默认组合
             t9Combo = "";
@@ -3568,8 +3615,16 @@ public class MyImeService extends InputMethodService {
         if (cut > 0 && cut <= composing.length()) {
             sylCode = composing.substring(0, cut);
             composing.delete(0, cut);
+            // 逐字消费首音节后，同步把用户选中的切分移动到剩余编码上。
+            if (selectedPinyinSplit != null && selectedPinyinSplit.length() > cut
+                    && selectedPinyinSplit.charAt(cut) == '\'') {
+                selectedPinyinSplit = selectedPinyinSplit.substring(cut + 1);
+            } else {
+                selectedPinyinSplit = "";
+            }
         } else {
             composing.setLength(0);
+            selectedPinyinSplit = "";
         }
         boolean more = composing.length() > 0;
         associating = false;
@@ -3895,7 +3950,7 @@ public class MyImeService extends InputMethodService {
         int cut = 0;
         List<Dictionary.Entry> singles = null;
         if ("pinyin".equals(mode) && code.length() >= 2) {
-            cut = syllableCut(code);
+            cut = selectedPinyinFirstCut(code);
             if (cut > 0 && cut < code.length()) {
                 singles = filterRareCandidates(dict.singleChars(code.substring(0, cut), freqModel));
                 if (singles.isEmpty()) singles = null;
@@ -3908,20 +3963,10 @@ public class MyImeService extends InputMethodService {
         if (singles != null && chaining) show.addAll(singles);
         show.addAll(hits);
         if (singles != null && !chaining) show.addAll(singles);
-        // 去重 + 限量
-        List<Dictionary.Entry> uniq = new ArrayList<>();
-        for (Dictionary.Entry e : show) {
-            boolean dup = false;
-            for (Dictionary.Entry h : uniq) {
-                if (h.word.equals(e.word)) {
-                    dup = true;
-                    break;
-                }
-            }
-            if (!dup) uniq.add(e);
-            if (uniq.size() >= 30) break;
-        }
-        show = uniq;
+        // 去重只负责合并重复词；常驻栏最多绘制 50 个，完整集合留给分页页。
+        java.util.LinkedHashMap<String, Dictionary.Entry> unique = new java.util.LinkedHashMap<>();
+        for (Dictionary.Entry e : show) unique.putIfAbsent(e.word, e);
+        show = new ArrayList<>(unique.values());
         // 词库还在后台解析：给一句话说明，而不是让候选栏空着像坏了
         if (show.isEmpty() && !dictReady) {
             TextView waiting = new TextView(this);
@@ -3947,7 +3992,8 @@ public class MyImeService extends InputMethodService {
                     LinearLayout.LayoutParams.MATCH_PARENT));
             return;
         }
-        for (int i = 0; i < show.size(); i++) {
+        int visibleCount = Math.min(50, show.size());
+        for (int i = 0; i < visibleCount; i++) {
             Dictionary.Entry e = show.get(i);
             TextView tv = new TextView(this);
             tv.setText(e.rare ? e.word + " ·" : e.word);
@@ -3998,16 +4044,65 @@ public class MyImeService extends InputMethodService {
         return false;
     }
 
-    /**
-     * 从长到短试，找出第一个音节的长度：youhuashi → 3（you）。
-     * 用「这个前缀能不能出单字」当判据，简单又够准（词库里没有 y / yo 这种单字编码）。
-     */
-    private int syllableCut(String code) {
-        int max = Math.min(6, code.length());
-        for (int len = max; len >= 1; len--) {
-            if (!dict.singleChars(code.substring(0, len)).isEmpty()) return len;
+    /** 打开音节切分选择：列出词库中确实存在的完整切分，不替用户自动决定。 */
+    private void openPinyinSplitPicker() {
+        String code = composing.toString();
+        List<String> options = pinyinSplitOptions(code);
+        if (options.size() < 2) {
+            Toast.makeText(this, "当前编码没有多个可选的完整音节切分", Toast.LENGTH_SHORT).show();
+            return;
         }
-        return 0;
+        String[] labels = new String[options.size()];
+        for (int i = 0; i < options.size(); i++) labels[i] = options.get(i).replace("'", " · ");
+        int checked = options.indexOf(selectedPinyinSplit);
+        new AlertDialog.Builder(this)
+                .setTitle("选择拼音音节切分")
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    selectedPinyinSplit = options.get(which);
+                    morePageIndex = 0;
+                    dialog.dismiss();
+                    updateCandidates();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    /** 递归枚举词库中存在的单字音节；最多 32 种，避免歧义编码导致弹窗膨胀。 */
+    private List<String> pinyinSplitOptions(String code) {
+        List<String> out = new ArrayList<>();
+        if (code == null || code.length() < 2 || code.length() > 16) return out;
+        collectPinyinSplits(code, 0, new StringBuilder(), out);
+        return out;
+    }
+
+    private void collectPinyinSplits(String code, int offset, StringBuilder current,
+                                     List<String> out) {
+        if (out.size() >= 32) return;
+        if (offset == code.length()) {
+            if (current.length() > 0) out.add(current.toString());
+            return;
+        }
+        int endLimit = Math.min(code.length(), offset + 6);
+        for (int end = endLimit; end > offset; end--) {
+            String syllable = code.substring(offset, end);
+            // n/m 只可能作为特殊感叹字注音，不作为普通音节；a/e/o 保留。
+            if (syllable.length() == 1 && !("a".equals(syllable)
+                    || "e".equals(syllable) || "o".equals(syllable))) continue;
+            if (dict.singleChars(syllable).isEmpty()) continue;
+            int oldLength = current.length();
+            if (oldLength > 0) current.append("'");
+            current.append(syllable);
+            collectPinyinSplits(code, end, current, out);
+            current.setLength(oldLength);
+            if (out.size() >= 32) return;
+        }
+    }
+
+    /** 只有用户明确选择多音节切分时才启用逐字候选。 */
+    private int selectedPinyinFirstCut(String code) {
+        if (selectedPinyinSplit == null || selectedPinyinSplit.indexOf("'") < 0) return 0;
+        if (!selectedPinyinSplit.replace("'", "").equals(code)) return 0;
+        return selectedPinyinSplit.indexOf("'");
     }
 
     /** 顶部那一行到底显示哪一个：工具栏 / 候选栏 / 面板标题。 */
@@ -4019,6 +4114,10 @@ public class MyImeService extends InputMethodService {
         boolean showCodeCapsule = keyPage && ((typing && !associating) || associating);
 
         // 输入时工具栏收起，候选行成为主角；右侧只保留一个「更多」入口。
+        if (pinyinExactButton != null) {
+            pinyinExactButton.setVisibility(showCandidates && typing && "pinyin".equals(mode)
+                    ? View.VISIBLE : View.GONE);
+        }
         if (candidateMoreButton != null) {
             if (showCandidates && associating) {
                 candidateMoreButton.setText("×");
