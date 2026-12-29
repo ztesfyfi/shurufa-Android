@@ -28,6 +28,7 @@ import android.view.Gravity;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -63,9 +64,9 @@ public class MyImeService extends InputMethodService {
     private static final String LEARN_KEY = "phrase_counts";
     private static final int CLIP_LIMIT = 200;
     /** 顶部只有一行：平时是工具栏，打字时被候选栏覆盖，面板页显示标题。 */
-    private static final int HEADER_HEIGHT = 42;
+    private static final int HEADER_HEIGHT = 46;
     /** 输入编码独立占一行，候选栏不再与编码胶囊混排。 */
-    private static final int CODE_CAPSULE_HEIGHT = 26;
+    private static final int CODE_CAPSULE_HEIGHT = 24;
     /** 同一句话连续打满 3 次，自动收进常用语。 */
     private static final int LEARN_MIN_COUNT = 3;
     private static final int PHRASE_LIMIT = 200;
@@ -204,6 +205,8 @@ public class MyImeService extends InputMethodService {
     private LinearLayout keyboardArea;
     private LinearLayout candidateRow;
     private TextView composingView;
+    private TextView candidateMoreButton;
+    private float candidateTouchDownX;
     private LinearLayout titleBar;
     private TextView titleView;
 
@@ -498,14 +501,14 @@ public class MyImeService extends InputMethodService {
         // 编码只作为候选栏的状态数据，不再单独占用键盘上方高度。
         composingView = new TextView(this);
         composingView.setSingleLine(true);
-        composingView.setTextSize(13);
-        composingView.setTextColor(cAccent);
+        composingView.setTextSize(12);
+        composingView.setTextColor(cText);
         composingView.setGravity(Gravity.CENTER);
-        composingView.setPadding(dp(10), 0, dp(10), 0);
+        composingView.setPadding(dp(9), 0, dp(9), 0);
         GradientDrawable capsuleBg = new GradientDrawable();
-        capsuleBg.setColor(cKeyBg);
-        capsuleBg.setCornerRadius(dp(14));
-        capsuleBg.setStroke(Math.max(1, dp(1)), cStroke);
+        capsuleBg.setColor(adjustAlpha(cKeyBg, 0.72f));
+        capsuleBg.setCornerRadius(dp(12));
+        capsuleBg.setStroke(Math.max(1, dp(1)), adjustAlpha(cStroke, 0.65f));
         composingView.setBackground(capsuleBg);
         composingView.setOnClickListener(v -> {
             if (associating) {
@@ -556,6 +559,30 @@ public class MyImeService extends InputMethodService {
         candidateBarView = new HorizontalScrollView(this);
         candidateBarView.setHorizontalScrollBarEnabled(false);
         candidateBarView.setBackgroundColor(Color.TRANSPARENT);
+        candidateBarView.setFillViewport(false);
+        candidateBarView.setSmoothScrollingEnabled(true);
+        // 左右滑动按「一屏」翻页并吸附，避免停在半个候选的位置。
+        candidateBarView.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                candidateTouchDownX = event.getX();
+            } else if (event.getAction() == MotionEvent.ACTION_UP) {
+                float dx = event.getX() - candidateTouchDownX;
+                if (Math.abs(dx) > dp(36)) {
+                    int pageWidth = Math.max(1, candidateBarView.getWidth());
+                    int maxScroll = Math.max(0, candidateRow.getWidth() - pageWidth);
+                    int target = candidateBarView.getScrollX()
+                            + (dx < 0 ? pageWidth : -pageWidth);
+                    target = Math.max(0, Math.min(maxScroll, target));
+                    candidateBarView.smoothScrollTo(target, 0);
+                } else {
+                    int pageWidth = Math.max(1, candidateBarView.getWidth());
+                    int target = Math.round(candidateBarView.getScrollX() / (float) pageWidth)
+                            * pageWidth;
+                    candidateBarView.smoothScrollTo(target, 0);
+                }
+            }
+            return false;
+        });
         candidateRow = new LinearLayout(this);
         candidateRow.setOrientation(LinearLayout.HORIZONTAL);
         candidateRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -566,19 +593,20 @@ public class MyImeService extends InputMethodService {
                 0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
 
         // 倒三角：显示更多待选词（没输入时才用来收起键盘）
-        TextView moreBtn = new TextView(this);
-        moreBtn.setText("▾");
-        moreBtn.setTextSize(15);
-        moreBtn.setTextColor(cText);
-        moreBtn.setGravity(Gravity.CENTER);
-        moreBtn.setOnClickListener(v -> {
+        candidateMoreButton = new TextView(this);
+        candidateMoreButton.setText("⋯");
+        candidateMoreButton.setTextSize(20);
+        candidateMoreButton.setTextColor(cText);
+        candidateMoreButton.setGravity(Gravity.CENTER);
+        candidateMoreButton.setContentDescription("更多候选");
+        candidateMoreButton.setOnClickListener(v -> {
             if (page == PAGE_KEY && composing.length() > 0 && !associating) {
                 openMoreCandidates();
             } else {
                 requestHideSelf(0);
             }
         });
-        candidateBarWrap.addView(moreBtn, new LinearLayout.LayoutParams(dp(34),
+        candidateBarWrap.addView(candidateMoreButton, new LinearLayout.LayoutParams(dp(38),
                 LinearLayout.LayoutParams.MATCH_PARENT));
         // 卡片比这一行略高，盖住键盘上沿一点点，形成浮起的一行
         headerBox.setClipChildren(false);
@@ -3565,11 +3593,18 @@ public class MyImeService extends InputMethodService {
             TextView tv = new TextView(this);
             tv.setText(e.rare ? e.word + " ·" : e.word);
             tv.setContentDescription(e.rare ? e.word + "，生僻字" : e.word);
-            tv.setTextSize(i == 0 ? 21 : 19);
+            tv.setTextSize(i == 0 ? 21 : 20);
             tv.setTextColor(i == 0 ? cAccent : cText);
-            if (i == 0) tv.setTypeface(null, android.graphics.Typeface.BOLD);
-            tv.setGravity(Gravity.CENTER_VERTICAL);
-            tv.setPadding(dp(11), 0, dp(11), 0);
+            if (i == 0) {
+                tv.setTypeface(null, android.graphics.Typeface.BOLD);
+                GradientDrawable firstBg = new GradientDrawable();
+                firstBg.setColor(adjustAlpha(cAccent, 0.12f));
+                firstBg.setCornerRadius(dp(9));
+                tv.setBackground(firstBg);
+            }
+            tv.setGravity(Gravity.CENTER);
+            tv.setMinWidth(dp(40));
+            tv.setPadding(dp(8), 0, dp(8), 0);
             // 单字候选：只吃掉这个音节的字母；整词候选：整串清掉
             final int cutFor = (singles != null && e.word.codePointCount(0, e.word.length()) == 1
                     && contains(singles, e)) ? cut : 0;
@@ -3624,7 +3659,12 @@ public class MyImeService extends InputMethodService {
         boolean showCandidates = keyPage && (associating || typing);
         boolean showCodeCapsule = keyPage && ((typing && !associating) || associating);
 
-        // 输入时增加独立编码行：上方胶囊、下方候选；空闲时恢复单行工具栏。
+        // 输入时工具栏收起，候选行成为主角；右侧只保留一个「更多」入口。
+        if (candidateMoreButton != null) {
+            candidateMoreButton.setText(showCandidates ? "⋯" : "⌄");
+            candidateMoreButton.setContentDescription(showCandidates ? "打开更多候选" : "收起键盘");
+        }
+        // 输入时增加独立编码行：上方轻量胶囊、下方候选；空闲时恢复工具栏。
         int headerDp = HEADER_HEIGHT + (showCodeCapsule ? CODE_CAPSULE_HEIGHT : 0);
         LinearLayout.LayoutParams headerLp =
                 (LinearLayout.LayoutParams) headerBox.getLayoutParams();
