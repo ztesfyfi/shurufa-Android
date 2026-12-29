@@ -1115,7 +1115,8 @@ public class MyImeService extends InputMethodService {
         } catch (RuntimeException error) {
             android.util.Log.e("MyIME", "皮肤加载失败，回退默认皮肤", error);
             try {
-                skins = SkinStore.defaults();
+                skins = new ArrayList<>();
+                skins.add(SkinStore.defaultSkin());
                 skinId = skins.get(0).id;
                 applySkin();
             } catch (RuntimeException fallbackError) {
