@@ -28,6 +28,7 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -170,6 +171,42 @@ public class SettingsActivity extends Activity {
                 prefs.edit().putBoolean("show_rare_chars", checked).apply());
         inputCard.addView(showRare);
 
+        LinearLayout feedbackCard = card(inputPage, "按键反馈");
+        CheckBox keyVibrate = new CheckBox(this);
+        keyVibrate.setText("按键振动");
+        keyVibrate.setTextColor(TEXT);
+        keyVibrate.setChecked(prefs.getBoolean("key_vibrate_enabled", false));
+        keyVibrate.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean("key_vibrate_enabled", checked).apply());
+        feedbackCard.addView(keyVibrate);
+        CheckBox keySound = new CheckBox(this);
+        keySound.setText("按键音");
+        keySound.setTextColor(TEXT);
+        keySound.setChecked(prefs.getBoolean("key_sound_enabled", false));
+        keySound.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean("key_sound_enabled", checked).apply());
+        feedbackCard.addView(keySound);
+        feedbackCard.addView(text("振动强度", 13, MUTED, false));
+        TextView feedbackLevel = text("", 13, TEXT, true);
+        SeekBar intensity = new SeekBar(this);
+        intensity.setMax(2);
+        intensity.setProgress(Math.max(0, Math.min(2,
+                prefs.getInt("key_feedback_level", 2) - 1)));
+        String[] intensityNames = {"轻", "中", "强"};
+        feedbackLevel.setText(intensityNames[intensity.getProgress()]);
+        intensity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                feedbackLevel.setText(intensityNames[progress]);
+                if (fromUser) prefs.edit().putInt("key_feedback_level", progress + 1).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        feedbackCard.addView(feedbackLevel);
+        feedbackCard.addView(intensity, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+        feedbackCard.addView(text("按键音和振动默认关闭；强度仅影响振动。", 12, MUTED, false));
+
         addButton(inputCard, "启用输入法", v ->
                 startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
         addButton(inputCard, "选择当前输入法", v -> {
@@ -204,6 +241,15 @@ public class SettingsActivity extends Activity {
         LinearLayout appearanceCard = card(appearancePage, "外观");
         skinStatus = text("", 14, MUTED, false);
         appearanceCard.addView(skinStatus);
+        CheckBox followDark = new CheckBox(this);
+        followDark.setText("皮肤跟随系统深色模式");
+        followDark.setTextColor(TEXT);
+        followDark.setChecked(prefs.getBoolean("follow_system_dark", true));
+        followDark.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean("follow_system_dark", checked).apply());
+        appearanceCard.addView(followDark);
+        appearanceCard.addView(text("开启后，系统进入深色模式时自动使用护眼深色键盘配色；关闭则始终使用皮肤原色。",
+                12, MUTED, false));
         addButton(appearanceCard, "导入皮肤包（.ssf / .zip）", v -> pickSkinFile());
 
         // Cloudflare
