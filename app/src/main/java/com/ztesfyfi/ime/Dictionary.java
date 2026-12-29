@@ -82,6 +82,12 @@ public class Dictionary {
         // 匹配档位优先；同档内用户自造词优先于系统词。
         if (a.level != b.level) return Integer.compare(b.level, a.level);
         if (a.userWord != b.userWord) return a.userWord ? -1 : 1;
+        if (a.e.rare != b.e.rare) return a.e.rare ? 1 : -1;
+        if (a.level == SCORE_PREFIX_FULL || a.level == SCORE_PREFIX_ABBR
+                || a.level == SCORE_MIXED_PART) {
+            if (a.e.word.length() != b.e.word.length())
+                return Integer.compare(a.e.word.length(), b.e.word.length());
+        }
         if (a.score != b.score) return Long.compare(b.score, a.score);
         if (a.e.code.length() != b.e.code.length()) {
             return Integer.compare(a.e.code.length(), b.e.code.length());
@@ -1225,9 +1231,14 @@ public class Dictionary {
         hits.sort(BY_SCORE);
         List<Entry> out = new ArrayList<>(Math.min(limit, hits.size()));
         Set<String> seen = new HashSet<>();
+        int rareCount = 0;
         for (Hit h : hits) {
             if (out.size() >= limit) break;
-            if (seen.add(h.e.word)) out.add(h.e);
+            if (h.e.rare && rareCount >= 6) continue;
+            if (seen.add(h.e.word)) {
+                out.add(h.e);
+                if (h.e.rare) rareCount++;
+            }
         }
         return out;
     }
