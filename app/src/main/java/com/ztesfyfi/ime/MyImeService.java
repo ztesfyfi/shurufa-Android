@@ -490,7 +490,11 @@ public class MyImeService extends InputMethodService {
         capsuleBg.setStroke(Math.max(1, dp(1)), cStroke);
         composingView.setBackground(capsuleBg);
         composingView.setOnClickListener(v -> {
-            if ("pinyin9".equals(mode) && composing.length() > 0) cycleT9Combo();
+            if (associating) {
+                exitAssociation();
+            } else if ("pinyin9".equals(mode) && composing.length() > 0) {
+                cycleT9Combo();
+            }
         });
 
         // ---- 键盘框（自己的底色，和上面的编码胶囊分成两层） ----
@@ -3177,8 +3181,12 @@ public class MyImeService extends InputMethodService {
     private void renderAssociation(String base, List<String> words) {
         associating = true;
         assocBase = base;
-        // 联想进度（第几个）只在内部记着，界面上不显示
-        showCode(null);
+        // 明确标出联想状态；点击状态胶囊可立即退出联想。
+        showCode("联想 · 点击退出");
+        if (composingView != null) {
+            composingView.setOnClickListener(v -> exitAssociation());
+            composingView.setContentDescription("当前为联想模式，点击退出联想");
+        }
         candidateRow.removeAllViews();
         for (int i = 0; i < words.size(); i++) {
             String w = words.get(i);
@@ -3311,8 +3319,21 @@ public class MyImeService extends InputMethodService {
     private void cycleT9Combo() {
         List<String> combos = dict.t9Combos(composing.toString());
         if (combos.isEmpty()) return;
-        t9ComboIdx = (t9ComboIdx + 1) % combos.size();
+        // 第一次点击应切到下一个组合，而不是再次选中默认组合。
+        int current = combos.indexOf(t9Combo);
+        if (current < 0) current = 0;
+        t9ComboIdx = (current + 1) % combos.size();
         t9Combo = combos.get(t9ComboIdx);
+        updateCandidates();
+    }
+
+    /** 退出联想并回到正常候选输入状态。 */
+    private void exitAssociation() {
+        associating = false;
+        assocBase = "";
+        assocChain = "";
+        assocSteps = 0;
+        showCode("");
         updateCandidates();
     }
 
@@ -3456,7 +3477,7 @@ public class MyImeService extends InputMethodService {
         boolean keyPage = page == PAGE_KEY;
         boolean typing = !english && composing.length() > 0;
         boolean showCandidates = keyPage && (associating || typing);
-        boolean showCodeCapsule = keyPage && typing && !associating;
+        boolean showCodeCapsule = keyPage && ((typing && !associating) || associating);
 
         // 输入时增加独立编码行：上方胶囊、下方候选；空闲时恢复单行工具栏。
         int headerDp = HEADER_HEIGHT + (showCodeCapsule ? CODE_CAPSULE_HEIGHT : 0);
