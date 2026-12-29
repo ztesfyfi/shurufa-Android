@@ -58,7 +58,7 @@ public class Dictionary {
     static double decay(long now, long last) {
         if (last <= 0 || last > now) return 1.0;
         double ageDays = (now - last) / (double) DAY_MS;
-        return Math.max(0.05, Math.pow(0.5, ageDays / FREQ_HALF_LIFE_DAYS));
+        return Math.pow(0.5, ageDays / FREQ_HALF_LIFE_DAYS);
     }
 
     /** 一条候选 + 它的分数，先算好再排，省得比较时反复查表。 */
