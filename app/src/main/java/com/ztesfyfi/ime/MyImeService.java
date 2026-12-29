@@ -3025,7 +3025,8 @@ public class MyImeService extends InputMethodService {
 
     private void splitWord() {
         List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(composing.toString())
-                : dict.lookup(mode, queryCode(composing.toString()));
+                : dict.lookup(mode, queryCode(composing.toString()), freqModel);
+        hits = filterRareCandidates(hits);
         if (!hits.isEmpty()) commit(hits.get(0).word);
         else {
             composing.setLength(0);
@@ -3053,6 +3054,7 @@ public class MyImeService extends InputMethodService {
         if (composing.length() > 0) {
             List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(composing.toString())
                     : dict.lookup(mode, queryCode(composing.toString()), freqModel);
+            hits = filterRareCandidates(hits);
             if (!hits.isEmpty()) {
                 commit(hits.get(0).word);
                 return;
