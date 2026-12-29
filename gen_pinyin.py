@@ -9,8 +9,7 @@
   - rime-ice cn_dicts/tencent.dict.yaml（腾讯词向量词表，覆盖面最广，无词频）
   - rime-ice cn_dicts/41448.dict.yaml（大字库补充字）
   - rime-ice cn_dicts/others.dict.yaml（补充词，无权重）
-  - pinyin_extra.tsv：自建词库（地方名 / 游戏 / 网络等），第一次运行时从旧
-    pinyin_words.tsv 自动备份出来
+  - pinyin_extra.tsv：可选的本地扩展词库；不会自动从历史主词库复制
 
 输出格式：音节用空格分开的全拼  TAB  词  TAB  权重（0–15000）
     ni hao	你好	1200
@@ -28,7 +27,8 @@ import sys
 import urllib.request
 from collections import defaultdict
 
-BASE = "https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/"
+RIME_ICE_REF = "1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9"
+BASE = "https://raw.githubusercontent.com/iDvel/rime-ice/" + RIME_ICE_REF + "/cn_dicts/"
 FILES = ["8105.dict.yaml", "base.dict.yaml", "ext.dict.yaml",
          "tencent.dict.yaml", "41448.dict.yaml", "others.dict.yaml"]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +36,7 @@ OUT = os.path.join(HERE, "app", "src", "main", "assets", "pinyin_words.tsv")
 MAX_WEIGHT = 15000
 MAX_CODE_LEN = 42
 # 每个词长档的条数上限：常用词按权重从高到低取，生僻的扔掉
-QUOTA = {1: 30000, 2: 68000, 3: 55000, 4: 42000, 5: 18000, 6: 18000}
+QUOTA = {1: 80000, 2: 68000, 3: 55000, 4: 42000, 5: 18000, 6: 18000}
 # 没有词频的词表（tencent / others）统一给这个权重：能查到，但排在带频次的词后面
 FLOOR_WEIGHT = 30
 
@@ -108,7 +108,12 @@ def ok_word(word):
     if not word or len(word) > 12:
         return False
     for ch in word:
-        if "\u4e00" <= ch <= "\u9fff":
+        cp = ord(ch)
+        # CJK Unified Ideographs: BMP, Extensions A–I and current extension blocks.
+        # Android strings are UTF-16, but the runtime index now keeps full code points.
+        if (0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF
+                or 0x20000 <= cp <= 0x323AF or 0x2EBF0 <= cp <= 0x2EE5D
+                or 0x30000 <= cp <= 0x3134A or 0x31350 <= cp <= 0x3347F):
             continue
         if ch.isdigit() or (ch.isascii() and ch.isalpha()):
             continue
@@ -176,11 +181,9 @@ def main():
         print("%s：累计 %d 条" % (os.path.basename(path), len(merged)))
 
     # 自建词库：权重以它为准，音节信息优先用 rime 的
+    # 可选的、来源清楚的本地扩展表。个人自造词应使用 App 的 user_words TSV，
+    # 不再把历史主词库自动复制为扩展表，避免把来源未核实的旧数据继续混入发行包。
     extra = os.path.join(HERE, "pinyin_extra.tsv")
-    if not os.path.exists(extra) and os.path.exists(OUT):
-        with open(OUT, "rb") as src, open(extra, "wb") as dst:
-            dst.write(src.read())
-        print("已把现有词库备份为 pinyin_extra.tsv")
     added = 0
     if os.path.exists(extra):
         for line in open(extra, encoding="utf-8"):

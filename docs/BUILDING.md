@@ -9,11 +9,17 @@
 | Android SDK Platform | 35 |
 | Android Build Tools | 35.0.0 |
 | Node.js | 20+（Cloudflare Worker 自动化测试） |
-| Python | 3（构建粤拼词库） |
+| Python | 3（构建拼音、五笔、笔画、U 拆字及粤拼词库） |
 
 Android 项目使用 Android Gradle Plugin 8.6.1。首次构建需要下载 Gradle、Android SDK 组件和依赖。
 
 ## 2. 本地构建与测试
+
+运行输入引擎单元测试及词库生成器检查：
+
+~~~bash
+python3 -m unittest discover -s tests -v
+~~~
 
 运行输入引擎单元测试：
 
@@ -37,7 +43,29 @@ app/build/outputs/apk/debug/app-debug.apk
 node --test cloudflare-sync/worker/index.test.js
 ~~~
 
-粤拼词库由 CI 从固定的 Rime Cantonese commit 下载并转换。若本地要完整构建包含粤拼的 APK，应先按 .github/workflows/android-test-apk.yml 中的方式下载两个源 YAML 到 build/jyutping/，再运行 python3 scripts/build_jyutping.py。
+完整词库由固定上游版本生成，和 Android 测试/Release CI 使用同一套步骤：
+
+~~~bash
+# 生成拼音词库（含 Rime Ice 41448 大字表）
+python3 gen_pinyin.py --dict-dir build/rime-ice
+
+# 生成 86 五笔词库（固定 Rime Wubi commit）
+mkdir -p build/rime-wubi
+curl -fL https://raw.githubusercontent.com/rime/rime-wubi/3c3ae84262477f41dadb20aff6bc2b39fa3b38de/wubi86.dict.yaml -o build/rime-wubi/wubi86.dict.yaml
+python3 gen_wubi.py build/rime-wubi/wubi86.dict.yaml
+
+# 从仓库内带来源说明的 stroke_source.dict.yaml 生成扩展笔画词库
+python3 gen_stroke.py
+
+# 生成 U 拆字数据（BabelStone IDS，固定提交）
+curl -fL https://raw.githubusercontent.com/mandel59/babelstone-ids/6d0989b007bdfa566a864419448b125799ef5f9f/IDS.TXT -o build/IDS.TXT
+python3 gen_u_mode.py build/IDS.TXT
+
+# 生成粤拼词库时，按 CI workflow 下载固定版本源 YAML，再执行：
+python3 scripts/build_jyutping.py
+~~~
+
+生成后的文件位于 app/src/main/assets/。Rime Ice 拼音词库按 GPL-3.0 分发，Rime Wubi 词库按 LGPL-3.0 分发；BabelStone IDS 结构数据按其文件头声明可自由使用；对应许可证文本随 APK assets 一起提供。构建前请阅读 docs/THIRD_PARTY_NOTICES.md。不要将旧的来源未核实 pinyin_words.tsv 自动复制为 pinyin_extra.tsv；个人自造词应通过 App 的 TSV 导出/导入迁移。
 
 ## 3. 正式签名 Release
 

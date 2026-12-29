@@ -107,6 +107,11 @@ jobs:
           test "$(wc -c < build/rime-wubi/wubi86.dict.yaml)" -gt 1000000
           python3 gen_wubi.py build/rime-wubi/wubi86.dict.yaml
           python3 gen_stroke.py
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/mandel59/babelstone-ids/6d0989b007bdfa566a864419448b125799ef5f9f/IDS.TXT" \
+            -o build/IDS.TXT
+          test "$(wc -c < build/IDS.TXT)" -gt 2000000
+          python3 gen_u_mode.py build/IDS.TXT
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4

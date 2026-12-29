@@ -46,11 +46,13 @@ def parse(path):
 
 
 def keep_char(ch):
-    # 只保留 BMP 内的汉字，扩展区生僻字安卓大多显示成方框
+    # 保留 CJK 基本区、扩展 A 与补充平面汉字；Java 端按 Unicode code point 识别单字。
     if len(ch) != 1:
         return False
     cp = ord(ch)
-    return 0x4E00 <= cp <= 0x9FFF
+    return (0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF
+            or 0x20000 <= cp <= 0x323AF or 0x2EBF0 <= cp <= 0x2EE5D
+            or 0x30000 <= cp <= 0x3134A or 0x31350 <= cp <= 0x3347F)
 
 
 def main():

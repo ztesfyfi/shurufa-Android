@@ -1,0 +1,30 @@
+CNS11643 Open Government Data License 1.0 — attribution notice
+
+Source:
+Digital Affairs Ministry, Taiwan (數位發展部),
+CNS11643 Chinese Standard Interchange Code Whole Character Database
+(數位發展部，CNS11643中文標準交換碼全字庫網站)
+https://www.cns11643.gov.tw
+
+The CNS11643 source data used by the Rime stroke dictionary is made available
+under the Open Government Data License, version 1.0
+(政府資料開放授權條款－第1版).
+
+Required attribution for redistribution:
+「數位發展部，CNS11643中文標準交換碼全字庫網站，
+https://www.cns11643.gov.tw。」
+
+The license permits reproduction, distribution, public transmission,
+compilation and adaptation for any purpose, subject to its terms and the
+explicit attribution requirement. It does not grant patent or trademark rights.
+The license also requires reasonable respect for third-party moral rights.
+
+Full license text:
+https://data.gov.tw/license
+
+CNS11643 license statement:
+https://www.cns11643.gov.tw/pageView.jsp?ID=59&SN=&lang=zh
+
+This notice covers the CNS11643-origin data only. It does not independently
+resolve the rights status of the separately attributed Peking University forum
+appendix in the upstream Rime stroke dictionary. See THIRD_PARTY_NOTICES.md.
