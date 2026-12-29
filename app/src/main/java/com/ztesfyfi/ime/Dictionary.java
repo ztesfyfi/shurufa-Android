@@ -623,7 +623,7 @@ public class Dictionary {
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             if (e.word.codePointCount(0, e.word.length()) == 1 && e.code.equals(code)) {
-                hits.add(new Hit(e, SCORE_EXACT_FULL, userWordTexts.contains(e.word), score(e, SCORE_EXACT_FULL, freq, now)));
+                hits.add(new Hit(e, SCORE_EXACT_FULL, priorityUserWord(e, freq), score(e, SCORE_EXACT_FULL, freq, now)));
             }
         }
         return collect(hits, 120);
@@ -1199,6 +1199,11 @@ public class Dictionary {
             out = nearHits(bucket, input, freq);
         }
         return out;
+    }
+
+    private boolean priorityUserWord(Entry entry, Freq freq) {
+        return userWordTexts.contains(entry.word)
+                && (freq == null || freq.penalty(entry.word) <= 0);
     }
 
     /**
