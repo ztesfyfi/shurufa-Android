@@ -1,0 +1,11 @@
+{
+  "name": "myime-cloudflare-sync-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

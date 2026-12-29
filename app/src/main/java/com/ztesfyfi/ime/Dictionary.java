@@ -45,6 +45,7 @@ public class Dictionary {
     public interface Freq {
         int count(String word);
         long lastUsed(String word);
+        default int penalty(String word) { return 0; }
     }
 
     /** 对数增长：常用词逐步前移，高频后边际收益递减。 */
@@ -64,16 +65,29 @@ public class Dictionary {
     /** 一条候选 + 它的分数，先算好再排，省得比较时反复查表。 */
     private static final class Hit {
         final Entry e;
+        final int level;
+        final boolean userWord;
         final long score;
 
-        Hit(Entry e, long score) {
+        Hit(Entry e, int level, boolean userWord, long score) {
             this.e = e;
+            this.level = level;
+            this.userWord = userWord;
             this.score = score;
         }
     }
 
     /** 分数高的在前；同分时短词优先（越接近打的码越想要），再按词条序保证结果稳定。 */
     private static final Comparator<Hit> BY_SCORE = (a, b) -> {
+        // 匹配档位优先；同档内用户自造词优先于系统词。
+        if (a.level != b.level) return Integer.compare(b.level, a.level);
+        if (a.userWord != b.userWord) return a.userWord ? -1 : 1;
+        if (a.e.rare != b.e.rare) return a.e.rare ? 1 : -1;
+        if (a.level == SCORE_PREFIX_FULL || a.level == SCORE_PREFIX_ABBR
+                || a.level == SCORE_MIXED_PART) {
+            if (a.e.word.length() != b.e.word.length())
+                return Integer.compare(a.e.word.length(), b.e.word.length());
+        }
         if (a.score != b.score) return Long.compare(b.score, a.score);
         if (a.e.code.length() != b.e.code.length()) {
             return Integer.compare(a.e.code.length(), b.e.code.length());
@@ -97,6 +111,7 @@ public class Dictionary {
          * 一节的长度不会超过 6，4 bit 够用；单音节词不需要（0 表示不用切）。
          */
         public final long sylBits;
+        public final boolean rare;
 
         Entry(String code, String word, int weight, String abbr, long sylBits) {
             this.code = code;
@@ -104,6 +119,7 @@ public class Dictionary {
             this.weight = weight;
             this.abbr = abbr;
             this.sylBits = sylBits;
+            this.rare = isRareWord(word);
         }
 
         /** 第 i 个音节的长度，0 表示没有这个音节。 */
@@ -135,9 +151,10 @@ public class Dictionary {
     /** 音节 → 在词库里出现的次数，用来判断哪个拼音组合更常见。 */
     private Map<String, Integer> syllableFreq;
     /** 单字 → 拼音（懒加载，只在组词需要反查时建）。 */
-    private Map<Character, String> charPinyin;
+    private Map<Integer, String> charPinyin;
     /** 运行期加过的词（词 + 编码），防止同一句被重复灌进桶里。 */
     private final Set<String> addedKeys = new HashSet<>();
+    private final Set<String> userWordTexts = new HashSet<>();
     private Context ctx;
 
     public static Dictionary load(Context ctx) {
@@ -514,6 +531,7 @@ public class Dictionary {
         if (!addedKeys.add(word + '\u0000' + codeWithSpaces)) return;
         Entry e = parse(codeWithSpaces, word, weight, true);
         if (e == null) return;
+        userWordTexts.add(word);
         pinyin.add(e);
         putInto(pinyinBuckets, e.code.charAt(0), e);
         putInto(wordBuckets, word.charAt(0), e);
@@ -540,6 +558,7 @@ public class Dictionary {
         if (index < 0) return;
 
         Entry removed = pinyin.remove(index);
+        userWordTexts.remove(word);
         List<Entry> codeBucket = pinyinBuckets.get(removed.code.charAt(0));
         if (codeBucket != null) {
             codeBucket.remove(removed);
@@ -569,8 +588,13 @@ public class Dictionary {
      * 组词时用：简拼或九键上屏拿不到完整拼音，就靠它补。
      */
     public String charPinyin(char c) {
+        return charPinyin((int) c);
+    }
+
+    /** Unicode code-point lookup supports BMP and supplementary CJK characters. */
+    public String charPinyin(int codePoint) {
         if (charPinyin == null) buildCharPinyin();
-        return charPinyin.get(c);
+        return charPinyin.get(codePoint);
     }
 
     /**
@@ -604,26 +628,37 @@ public class Dictionary {
         long now = System.currentTimeMillis();
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
-            if (e.word.length() == 1 && e.code.equals(code)) {
-                hits.add(new Hit(e, score(e, SCORE_EXACT_FULL, freq, now)));
+            if (e.word.codePointCount(0, e.word.length()) == 1 && e.code.equals(code)) {
+                hits.add(new Hit(e, SCORE_EXACT_FULL, priorityUserWord(e, freq), score(e, SCORE_EXACT_FULL, freq, now)));
             }
         }
-        return collect(hits, 12);
+        return collect(hits, 120);
     }
 
     private void buildCharPinyin() {
-        Map<Character, Entry> best = new HashMap<>();
+        Map<Integer, Entry> best = new HashMap<>();
         for (Entry e : pinyin) {
-            if (e.word.length() != 1) continue;
-            char c = e.word.charAt(0);
-            Entry old = best.get(c);
-            if (old == null || e.weight > old.weight) best.put(c, e);
+            if (e.word.codePointCount(0, e.word.length()) != 1) continue;
+            int cp = e.word.codePointAt(0);
+            Entry old = best.get(cp);
+            if (old == null || e.weight > old.weight) best.put(cp, e);
         }
-        Map<Character, String> out = new HashMap<>(best.size() * 2);
-        for (Map.Entry<Character, Entry> en : best.entrySet()) {
+        Map<Integer, String> out = new HashMap<>(best.size() * 2);
+        for (Map.Entry<Integer, Entry> en : best.entrySet()) {
             out.put(en.getKey(), en.getValue().code);
         }
         charPinyin = out;
+    }
+
+    private static boolean isRareWord(String word) {
+        if (word == null || word.isEmpty()) return false;
+        for (int i = 0; i < word.length();) {
+            int cp = word.codePointAt(i);
+            if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN
+                    && (cp > 0x9FA5 || cp < 0x4E00)) return true;
+            i += Character.charCount(cp);
+        }
+        return false;
     }
 
     private static void putInto(Map<Character, List<Entry>> map, char key, Entry e) {
@@ -1093,9 +1128,9 @@ public class Dictionary {
             if (!e.code.startsWith(digits)) continue;
             int level = e.code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
-        return collect(hits, 30);
+        return collect(hits, 240);
     }
 
     /** 粤拼免声调前缀检索；字符与词条均来自独立的 CC BY 4.0 粤语词库。 */
@@ -1109,7 +1144,7 @@ public class Dictionary {
             if (!e.code.startsWith(input)) continue;
             int level = e.code.length() == input.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
         return collect(hits, 30);
     }
@@ -1159,10 +1194,10 @@ public class Dictionary {
                 if (m == 0) continue;
                 level = m == 2 ? SCORE_MIXED_EXACT : SCORE_MIXED_PART;
             }
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
 
-        List<Entry> out = collect(hits, 24);
+        List<Entry> out = collect(hits, 80);
 
         // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
         if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq);
@@ -1170,6 +1205,11 @@ public class Dictionary {
             out = nearHits(bucket, input, freq);
         }
         return out;
+    }
+
+    private boolean priorityUserWord(Entry entry, Freq freq) {
+        return userWordTexts.contains(entry.word)
+                && (freq == null || freq.penalty(entry.word) <= 0);
     }
 
     /**
@@ -1180,8 +1220,9 @@ public class Dictionary {
         long s = level + Math.min(e.weight, WEIGHT_MAX);
         if (freq == null) return s;
         int count = freq.count(e.word);
-        if (count <= 0) return s;
-        return s + Math.round(dynamicFreqBoost(count) * decay(now, freq.lastUsed(e.word)));
+        long boost = count <= 0 ? 0
+                : Math.round(dynamicFreqBoost(count) * decay(now, freq.lastUsed(e.word)));
+        return s + boost - Math.max(0, freq.penalty(e.word));
     }
 
     /** 排好序、去重、截断。同一个词可能挂在多个编码下，只留分最高的那一条。 */
@@ -1190,9 +1231,14 @@ public class Dictionary {
         hits.sort(BY_SCORE);
         List<Entry> out = new ArrayList<>(Math.min(limit, hits.size()));
         Set<String> seen = new HashSet<>();
+        int rareCount = 0;
         for (Hit h : hits) {
             if (out.size() >= limit) break;
-            if (seen.add(h.e.word)) out.add(h.e);
+            if (h.e.rare && rareCount >= 6) continue;
+            if (seen.add(h.e.word)) {
+                out.add(h.e);
+                if (h.e.rare) rareCount++;
+            }
         }
         return out;
     }
@@ -1269,12 +1315,11 @@ public class Dictionary {
         for (Entry e : bucket) {
             if (e.code.startsWith(fz) || fuzzy(e.code).startsWith(fz)
                     || (input.length() >= 2 && e.abbr.startsWith(input))) {
-                int level = e.code.length() == input.length()
-                        ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-                hits.add(new Hit(e, score(e, level, freq, now)));
+                int level = SCORE_MIXED_PART;
+                hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
             }
         }
-        return collect(hits, 12);
+        return collect(hits, 60);
     }
 
     /** 编辑距离 1 兜底：只看长度差 ≤1 的条目，够快，也不会给出离谱的结果。 */
@@ -1284,15 +1329,16 @@ public class Dictionary {
         for (Entry e : bucket) {
             if (Math.abs(e.code.length() - input.length()) > 1) continue;
             if (editDistance(e.code, input) <= 1) {
-                hits.add(new Hit(e, score(e, SCORE_MIXED_PART, freq, now)));
+                hits.add(new Hit(e, SCORE_MIXED_PART, userWordTexts.contains(e.word), score(e, SCORE_MIXED_PART, freq, now)));
             }
             if (hits.size() >= 40) break;
         }
-        return collect(hits, 10);
+        return collect(hits, 100);
     }
 
     static String fuzzy(String s) {
         String r = s.replace("zh", "z").replace("ch", "c").replace("sh", "s");
+        r = r.replace("uang", "uan").replace("iang", "ian");
         r = r.replace("ing", "in").replace("eng", "en").replace("ang", "an");
         return r;
     }
@@ -1328,9 +1374,9 @@ public class Dictionary {
             if (!matches(e.code, input, wildcard)) continue;
             int level = e.code.length() == input.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
-        return collect(hits, 24);
+        return collect(hits, 240);
     }
 
     /**
@@ -1347,7 +1393,7 @@ public class Dictionary {
             String flat = combo.replace(" ", "");
             if (flat.isEmpty()) continue;
             for (Entry e : lookupPinyin(flat, freq, false)) {
-                if (out.size() >= 24) break;
+                if (out.size() >= 240) break;
                 if (seen.add(e.word)) out.add(e);
             }
             if (out.size() >= 24) break;
@@ -1363,9 +1409,9 @@ public class Dictionary {
             Entry e = pinyin.get(i);
             int level = code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, score(e, level, freq, now)));
+            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
-        return collect(hits, 24);
+        return collect(hits, 240);
     }
 
     /** 全拼 → 九宫格数字：abc=2 def=3 ghi=4 jkl=5 mno=6 pqrs=7 tuv=8 wxyz=9。 */
@@ -1408,7 +1454,7 @@ public class Dictionary {
             String w = e.word;
             if (w.length() > word.length() && w.length() <= word.length() + 6
                     && w.startsWith(word)) {
-                hits.add(new Hit(e, score(e, SCORE_PREFIX_FULL, freq, now)));
+                hits.add(new Hit(e, SCORE_PREFIX_FULL, userWordTexts.contains(e.word), score(e, SCORE_PREFIX_FULL, freq, now)));
             }
         }
         hits.sort(BY_SCORE);

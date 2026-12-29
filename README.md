@@ -8,6 +8,8 @@
 - 其他输入：笔画、86 版五笔、小鹤双拼、英文和数字
 - 不提供手写输入：离线手写模型识别率不足，已从键盘和构建流程中移除
 - 候选与学习：候选排序、联想、常用语、自造词和个人词频
+- 个人词库：TXT/TSV/Rime YAML 导入、含拼音和权重的 TSV 导出，支持手动添加单字/词和本地缺失字反馈
+- 生僻字输入：拼音、五笔、笔画扩展字符覆盖，独立 U 拆字模式，候选翻页与生僻字标记
 - 输入辅助：符号、Emoji、剪贴板
 - 外观：内置皮肤，支持导入兼容的 .ssf / .zip 皮肤包
 - 云同步：通过用户自己的 Cloudflare Worker 同步个人词频、常用语和自造词
@@ -16,7 +18,7 @@
 
 ## 安装
 
-从 [GitHub Actions](https://github.com/ztesfyfi/shurufa-Android/actions) 下载最新测试版：
+测试版可从 [GitHub Actions](https://github.com/ztesfyfi/shurufa-Android/actions) 下载。正式版应从 [GitHub Releases](https://github.com/ztesfyfi/shurufa-Android/releases) 获取；在正式签名发布流程完成前，不将 Debug APK 视为正式发行版。
 
 1. 打开最新一次成功的 **Android Test APK** 构建。
 2. 在 Artifacts 下载 APK 压缩包并解压。
@@ -24,25 +26,41 @@
 
 测试版版本号从 **2.0bate1** 开始递增。Debug APK 用于测试，不代表正式发行版本。
 
+## 生僻字与 U 拆字输入
+
+- 设置中选择「U 拆字」后，直接输入部件的拼音顺序，例如「从」可按「人 + 人」输入 `renren`。U 模式根据固定版本 BabelStone IDS.TXT 的结构数据生成候选。
+- 候选栏保留常用首屏；「更多」页面按页浏览后续候选，生僻字会带「·」标记，TalkBack 内容描述会说明「生僻字」。
+- 拼音、五笔、笔画生成器覆盖 CJK 扩展区；Android 内部按 Unicode code point 识别单字，支持补充平面字符的候选和上屏。实际字形仍取决于系统字体是否包含该字。
+- 设置中可手动添加「拼音 + 汉字/词」，也可把打不出的字暂存到本机并导出 TXT；反馈不会自动上传。
+
+## 个人词库导入导出
+
+在设置 → 个人词库中使用「导入词库（TXT / TSV / Rime YAML）」或「导出用户词库」。统一格式为 `拼音<TAB>词<TAB>权重`，例如 `ni hao<TAB>你好<TAB>8000`。也支持一行一个汉字/词的 TXT，应用会使用主词库为每个字尝试补拼音；多音字请优先使用带拼音的 TSV，以避免自动选音不准确。导入会合并，不会清空原有用户词。
+
+旧版两列 `拼音<TAB>词` 会自动迁移为三列格式。
+
 ## Cloudflare 同步
 
 1. 将仓库中的 cloudflare-sync Worker 部署到自己的 Cloudflare。
-2. 在输入法设置中填写 Worker 地址；如 Worker 配置了 SYNC_TOKEN，同时填写对应 Token。
-3. 保存后可手动同步，也可开启后台定时同步。
+2. 在 Cloudflare Worker 中必须配置至少 32 个字符的 `SYNC_TOKEN` Secret。
+3. 在输入法设置中填写 HTTPS Worker 地址和同一个 Token。
+4. 保存后可手动同步，也可开启后台定时同步。
 
 同步内容包括个人词频、常用语和自造词。同步采用双向合并，不是单向覆盖。
 
-**安全提示：** 当前 Worker 可按配置启用 Token。若未配置 Token，接口可能允许未认证访问；不要将免密 Worker 公开用于存放私人数据。
+**升级顺序：** 请先将新版 Worker 部署到 Cloudflare 并配置 SYNC_TOKEN，再更新 Android App。旧版免密 Worker/客户端组合不能继续用于新版同步。
+
+**安全要求：** 当前加固版本默认强制 Token。Worker 未配置至少 32 个字符的 `SYNC_TOKEN`、Token 为空或校验失败时，数据 API 一律拒绝访问（HTTP 401）。必须使用 HTTPS，不要将 Token 提交到仓库、公开日志或截图。
 
 ## 隐私
 
 - 不接入搜狗账号或搜狗云服务。
 - Cloudflare 同步目标由用户自行部署和配置。
-- 请在部署前检查 Worker 的访问控制与 Cloudflare 账户设置。
+- 请在部署前配置强 Token，并检查 Worker 的访问控制与 Cloudflare 账户设置。
 
 ## 从源码构建
 
-需要 JDK 17、Gradle 8.9、Android SDK Platform 35 和 Build-Tools 35.0.0。
+需要 JDK 17、Gradle 8.9、Android SDK Platform 35 和 Build-Tools 35.0.0。完整的构建、测试、正式签名 Release 和贡献说明见 [docs/BUILDING.md](docs/BUILDING.md)。
 
 ```bash
 gradle assembleDebug
@@ -56,4 +74,4 @@ APK 输出位置：app/build/outputs/apk/debug/app-debug.apk。
 
 ## 许可与第三方资源
 
-本仓库的代码、词库、皮肤及其他资源可能适用不同许可。使用或再分发前，请查看对应文件的来源说明和许可文件；未明确授权的第三方资源不应擅自再分发。
+本仓库的代码、词库、皮肤及其他资源可能适用不同许可。第三方资源审计台账见 [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)。尚未核实来源或再分发权限的资源均标记为待审计；项目尚未通过该台账宣称所有资源均已获得再分发授权。

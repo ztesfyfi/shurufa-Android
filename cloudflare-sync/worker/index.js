@@ -2,10 +2,10 @@
  * RIME / 我的输入法 Cloudflare 同步 Worker
  *
  * KV binding: RIME_KV
- * Optional secret: SYNC_TOKEN
+ * Required secret: SYNC_TOKEN
  *
- * SYNC_TOKEN 未设置或为空：免密模式（默认）。
- * SYNC_TOKEN 设置为非空字符串：API 开启 Bearer Token 校验。
+ * 所有 /api/* 请求必须通过 Bearer Token 认证。
+ * SYNC_TOKEN 缺失、为空或长度不足 32 字符时，一律拒绝 API 请求。
  *
  * 域名不写死在代码中。workers.dev、自定义域名均可直接使用同一份 Worker。
  */
@@ -68,7 +68,8 @@ function constantTimeEqual(a, b) {
 
 function authorized(request, env) {
   const expected = normalizeToken(env.SYNC_TOKEN);
-  if (!expected) return true; // 默认免密；只有显式配置非空 Secret 才启用鉴权。
+  // Fail closed：未配置、空值或弱 Token 均不得降级为免密模式。
+  if (expected.length < 32) return false;
   const supplied = normalizeToken(request.headers.get("Authorization"));
   return constantTimeEqual(supplied, expected);
 }
@@ -126,20 +127,20 @@ async function handleApi(request, env, url) {
   const { pathname } = url;
   const method = request.method.toUpperCase();
 
+  if (!authorized(request, env)) {
+    return json({
+      ok: false,
+      error: "unauthorized",
+      message: "认证失败：请检查 Worker 的 SYNC_TOKEN Secret（至少 32 个字符）及客户端 Token",
+    }, 401);
+  }
+
   if (!env.RIME_KV) {
     return json({
       ok: false,
       error: "kv_not_bound",
       message: "KV 未绑定，请将 KV Namespace 绑定到变量 RIME_KV",
     }, 500);
-  }
-
-  if (!authorized(request, env)) {
-    return json({
-      ok: false,
-      error: "unauthorized",
-      message: "SYNC_TOKEN 不匹配",
-    }, 401);
   }
 
   if (pathname === "/api/health") {
@@ -149,7 +150,7 @@ async function handleApi(request, env, url) {
     return json({
       ok: true,
       service: "rime-sync",
-      auth: normalizeToken(env.SYNC_TOKEN) ? "enabled" : "disabled",
+      auth: "enabled",
       ts: Date.now(),
     });
   }
@@ -239,7 +240,7 @@ export default {
       return new Response(null, { status: 204, headers: CORS });
     }
 
-    // 首页编辑器只提供静态界面；实际文件读写 API 仍遵循可选鉴权。
+    // 首页仅提供静态编辑器；所有数据 API 均强制 Token 认证。
     if ((pathname === "/" || pathname === "/index.html") && request.method === "GET") {
       return new Response(HTML, {
         headers: {
@@ -284,8 +285,8 @@ textarea{width:100%;height:340px;padding:11px;border:1px solid #d0d0d0;border-ra
 .note{font-size:12px;color:#666;margin:8px 0}
 </style></head><body>
 <h1>RIME 配置同步</h1><p class="sub">文件存储在绑定的 Cloudflare KV 中。</p>
-<div class="row"><input type="password" id="token" placeholder="同步密码（未启用 SYNC_TOKEN 时留空）"><button onclick="toggleToken()">显示/隐藏</button><button onclick="saveToken()">连接</button></div>
-<p class="note">未配置 SYNC_TOKEN 时为免密模式；配置后请在此输入相同的同步密码。</p>
+<div class="row"><input type="password" id="token" placeholder="输入 Cloudflare SYNC_TOKEN（至少 32 个字符）"><button onclick="toggleToken()">显示/隐藏</button><button onclick="saveToken()">连接</button></div>
+<p class="note">Worker 必须配置至少 32 个字符的 SYNC_TOKEN；未配置或 Token 错误时，数据 API 一律拒绝访问。</p>
 <div id="main" style="display:none">
 <div class="row"><button onclick="loadList()">刷新列表</button><button class="primary" onclick="upload()">保存当前文件</button><button onclick="download()" id="dlbtn" style="display:none">下载到本机</button></div>
 <div id="status">选择一个文件</div><ul id="list"></ul><textarea id="editor" placeholder="先选择一个文件"></textarea></div>

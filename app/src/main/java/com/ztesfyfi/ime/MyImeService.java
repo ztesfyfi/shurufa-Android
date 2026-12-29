@@ -1,11 +1,16 @@
 package com.ztesfyfi.ime;
 
+import android.app.AlertDialog;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -27,10 +32,13 @@ import android.view.Gravity;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -61,15 +69,19 @@ public class MyImeService extends InputMethodService {
     private static final String LEARN_KEY = "phrase_counts";
     private static final int CLIP_LIMIT = 200;
     /** 顶部只有一行：平时是工具栏，打字时被候选栏覆盖，面板页显示标题。 */
-    private static final int HEADER_HEIGHT = 42;
+    private static final int HEADER_HEIGHT = 46;
     /** 输入编码独立占一行，候选栏不再与编码胶囊混排。 */
-    private static final int CODE_CAPSULE_HEIGHT = 26;
+    private static final int CODE_CAPSULE_HEIGHT = 24;
     /** 同一句话连续打满 3 次，自动收进常用语。 */
     private static final int LEARN_MIN_COUNT = 3;
     private static final int PHRASE_LIMIT = 200;
     private static final String KEY_RECENT_SYMBOLS = "recent_symbols";
     private static final int RECENT_SYMBOL_LIMIT = 30;
     private static final String KEY_RECENT_EMOJIS = "recent_emojis";
+    private static final String KEY_SYMBOL_TAB = "last_symbol_tab";
+    private static final String KEY_EMOJI_TAB = "last_emoji_tab";
+    private static final String KEY_DEFAULT_ENGLISH = "default_english_mode";
+    private static final String KEY_ONE_HAND = "one_hand_mode";
     private static final int RECENT_EMOJI_LIMIT = 60;
 
     /** 键盘当前显示的页。 */
@@ -91,10 +103,19 @@ public class MyImeService extends InputMethodService {
      * 真正的词条由后台线程解析完再整体换上，主线程一秒都不等。
      */
     private volatile Dictionary dict;
+    private volatile UModeDictionary uDict = new UModeDictionary();
+    private int morePageIndex = 0;
     /** 词库是否已经装好。没装好时不做「新词收录」，否则整词也会被当成新词收进来。 */
     private volatile boolean dictReady = false;
     /** 后台解析失败（一般是内存不够）。下次弹键盘会再试一次。 */
     private volatile boolean dictFailed = false;
+    /** 防止失败重试或服务生命周期回调重复启动多个词库加载线程。 */
+    private volatile boolean dictLoading = false;
+    private ToneGenerator keyToneGenerator;
+    private static final String KEY_KEY_SOUND = "key_sound_enabled";
+    private static final String KEY_KEY_VIBRATE = "key_vibrate_enabled";
+    private static final String KEY_KEY_FEEDBACK_LEVEL = "key_feedback_level";
+    private static final String KEY_FOLLOW_SYSTEM_DARK = "follow_system_dark";
 
     private SharedPreferences prefs;
     private String mode;
@@ -117,10 +138,26 @@ public class MyImeService extends InputMethodService {
     /** 联想最多连点多少次（不输入编码，一直点联想词）。 */
     private static final int ASSOC_MAX = 10;
     private ClipboardManager clipboard;
+    /** 当前编辑框是否为密码/明确禁止个性化学习的敏感输入框。 */
+    private boolean sensitiveField = false;
+    private boolean englishBeforeSensitive = false;
+    private boolean clipboardListenerRegistered = false;
+    private final ClipboardManager.OnPrimaryClipChangedListener clipboardListener = () -> {
+        if (!sensitiveField) {
+            try {
+                captureClip();
+            } catch (RuntimeException error) {
+                android.util.Log.w("MyIME", "剪贴板监听处理失败", error);
+            }
+        }
+    };
     private final List<String> clipHistory = new ArrayList<>();
+    private final java.util.LinkedHashSet<String> clipPinned = new java.util.LinkedHashSet<>();
+    private String clipSearchQuery = "";
     private final java.util.HashMap<String, Integer> userFreq = new java.util.HashMap<>();
     /** 词 → 最后一次上屏时间（毫秒）。排序时按它做衰减，老词自动让位。 */
     private final java.util.HashMap<String, Long> freqTime = new java.util.HashMap<>();
+    private final java.util.HashSet<String> downrankedWords = new java.util.HashSet<>();
     /** 词频最多记到这么多次，再多也没区分意义。 */
     private static final int FREQ_MAX = 99;
     /** 词频有改动还没落盘（每按一个字都写一次 JSON 太亏，攒一下再写）。 */
@@ -130,6 +167,8 @@ public class MyImeService extends InputMethodService {
             new android.os.Handler(android.os.Looper.getMainLooper());
     /** 自动学习：连续上屏内容的出现次数。 */
     private final java.util.HashMap<String, Integer> phraseCounts = new java.util.HashMap<>();
+    private final java.util.LinkedHashSet<String> pinnedPhrases = new java.util.LinkedHashSet<>();
+    private String phraseSearchQuery = "";
 
     // ---------------- 组词学习（拼音逐字上屏 → 造词） ----------------
     /** 最近连续上屏的单字（最多 5 个）。 */
@@ -144,10 +183,13 @@ public class MyImeService extends InputMethodService {
      */
     private static final long WORD_LEARN_GAP = 90000;
     private static final String USER_WORDS_KEY = "user_words";
+    private static final String SHOW_RARE_KEY = "show_rare_chars";
+    private static final String DOWNRANK_KEY = "downranked_words";
+    private static final int WORD_DOWNRANK_PENALTY = 12000;
     /** 自造词上限，超了先丢最早收的。 */
-    private static final int USER_WORDS_MAX = 1500;
+    private static final int USER_WORDS_MAX = UserDictionary.MAX_ENTRIES;
     /** 用户自造词：词 → 带音节空格的拼音。 */
-    private final java.util.LinkedHashMap<String, String> userWords = new java.util.LinkedHashMap<>();
+    private final java.util.LinkedHashMap<String, UserDictionary.Entry> userWords = new java.util.LinkedHashMap<>();
     private long learnToastAt = 0;
     private final StringBuilder composing = new StringBuilder();
     private int keyHeight = 56;
@@ -172,6 +214,7 @@ public class MyImeService extends InputMethodService {
 
     private LinearLayout rootView;
     private LinearLayout panel;
+    private LinearLayout oneHandSide;
     private FrameLayout headerBox;
     private LinearLayout toolbarBar;
     private LinearLayout candidateBarWrap;
@@ -179,6 +222,7 @@ public class MyImeService extends InputMethodService {
     private LinearLayout keyboardArea;
     private LinearLayout candidateRow;
     private TextView composingView;
+    private TextView candidateMoreButton;
     private LinearLayout titleBar;
     private TextView titleView;
 
@@ -209,7 +253,7 @@ public class MyImeService extends InputMethodService {
 
     /** 搜狗符号面板的 20 个分类，另起一页显示。 */
     private static final String[] SYMBOL_TABS = {
-            "常用", "中文", "英文", "网络", "数学", "角标", "序号", "音标", "拼音", "平假",
+            "最近", "中文", "英文", "网络", "数学", "角标", "序号", "音标", "拼音", "平假",
             "片假", "箭头", "特殊", "注音", "部首", "俄文", "希腊", "制表", "土音", "藏文"};
 
     private static final String[] SYMBOLS = {
@@ -331,6 +375,11 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onDestroy() {
+        removeClipboardListener();
+        if (keyToneGenerator != null) {
+            try { keyToneGenerator.release(); } catch (RuntimeException ignored) {}
+            keyToneGenerator = null;
+        }
         super.onDestroy();
     }
 
@@ -353,6 +402,7 @@ public class MyImeService extends InputMethodService {
         }
         keyHeight = prefs.getInt(KEY_HEIGHT, 56) * heightBoost / 100;
         loadUserFreq();
+        loadDownrankedWords();
         loadUserWords();
         loadEmojiAssets();
         loadRecentEmojis();
@@ -361,9 +411,7 @@ public class MyImeService extends InputMethodService {
         loadRecentSymbols();
         loadClipHistory();
         clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.addPrimaryClipChangedListener(() -> captureClip());
-        }
+        // 剪贴板监听只在确认进入普通输入框后注册，避免服务刚创建时误读敏感字段。
         // 后台定时同步：按设置挂上/取消周期任务。幂等，放子线程避免拖慢第一次弹键盘
         new Thread(() -> {
             try {
@@ -382,27 +430,47 @@ public class MyImeService extends InputMethodService {
      * 就是这段时间。现在键盘先出来，词库到了再补候选。
      */
     private void startDictLoad() {
+        if (dictReady || dictLoading) return;
+        dictLoading = true;
+        dictFailed = false;
         final String warmMode = mode;
         new Thread(() -> {
             Dictionary loaded;
             try {
                 loaded = Dictionary.load(getApplicationContext());
+                if (loaded.size() == 0) {
+                    throw new IllegalStateException("词库为空");
+                }
             } catch (Throwable t) {
                 // 词库解析失败也要能打字：保持空词库（还能输英文、数字、符号），
                 // 但要让用户看得出来是失败了，而不是以为键盘坏了
+                dictLoading = false;
                 dictFailed = true;
                 uiHandler.post(() -> {
                     if (candidateRow != null) updateCandidates();
                 });
                 return;
             }
-            if (loaded.size() == 0) return;
+            // U 拆字词库独立加载；它失败不应让主拼音/五笔词库永久卡在 loading。
+            UModeDictionary loadedU;
+            try {
+                loadedU = UModeDictionary.load(getApplicationContext());
+            } catch (Throwable ignored) {
+                loadedU = new UModeDictionary();
+            }
             // 当前输入方式的索引（笔画/五笔/九键）顺手建好，别留到第一次击键才卡
             try {
                 loaded.warm(warmMode);
             } catch (Throwable ignored) {
             }
-            uiHandler.post(() -> onDictLoaded(loaded));
+            // try/catch 两个分支都会给 loadedU 赋值；复制到 final 引用供主线程回调用。
+            final UModeDictionary readyUserDictionary = loadedU;
+            uiHandler.post(() -> {
+                dictLoading = false;
+                dictFailed = false;
+                uDict = readyUserDictionary;
+                onDictLoaded(loaded);
+            });
         }, "myime-dict").start();
     }
 
@@ -448,24 +516,40 @@ public class MyImeService extends InputMethodService {
 
     private View buildInputView() {
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setGravity(Gravity.CENTER_VERTICAL);
         root.setBackgroundColor(Color.TRANSPARENT);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int bottomInset = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                bottomInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+            } else if (Build.VERSION.SDK_INT >= 20) {
+                bottomInset = insets.getSystemWindowInsetBottom();
+            }
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
+                    v.getPaddingRight(), Math.max(0, bottomInset));
+            return insets;
+        });
         rootView = root;
 
         // 编码只作为候选栏的状态数据，不再单独占用键盘上方高度。
         composingView = new TextView(this);
         composingView.setSingleLine(true);
-        composingView.setTextSize(13);
-        composingView.setTextColor(cAccent);
+        composingView.setTextSize(12);
+        composingView.setTextColor(cText);
         composingView.setGravity(Gravity.CENTER);
-        composingView.setPadding(dp(10), 0, dp(10), 0);
+        composingView.setPadding(dp(9), 0, dp(9), 0);
         GradientDrawable capsuleBg = new GradientDrawable();
-        capsuleBg.setColor(cKeyBg);
-        capsuleBg.setCornerRadius(dp(14));
-        capsuleBg.setStroke(Math.max(1, dp(1)), cStroke);
+        capsuleBg.setColor(adjustAlpha(cKeyBg, 0.72f));
+        capsuleBg.setCornerRadius(dp(12));
+        capsuleBg.setStroke(Math.max(1, dp(1)), adjustAlpha(cStroke, 0.65f));
         composingView.setBackground(capsuleBg);
         composingView.setOnClickListener(v -> {
-            if ("pinyin9".equals(mode) && composing.length() > 0) cycleT9Combo();
+            if (associating) {
+                exitAssociation();
+            } else if ("pinyin9".equals(mode) && composing.length() > 0) {
+                cycleT9Combo();
+            }
         });
 
         // ---- 键盘框（自己的底色，和上面的编码胶囊分成两层） ----
@@ -473,30 +557,45 @@ public class MyImeService extends InputMethodService {
         panel.setOrientation(LinearLayout.VERTICAL);
         applyPanelBg();
         root.addView(panel, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        oneHandSide = new LinearLayout(this);
+        oneHandSide.setOrientation(LinearLayout.VERTICAL);
+        oneHandSide.setGravity(Gravity.CENTER);
+        TextView oneHandRestore = new TextView(this);
+        oneHandRestore.setText("↔");
+        oneHandRestore.setTextSize(22);
+        oneHandRestore.setTextColor(cAccent);
+        oneHandRestore.setGravity(Gravity.CENTER);
+        oneHandRestore.setContentDescription("恢复全宽键盘");
+        oneHandRestore.setMinWidth(dp(48));
+        oneHandRestore.setMinHeight(dp(48));
+        oneHandRestore.setOnClickListener(v -> {
+            prefs.edit().putString(KEY_ONE_HAND, "off").apply();
+            applyOneHandLayout();
+            if (page == PAGE_LAYOUT) buildKeyboard();
+        });
+        oneHandSide.addView(oneHandRestore, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+        root.addView(oneHandSide, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0));
 
         // 顶部只占一行：工具栏 / 候选栏 / 面板标题，三者叠放互相覆盖
         headerBox = new FrameLayout(this);
         panel.addView(headerBox, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT * heightBoost / 100)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(headerHeightDp() * heightBoost / 100)));
 
         // ① 首行工具栏：设置(APP图标) / 表情 / 输入方式 / 语音 / 收起
         toolbarBar = new LinearLayout(this);
         toolbarBar.setOrientation(LinearLayout.HORIZONTAL);
         toolbarBar.setBackgroundColor(cKeyBg);
         toolbarBar.setPadding(dp(4), dp(1), dp(4), dp(1));
-        toolbarBar.addView(toolItem(appIconView(), "更多", v -> openPanel()));
-        toolbarBar.addView(toolItem(iconText("📋"), "剪贴板", v -> openClipboard()));
-        toolbarBar.addView(toolItem(iconText("😊"), "表情", v -> openEmoji()));
-        toolbarBar.addView(toolItem(iconText("✳"), "符号", v -> openSymbols()));
-        toolbarBar.addView(toolItem(iconText("⌨"), "输入方式", v -> openImePanel()));
-        toolbarBar.addView(toolItem(iconText("⌄"), "收起", v -> requestHideSelf(0)));
+        buildToolbarItems();
         headerBox.addView(toolbarBar, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         // 编码胶囊独立放在候选栏上方，不再挤占候选字的第一个位置。
         FrameLayout.LayoutParams codeLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(CODE_CAPSULE_HEIGHT),
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(codeCapsuleHeightDp()),
                 Gravity.TOP | Gravity.START);
         codeLp.leftMargin = dp(10);
         codeLp.topMargin = dp(1);
@@ -511,9 +610,11 @@ public class MyImeService extends InputMethodService {
         candidateBarWrap.setBackgroundColor(Color.TRANSPARENT);
         candidateBarWrap.setPadding(dp(6), 0, 0, 0);
 
-        candidateBarView = new HorizontalScrollView(this);
+        candidateBarView = new CandidatePagingScrollView(this);
         candidateBarView.setHorizontalScrollBarEnabled(false);
         candidateBarView.setBackgroundColor(Color.TRANSPARENT);
+        candidateBarView.setFillViewport(false);
+        candidateBarView.setSmoothScrollingEnabled(true);
         candidateRow = new LinearLayout(this);
         candidateRow.setOrientation(LinearLayout.HORIZONTAL);
         candidateRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -524,25 +625,26 @@ public class MyImeService extends InputMethodService {
                 0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
 
         // 倒三角：显示更多待选词（没输入时才用来收起键盘）
-        TextView moreBtn = new TextView(this);
-        moreBtn.setText("▾");
-        moreBtn.setTextSize(15);
-        moreBtn.setTextColor(cText);
-        moreBtn.setGravity(Gravity.CENTER);
-        moreBtn.setOnClickListener(v -> {
+        candidateMoreButton = new TextView(this);
+        candidateMoreButton.setText("⋯");
+        candidateMoreButton.setTextSize(20);
+        candidateMoreButton.setTextColor(cText);
+        candidateMoreButton.setGravity(Gravity.CENTER);
+        candidateMoreButton.setContentDescription("更多候选");
+        candidateMoreButton.setOnClickListener(v -> {
             if (page == PAGE_KEY && composing.length() > 0 && !associating) {
                 openMoreCandidates();
             } else {
                 requestHideSelf(0);
             }
         });
-        candidateBarWrap.addView(moreBtn, new LinearLayout.LayoutParams(dp(34),
+        candidateBarWrap.addView(candidateMoreButton, new LinearLayout.LayoutParams(dp(38),
                 LinearLayout.LayoutParams.MATCH_PARENT));
         // 卡片比这一行略高，盖住键盘上沿一点点，形成浮起的一行
         headerBox.setClipChildren(false);
         root.setClipChildren(false);
         FrameLayout.LayoutParams candLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT * heightBoost / 100),
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(headerHeightDp() * heightBoost / 100),
                 Gravity.BOTTOM);
         candLp.leftMargin = dp(6);
         candLp.rightMargin = dp(6);
@@ -584,9 +686,36 @@ public class MyImeService extends InputMethodService {
 
         buildKeyboard();
         updateCandidates();
+        applyOneHandLayout();
         // 电视遥控器 / 实体键盘：每个格子都要能被方向键选中，并按格子排好上下左右
         installFocusSupport(root);
         return root;
+    }
+
+    /** 全宽/左手/右手单手布局；空白侧保留一个 48dp 触控按钮。 */
+    private void applyOneHandLayout() {
+        if (rootView == null || panel == null || oneHandSide == null) return;
+        String hand = prefs.getString(KEY_ONE_HAND, "off");
+        rootView.removeView(panel);
+        rootView.removeView(oneHandSide);
+        if ("off".equals(hand)) {
+            oneHandSide.setVisibility(View.GONE);
+            rootView.addView(panel, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            return;
+        }
+        oneHandSide.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.82f);
+        LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.18f);
+        if ("left".equals(hand)) {
+            rootView.addView(panel, panelLp);
+            rootView.addView(oneHandSide, sideLp);
+        } else {
+            rootView.addView(oneHandSide, sideLp);
+            rootView.addView(panel, panelLp);
+        }
     }
 
     /** 键盘左右留白：手机 4dp 贴边，电视留宽一点，键不顶到屏幕边缘。 */
@@ -783,6 +912,43 @@ public class MyImeService extends InputMethodService {
     }
 
     /** 工具栏：首项保留「设置」，其余只显示图标。 */
+    /** 工具栏顺序和隐藏状态由设置页保存；「收起」始终保留一个可用入口。 */
+    private void buildToolbarItems() {
+        if (toolbarBar == null) return;
+        toolbarBar.removeAllViews();
+        String raw = prefs.getString("toolbar_order", "more,clip,emoji,symbols,mode,collapse");
+        java.util.Set<String> hidden = new java.util.HashSet<>();
+        String hiddenRaw = prefs.getString("toolbar_hidden", "");
+        for (String id : hiddenRaw.split(",")) if (!id.isEmpty()) hidden.add(id);
+        java.util.Map<String, Runnable> actions = new java.util.LinkedHashMap<>();
+        actions.put("more", () -> openPanel());
+        actions.put("clip", () -> openClipboard());
+        actions.put("emoji", () -> openEmoji());
+        actions.put("symbols", () -> openSymbols());
+        actions.put("mode", () -> openImePanel());
+        actions.put("collapse", () -> requestHideSelf(0));
+        java.util.Map<String, String> labels = new java.util.LinkedHashMap<>();
+        labels.put("more", "更多"); labels.put("clip", "剪贴板");
+        labels.put("emoji", "表情"); labels.put("symbols", "符号");
+        labels.put("mode", "输入方式"); labels.put("collapse", "收起");
+        java.util.Map<String, String> icons = new java.util.LinkedHashMap<>();
+        icons.put("clip", "📋"); icons.put("emoji", "😊");
+        icons.put("symbols", "✳"); icons.put("mode", "⌨"); icons.put("collapse", "⌄");
+        java.util.HashSet<String> added = new java.util.HashSet<>();
+        for (String id : raw.split(",")) {
+            if (!actions.containsKey(id) || !added.add(id)) continue;
+            if (hidden.contains(id) && !"collapse".equals(id)) continue;
+            View icon = "more".equals(id) ? appIconView() : iconText(icons.get(id));
+            toolbarBar.addView(toolItem(icon, labels.get(id), v -> actions.get(id).run()));
+        }
+        for (String id : actions.keySet()) {
+            if (!added.contains(id) && (!hidden.contains(id) || "collapse".equals(id))) {
+                View icon = "more".equals(id) ? appIconView() : iconText(icons.get(id));
+                toolbarBar.addView(toolItem(icon, labels.get(id), v -> actions.get(id).run()));
+            }
+        }
+    }
+
     private View toolItem(View icon, String label, View.OnClickListener listener) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -826,6 +992,15 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        boolean wasSensitiveField = sensitiveField;
+        sensitiveField = isSensitiveField(info);
+        if (sensitiveField && !wasSensitiveField) {
+            englishBeforeSensitive = english;
+            english = true; // 密码框使用英文按键，避免中文候选/联想参与输入。
+        } else if (!sensitiveField && wasSensitiveField) {
+            english = englishBeforeSensitive;
+        }
+        updateClipboardListener();
         page = PAGE_KEY;
         associating = false;
         assocSteps = 0;
@@ -834,10 +1009,20 @@ public class MyImeService extends InputMethodService {
         composing.setLength(0);
         assocChain = "";
         clearWordLearn();
+        if (sensitiveField) {
+            // 密码框不保留上一个输入框的编码/联想状态，也不触碰剪贴板内容。
+            composing.setLength(0);
+            associating = false;
+            assocBase = "";
+            assocChain = "";
+            assocSteps = 0;
+            page = PAGE_KEY;
+        }
         // 刚做过云同步：把内存里的词频和自造词换成本地新数据
         if (SyncClient.reloadNeeded) {
             SyncClient.reloadNeeded = false;
             loadUserFreq();
+            loadDownrankedWords();
             loadUserWords();
         }
         // 上次后台加载失败（多是内存紧张），这次弹键盘再试一次
@@ -845,7 +1030,7 @@ public class MyImeService extends InputMethodService {
             dictFailed = false;
             startDictLoad();
         }
-        captureClip();
+        if (!sensitiveField) captureClip();
         // 每次弹出键盘都重读皮肤清单：设置页刚导入的搜狗皮肤立刻能看到
         String beforeSkin = skinId;
         loadSkins();
@@ -858,6 +1043,17 @@ public class MyImeService extends InputMethodService {
             mode = saved;
             composing.setLength(0);
             buildKeyboard();
+        } else if (wasSensitiveField != sensitiveField) {
+            buildKeyboard();
+        }
+        // 默认英文模式单独保存，避免把英文26键伪装成词库模式写入 KEY_MODE。
+        if (!sensitiveField) {
+            boolean defaultEnglish = prefs.getBoolean(KEY_DEFAULT_ENGLISH, false);
+            if (english != defaultEnglish) {
+                english = defaultEnglish;
+                enUpper = false;
+                buildKeyboard();
+            }
         }
         // 数字 / 电话类输入框直接弹九宫格
         if (info != null) {
@@ -917,6 +1113,21 @@ public class MyImeService extends InputMethodService {
     }
 
     @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (prefs != null) applySkin();
+        if (rootView != null && keyboardArea != null) {
+            buildKeyboard();
+            updateCandidates();
+            refreshHeader();
+            applyOneHandLayout();
+            if (Build.VERSION.SDK_INT >= 20) rootView.requestApplyInsets();
+        }
+    }
+
+
+
+    @Override
     public void onWindowShown() {
         super.onWindowShown();
         grabKeyFocus();
@@ -940,16 +1151,49 @@ public class MyImeService extends InputMethodService {
         return super.onKeyUp(keyCode, event);
     }
 
-    private boolean isPasswordField(EditorInfo info) {
+    /** 密码与应用明确声明不参与个性化学习的输入框统一按敏感字段处理。 */
+    private boolean isSensitiveField(EditorInfo info) {
         if (info == null) return false;
+        if ((info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return true;
         int type = info.inputType;
         int cls = type & InputType.TYPE_MASK_CLASS;
-        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) return true;
         int variation = type & InputType.TYPE_MASK_VARIATION;
+        if (cls == InputType.TYPE_CLASS_NUMBER) {
+            return variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+        }
         return cls == InputType.TYPE_CLASS_TEXT
                 && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD);
+    }
+
+    private boolean isPasswordField(EditorInfo info) {
+        return isSensitiveField(info);
+    }
+
+    private void updateClipboardListener() {
+        if (clipboard == null) return;
+        if (sensitiveField) {
+            removeClipboardListener();
+        } else if (!clipboardListenerRegistered) {
+            try {
+                clipboard.addPrimaryClipChangedListener(clipboardListener);
+                clipboardListenerRegistered = true;
+            } catch (RuntimeException error) {
+                android.util.Log.w("MyIME", "无法注册剪贴板监听", error);
+            }
+        }
+    }
+
+    private void removeClipboardListener() {
+        if (clipboard == null || !clipboardListenerRegistered) return;
+        try {
+            clipboard.removePrimaryClipChangedListener(clipboardListener);
+        } catch (RuntimeException error) {
+            android.util.Log.w("MyIME", "移除剪贴板监听失败", error);
+        } finally {
+            clipboardListenerRegistered = false;
+        }
     }
 
     /**
@@ -1019,29 +1263,107 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onFinishInput() {
+        removeClipboardListener();
         savePhraseCounts();
         // 收键盘时把攒着的词频落盘，避免进程被回收时丢数据
         if (freqDirty) saveUserFreq();
         super.onFinishInput();
     }
 
+    /** 候选区按整屏翻页；触摸事件由滚动容器接管后再吸附到页边界。 */
+    private final class CandidatePagingScrollView extends HorizontalScrollView {
+        private float downX;
+
+        CandidatePagingScrollView(Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) downX = event.getX();
+            return super.onInterceptTouchEvent(event);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getAction();
+            boolean handled = super.onTouchEvent(event);
+            if (action == MotionEvent.ACTION_UP) {
+                float dx = event.getX() - downX;
+                int pageWidth = Math.max(1, getWidth());
+                int contentWidth = getChildCount() == 0 ? 0 : getChildAt(0).getWidth();
+                int maxScroll = Math.max(0, contentWidth - pageWidth);
+                int target;
+                if (Math.abs(dx) > dp(36)) {
+                    target = getScrollX() + (dx < 0 ? pageWidth : -pageWidth);
+                } else {
+                    target = Math.round(getScrollX() / (float) pageWidth) * pageWidth;
+                }
+                target = Math.max(0, Math.min(maxScroll, target));
+                final int pageTarget = target;
+                post(() -> smoothScrollTo(pageTarget, 0));
+            }
+            return handled;
+        }
+    }
+
+    private int headerHeightDp() {
+        return getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE ? 38 : HEADER_HEIGHT;
+    }
+
+    private int codeCapsuleHeightDp() {
+        return getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE ? 20 : CODE_CAPSULE_HEIGHT;
+    }
+
+    private int keyRowHeight() {
+        return getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE
+                ? Math.max(42, keyHeight * 86 / 100) : keyHeight;
+    }
+
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
     }
 
+    private static int adjustAlpha(int color, float factor) {
+        return Color.argb(Math.round(Color.alpha(color) * factor),
+                Color.red(color), Color.green(color), Color.blue(color));
+    }
+
     /** 重新读皮肤清单：内置 8 套来自 assets，导入的搜狗皮肤来自 filesDir/skins。 */
     private void loadSkins() {
-        skins = SkinStore.load(this);
-        skinId = prefs.getString(KEY_SKIN_ID, "");
-        if (skinId.isEmpty()) {
-            // 老版本存的是皮肤序号，这里迁移成 id
-            int old = prefs.getInt(KEY_SKIN, 0);
-            skinId = skins.get(Math.max(0, Math.min(old, skins.size() - 1))).id;
-            prefs.edit().putString(KEY_SKIN_ID, skinId).apply();
-        } else if (findSkin(skinId) == null) {
-            skinId = skins.get(0).id;
+        try {
+            skins = SkinStore.load(this);
+            if (skins == null || skins.isEmpty()) throw new IllegalStateException("皮肤列表为空");
+            skinId = prefs.getString(KEY_SKIN_ID, "");
+            if (skinId.isEmpty()) {
+                // 老版本存的是皮肤序号，这里迁移成 id
+                int old = prefs.getInt(KEY_SKIN, 0);
+                skinId = skins.get(Math.max(0, Math.min(old, skins.size() - 1))).id;
+                prefs.edit().putString(KEY_SKIN_ID, skinId).apply();
+            } else if (findSkin(skinId) == null) {
+                skinId = skins.get(0).id;
+            }
+            applySkin();
+        } catch (RuntimeException error) {
+            android.util.Log.e("MyIME", "皮肤加载失败，回退默认皮肤", error);
+            try {
+                skins = new ArrayList<>();
+                skins.add(SkinStore.defaultSkin());
+                skinId = skins.get(0).id;
+                applySkin();
+            } catch (RuntimeException fallbackError) {
+                android.util.Log.e("MyIME", "默认皮肤加载失败", fallbackError);
+                cKbBg = Color.rgb(245, 245, 245);
+                cKeyBg = Color.WHITE;
+                cGrayBg = Color.rgb(225, 225, 225);
+                cStroke = Color.rgb(205, 205, 205);
+                cText = Color.rgb(35, 35, 35);
+                cAccent = Color.rgb(40, 120, 210);
+            }
         }
-        applySkin();
     }
 
     private Skin findSkin(String id) {
@@ -1064,6 +1386,18 @@ public class MyImeService extends InputMethodService {
         cStroke = Color.parseColor(c[3]);
         cText = Color.parseColor(c[4]);
         cAccent = Color.parseColor(c[5]);
+        boolean followDark = prefs != null
+                && prefs.getBoolean(KEY_FOLLOW_SYSTEM_DARK, true);
+        boolean systemDark = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        if (followDark && systemDark) {
+            cKbBg = Color.rgb(25, 27, 31);
+            cKeyBg = Color.rgb(48, 51, 57);
+            cGrayBg = Color.rgb(59, 63, 70);
+            cStroke = Color.rgb(79, 84, 93);
+            cText = Color.rgb(235, 237, 241);
+            cAccent = Color.rgb(112, 166, 255);
+        }
         applyPanelBg();
     }
 
@@ -1110,7 +1444,6 @@ public class MyImeService extends InputMethodService {
 
     private void openImePanel() {
         page = PAGE_IME;
-        inputModeCategory = (english || "english9".equals(mode)) ? 1 : ("jyutping".equals(mode) ? 2 : 0);
         associating = false;
         composing.setLength(0);
         buildKeyboard();
@@ -1118,6 +1451,8 @@ public class MyImeService extends InputMethodService {
     }
 
     private void openEmoji() {
+        emojiTab = Math.max(0, Math.min(emojiTabs.length - 1,
+                prefs.getInt(KEY_EMOJI_TAB, 0)));
         page = PAGE_EMOJI;
         associating = false;
         composing.setLength(0);
@@ -1152,13 +1487,15 @@ public class MyImeService extends InputMethodService {
     }
 
     private void openSymbols() {
-        openSymbolsTab(0);
+        openSymbolsTab(Math.max(0, Math.min(SYMBOL_TABS.length - 1,
+                prefs.getInt(KEY_SYMBOL_TAB, 0))));
     }
 
     /** 候选行最右的倒三角：把这一码的全部候选铺成一页，而不是收起键盘。 */
     private void openMoreCandidates() {
         if (composing.length() == 0) return;
         page = PAGE_MORE;
+        morePageIndex = 0;
         associating = false;
         buildKeyboard();
         updateCandidates();
@@ -1182,8 +1519,9 @@ public class MyImeService extends InputMethodService {
     private void openSymbolsTab(int tab) {
         associating = false;
         page = PAGE_SYMBOL;
-        symbolTab = tab;
-        if (tab == 0) symbolTabScrollX = 0;
+        symbolTab = Math.max(0, Math.min(SYMBOL_TABS.length - 1, tab));
+        prefs.edit().putInt(KEY_SYMBOL_TAB, symbolTab).apply();
+        if (symbolTab == 0) symbolTabScrollX = 0;
         composing.setLength(0);
         buildKeyboard();
         updateCandidates();
@@ -1194,6 +1532,10 @@ public class MyImeService extends InputMethodService {
     }
 
     private void openClipboard() {
+        if (sensitiveField) {
+            Toast.makeText(this, "敏感输入框已禁用剪贴板", Toast.LENGTH_SHORT).show();
+            return;
+        }
         page = PAGE_CLIP;
         associating = false;
         composing.setLength(0);
@@ -1243,9 +1585,8 @@ public class MyImeService extends InputMethodService {
             return;
         }
         String url = prefs.getString("cf_url", "").trim();
-        // Token 可以不填：Worker 没设 SYNC_TOKEN 时就是免密模式
-        if (url.isEmpty()) {
-            Toast.makeText(this, "还没配置：先去设置里填 Worker 网址（Token 可留空）", Toast.LENGTH_LONG).show();
+        if (!SyncClient.isConfigured(prefs)) {
+            Toast.makeText(this, "请先配置 HTTPS Worker 地址和至少 32 个字符的 SYNC_TOKEN", Toast.LENGTH_LONG).show();
             openSettings();
             return;
         }
@@ -1278,6 +1619,11 @@ public class MyImeService extends InputMethodService {
     }
 
     private void switchInputMode(String key) {
+        if (key == null || key.equals(mode)) return;
+        prefs.edit().putString("last_mode", mode).apply();
+        if (!"english".equals(key)) {
+            prefs.edit().putBoolean(KEY_DEFAULT_ENGLISH, false).apply();
+        }
         switch (key) {
             case "wubi":
             case "shuangpin":
@@ -1350,13 +1696,13 @@ public class MyImeService extends InputMethodService {
         row.setPadding(sidePad(), 0, sidePad(), 0);
         row.setGravity(Gravity.CENTER_VERTICAL);
         keyboardArea.addView(row, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyRowHeight())));
         return row;
     }
 
     private View spacer(int weight) {
         View v = new View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(0, dp(keyHeight - 4), weight));
+        v.setLayoutParams(new LinearLayout.LayoutParams(0, dp(keyRowHeight() - 6), weight));
         return v;
     }
 
@@ -1388,12 +1734,48 @@ public class MyImeService extends InputMethodService {
                 android.content.res.ColorStateList.valueOf(Color.argb(34,
                         Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
         b.setElevation(dp(1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(keyHeight - 4), weight);
-        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(keyRowHeight() - 6), weight);
+        // 触控键之间留出 3dp 缓冲，减少相邻字母键误触。
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         b.setLayoutParams(lp);
+        b.setOnTouchListener((view, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) performKeyFeedback();
+            return false;
+        });
         if (special != null) b.setOnClickListener(special);
         else if (code != null) b.setOnClickListener(v -> onInput(code));
         return b;
+    }
+
+    private void performKeyFeedback() {
+        if (prefs == null) return;
+        if (prefs.getBoolean(KEY_KEY_VIBRATE, false)) {
+            int level = Math.max(1, Math.min(3,
+                    prefs.getInt(KEY_KEY_FEEDBACK_LEVEL, 2)));
+            try {
+                Vibrator vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+                if (vibrator != null && vibrator.hasVibrator()) {
+                    int amplitude = level == 1 ? 45 : (level == 2 ? 110 : 210);
+                    long duration = level == 1 ? 8 : (level == 2 ? 14 : 20);
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude));
+                    } else {
+                        vibrator.vibrate(duration);
+                    }
+                }
+            } catch (RuntimeException error) {
+                android.util.Log.w("MyIME", "按键振动不可用", error);
+            }
+        }
+        if (prefs.getBoolean(KEY_KEY_SOUND, false)) {
+            try {
+                if (keyToneGenerator == null) keyToneGenerator =
+                        new ToneGenerator(AudioManager.STREAM_SYSTEM, 35);
+                keyToneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 18);
+            } catch (RuntimeException error) {
+                android.util.Log.w("MyIME", "按键音不可用", error);
+            }
+        }
     }
 
     /** 搜狗键面：上行灰色小数字角标，下行黑色大笔画字；长按出数字。 */
@@ -1509,8 +1891,35 @@ public class MyImeService extends InputMethodService {
                 LinearLayout.LayoutParams.MATCH_PARENT, 1);
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         box.setLayoutParams(lp);
+        box.setContentDescription(label + (active ? "，当前选中" : ""));
         box.setOnClickListener(listener);
+        box.setOnLongClickListener(v -> {
+            if (page != PAGE_IME) return false;
+            String previous = prefs.getString("last_mode", "");
+            if (previous.isEmpty() || previous.equals(mode)) {
+                Toast.makeText(this, "还没有上一次输入方式", Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            switchInputMode(previous);
+            Toast.makeText(this, "已快速切换到 " + modeLabel(previous), Toast.LENGTH_SHORT).show();
+            return true;
+        });
         return box;
+    }
+
+    private String modeLabel(String key) {
+        switch (key) {
+            case "pinyin": return "拼音";
+            case "pinyin9": return "拼音9键";
+            case "shuangpin": return "双拼";
+            case "wubi": return "五笔";
+            case "stroke": return "笔画";
+            case "u": return "U拆字";
+            case "jyutping": return "粤拼";
+            case "english": return "英文";
+            case "english9": return "英文9键";
+            default: return key;
+        }
     }
 
     private LinearLayout panelRow(int height) {
@@ -1545,62 +1954,52 @@ public class MyImeService extends InputMethodService {
         bottom.addView(grayKey("收起", 2, v -> requestHideSelf(0)));
     }
 
-    /** 输入方式：中文、英文、粤语三类；各模式使用独立的键盘与词库。 */
+    /** 输入方式统一八宫格：当前模式高亮，长按任一模式即可设为默认。 */
     private void buildImePanelPage() {
-        LinearLayout categories = new LinearLayout(this);
-        categories.setOrientation(LinearLayout.HORIZONTAL);
-        categories.setGravity(Gravity.CENTER);
-        String[] names = {"中文", "英文", "粤语"};
-        for (int i = 0; i < names.length; i++) {
-            final int index = i;
-            TextView tab = new TextView(this);
-            tab.setText(names[i]);
-            tab.setTextSize(14);
-            tab.setGravity(Gravity.CENTER);
-            tab.setTextColor(i == inputModeCategory ? cAccent : cText);
-            tab.setPadding(dp(20), dp(10), dp(20), dp(10));
-            if (i == inputModeCategory) {
-                GradientDrawable bg = new GradientDrawable();
-                bg.setColor(cKeyBg);
-                bg.setCornerRadius(dp(16));
-                tab.setBackground(bg);
-            }
-            tab.setOnClickListener(v -> {
-                inputModeCategory = index;
-                buildKeyboard();
-            });
-            categories.addView(tab, new LinearLayout.LayoutParams(0, dp(42), 1));
-        }
-        keyboardArea.addView(categories, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
-
         int rowH = keyHeight * 3 / 2;
-        if (inputModeCategory == 0) {
-            LinearLayout row1 = panelRow(rowH);
-            row1.addView(tile("拼", "拼音26键", "pinyin".equals(mode), v -> switchInputMode("pinyin")));
-            row1.addView(tile("9", "拼音9键", "pinyin9".equals(mode), v -> switchInputMode("pinyin9")));
-            row1.addView(tile("双", "双拼", "shuangpin".equals(mode), v -> switchInputMode("shuangpin")));
-            LinearLayout row2 = panelRow(rowH);
-            row2.addView(tile("五", "86五笔", "wubi".equals(mode), v -> switchInputMode("wubi")));
-            row2.addView(tile("笔", "笔画", "stroke".equals(mode), v -> switchInputMode("stroke")));
-        } else if (inputModeCategory == 1) {
+        for (int r = 0; r < 2; r++) {
             LinearLayout row = panelRow(rowH);
-            row.addView(tile("ABC", "英文26键", english && !"english9".equals(mode),
-                    v -> switchInputMode("english")));
-            row.addView(tile("9", "英文9键", "english9".equals(mode),
-                    v -> switchInputMode("english9")));
-            row.addView(blankTile());
-        } else {
-            LinearLayout row = panelRow(rowH);
-            row.addView(tile("粵", "粤拼 Jyutping", "jyutping".equals(mode),
-                    v -> switchInputMode("jyutping")));
-            row.addView(blankTile());
-            row.addView(blankTile());
+            for (int c = 0; c < 4; c++) {
+                int idx = r * 4 + c;
+                String[] item = INPUT_MODES[idx];
+                String key = item[2];
+                boolean active = "english".equals(key)
+                        ? english && !"english9".equals(mode)
+                        : key.equals(mode);
+                row.addView(modeTile(item[0], item[1], key, active,
+                        v -> switchInputMode(key)));
+            }
         }
+        TextView hint = new TextView(this);
+        hint.setText("轻触切换输入方式 · 长按设为默认");
+        hint.setTextSize(12);
+        hint.setTextColor(cText);
+        hint.setGravity(Gravity.CENTER);
+        keyboardArea.addView(hint, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(30)));
 
         LinearLayout bottom = newRow();
         bottom.addView(grayKey("返回键盘", 4, v -> closeToKeyboard()));
         bottom.addView(grayKey("收起", 2, v -> requestHideSelf(0)));
+    }
+
+    private View modeTile(String icon, String label, String modeKey, boolean active,
+                          View.OnClickListener listener) {
+        View tile = tile(icon, label, active, listener);
+        tile.setOnLongClickListener(v -> {
+            SharedPreferences.Editor edit = prefs.edit();
+            if ("english".equals(modeKey)) {
+                edit.putBoolean(KEY_DEFAULT_ENGLISH, true);
+            } else {
+                edit.putBoolean(KEY_DEFAULT_ENGLISH, false);
+                edit.putString(KEY_MODE, modeKey);
+            }
+            edit.apply();
+            Toast.makeText(this, "已将「" + label + "」设为默认输入方式",
+                    Toast.LENGTH_SHORT).show();
+            return true;
+        });
+        return tile;
     }
 
     private View blankTile() {
@@ -1616,6 +2015,9 @@ public class MyImeService extends InputMethodService {
     private void buildEmojiPage() {
         HorizontalScrollView tabs = new HorizontalScrollView(this);
         tabs.setBackgroundColor(cKeyBg);
+        tabs.setHorizontalScrollBarEnabled(false);
+        tabs.setSmoothScrollingEnabled(true);
+        tabs.setFillViewport(false);
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < emojiTabs.length; i++) {
@@ -1637,6 +2039,7 @@ public class MyImeService extends InputMethodService {
             tv.setOnClickListener(v -> {
                 emojiTabScrollX = tabs.getScrollX();
                 emojiTab = idx;
+                prefs.edit().putInt(KEY_EMOJI_TAB, emojiTab).apply();
                 buildKeyboard();
                 updateCandidates();
             });
@@ -1721,6 +2124,7 @@ public class MyImeService extends InputMethodService {
                 // 记住分类栏滚动位置，切换后停在当前分类而不是跳回「常用」
                 symbolTabScrollX = tabs.getScrollX();
                 symbolTab = idx;
+                prefs.edit().putInt(KEY_SYMBOL_TAB, symbolTab).apply();
                 buildKeyboard();
                 updateCandidates();
             });
@@ -1766,53 +2170,123 @@ public class MyImeService extends InputMethodService {
     private void buildClipboardKeyboard() {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
         head.setBackgroundColor(cKeyBg);
         head.setPadding(dp(6), dp(4), dp(6), dp(4));
-        TextView label = new TextView(this);
-        label.setText("剪贴板 " + clipHistory.size() + "/" + CLIP_LIMIT);
-        label.setTextColor(cAccent);
-        label.setTextSize(14);
-        label.setLayoutParams(new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        head.addView(label);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextSize(13);
+        search.setTextColor(cText);
+        search.setHintTextColor(cText);
+        search.setHint("搜索剪贴板");
+        search.setText(clipSearchQuery);
+        search.setPadding(dp(8), 0, dp(8), 0);
+        search.setBackgroundColor(cGrayBg);
+        head.addView(search, new LinearLayout.LayoutParams(0, dp(38), 1));
+        TextView go = new TextView(this);
+        go.setText("搜索");
+        go.setTextColor(cAccent);
+        go.setGravity(Gravity.CENTER);
+        go.setPadding(dp(8), 0, dp(8), 0);
+        go.setOnClickListener(v -> {
+            clipSearchQuery = search.getText().toString().trim();
+            buildKeyboard();
+            updateCandidates();
+        });
+        head.addView(go);
         TextView clear = new TextView(this);
         clear.setText("清空");
         clear.setTextColor(cText);
         clear.setTextSize(13);
         clear.setPadding(dp(8), dp(4), dp(8), dp(4));
-        clear.setOnClickListener(v -> {
-            clipHistory.clear();
-            saveClipHistory();
-            buildKeyboard();
-            updateCandidates();
-        });
+        clear.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage("清空全部剪贴板记录？置顶项目也会一并清除。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("清空", (dialog, which) -> {
+                    clipHistory.clear();
+                    clipPinned.clear();
+                    prefs.edit().remove("clip_pinned").apply();
+                    saveClipHistory();
+                    buildKeyboard();
+                    updateCandidates();
+                }).show());
         head.addView(clear);
         keyboardArea.addView(head, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        if (clipHistory.isEmpty()) {
+        List<String> filtered = new ArrayList<>();
+        for (String value : clipHistory) {
+            if (clipSearchQuery.isEmpty() || value.toLowerCase(java.util.Locale.ROOT)
+                    .contains(clipSearchQuery.toLowerCase(java.util.Locale.ROOT))) filtered.add(value);
+        }
+        if (filtered.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("复制任意文字后会自动记录，最多保存 200 条");
+            empty.setText(clipHistory.isEmpty()
+                    ? "还没有剪贴板记录。复制文字后会自动保存，最多 200 条。"
+                    : "没有找到匹配内容，试试其他关键词。");
             empty.setTextColor(cText);
+            empty.setTextSize(13);
             empty.setPadding(dp(12), dp(20), dp(12), dp(20));
             list.addView(empty);
         } else {
-            for (String s : clipHistory) {
+            for (String value : filtered) {
                 LinearLayout item = new LinearLayout(this);
                 item.setOrientation(LinearLayout.HORIZONTAL);
                 item.setPadding(dp(6), dp(2), dp(6), dp(2));
                 TextView tv = new TextView(this);
-                tv.setText(s.length() > 40 ? s.substring(0, 40) + "…" : s);
+                tv.setText((clipPinned.contains(value) ? "★ " : "") +
+                        (value.length() > 40 ? value.substring(0, 40) + "…" : value));
                 tv.setTextSize(16);
                 tv.setTextColor(cText);
                 tv.setPadding(dp(8), dp(10), dp(8), dp(10));
                 tv.setLayoutParams(new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-                final String full = s;
-                tv.setOnClickListener(v -> commitPlain(full));
+                tv.setContentDescription((clipPinned.contains(value) ? "已置顶，" : "") + value);
+                tv.setOnClickListener(v -> commitPlain(value));
+                final float[] clipDownX = {0f};
+                tv.setOnTouchListener((view, event) -> {
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        clipDownX[0] = event.getX();
+                    } else if (event.getAction() == MotionEvent.ACTION_UP
+                            && clipDownX[0] - event.getX() > dp(72)) {
+                        clipHistory.remove(value);
+                        clipPinned.remove(value);
+                        prefs.edit().putString("clip_pinned",
+                                android.text.TextUtils.join("\n", clipPinned)).apply();
+                        saveClipHistory();
+                        buildKeyboard();
+                        updateCandidates();
+                        return true;
+                    }
+                    return false;
+                });
+                tv.setOnLongClickListener(v -> {
+                    boolean pinned = clipPinned.contains(value);
+                    String pinAction = pinned ? "取消置顶" : "置顶";
+                    new AlertDialog.Builder(this)
+                            .setTitle("剪贴板操作")
+                            .setItems(new String[]{pinAction, "删除"}, (dialog, which) -> {
+                                if (which == 0) {
+                                    if (pinned) clipPinned.remove(value);
+                                    else clipPinned.add(value);
+                                    reorderClipHistory();
+                                    prefs.edit().putString("clip_pinned",
+                                            android.text.TextUtils.join("\n", clipPinned)).apply();
+                                } else {
+                                    clipHistory.remove(value);
+                                    clipPinned.remove(value);
+                                    prefs.edit().putString("clip_pinned",
+                                            android.text.TextUtils.join("\n", clipPinned)).apply();
+                                }
+                                saveClipHistory();
+                                buildKeyboard();
+                                updateCandidates();
+                            }).show();
+                    return true;
+                });
                 item.addView(tv);
                 TextView del = new TextView(this);
                 del.setText("×");
@@ -1820,12 +2294,33 @@ public class MyImeService extends InputMethodService {
                 del.setTextColor(cText);
                 del.setPadding(dp(12), dp(8), dp(12), dp(8));
                 del.setOnClickListener(v -> {
-                    clipHistory.remove(full);
+                    clipHistory.remove(value);
+                    clipPinned.remove(value);
+                    prefs.edit().putString("clip_pinned",
+                            android.text.TextUtils.join("\n", clipPinned)).apply();
                     saveClipHistory();
                     buildKeyboard();
                     updateCandidates();
                 });
                 item.addView(del);
+                final float[] swipeDownX = {0f};
+                item.setOnTouchListener((view, event) -> {
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        swipeDownX[0] = event.getX();
+                    } else if (event.getAction() == MotionEvent.ACTION_UP
+                            && swipeDownX[0] - event.getX() > dp(72)) {
+                        clipHistory.remove(value);
+                        clipPinned.remove(value);
+                        prefs.edit().putString("clip_pinned",
+                                android.text.TextUtils.join("\n", clipPinned)).apply();
+                        saveClipHistory();
+                        buildKeyboard();
+                        updateCandidates();
+                        return true;
+                    }
+                    return false;
+                });
+                item.setContentDescription("左滑删除，长按置顶或删除");
                 list.addView(item, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -1840,6 +2335,14 @@ public class MyImeService extends InputMethodService {
         bottom.addView(backspaceKey(2));
         bottom.addView(grayKey("空格", 4, v -> commit(" ")));
         bottom.addView(blueKey("确定", 2, v -> closeClipboard()));
+    }
+
+    private void reorderClipHistory() {
+        List<String> ordered = new ArrayList<>();
+        for (String value : clipPinned) if (clipHistory.contains(value)) ordered.add(value);
+        for (String value : clipHistory) if (!clipPinned.contains(value)) ordered.add(value);
+        clipHistory.clear();
+        clipHistory.addAll(ordered);
     }
 
     // ---------------- 最近用过的符号 ----------------
@@ -1887,7 +2390,15 @@ public class MyImeService extends InputMethodService {
 
     /** 常用语：就在键盘这块区域里，点一条直接上屏，长按删掉。 */
     private void buildPhrasePage() {
-        List<String> phrases = sortedPhrases();
+        loadPinnedPhrases();
+        List<String> allPhrases = sortedPhrases();
+        List<String> phrases = new ArrayList<>();
+        for (String phrase : allPhrases) {
+            if (phraseSearchQuery.isEmpty() || phrase.toLowerCase(java.util.Locale.ROOT)
+                    .contains(phraseSearchQuery.toLowerCase(java.util.Locale.ROOT))) {
+                phrases.add(phrase);
+            }
+        }
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -1914,6 +2425,8 @@ public class MyImeService extends InputMethodService {
         clear.setPadding(dp(6), dp(7), dp(8), dp(7));
         clear.setOnClickListener(v -> {
             savePhrases(new ArrayList<>());
+            pinnedPhrases.clear();
+            savePinnedPhrases();
             buildKeyboard();
             updateCandidates();
         });
@@ -1921,12 +2434,43 @@ public class MyImeService extends InputMethodService {
         keyboardArea.addView(head, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
 
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.setPadding(dp(6), dp(3), dp(6), dp(3));
+        EditText phraseSearch = new EditText(this);
+        phraseSearch.setSingleLine(true);
+        phraseSearch.setTextSize(13);
+        phraseSearch.setTextColor(cText);
+        phraseSearch.setHintTextColor(cText);
+        phraseSearch.setHint("搜索常用语");
+        phraseSearch.setText(phraseSearchQuery);
+        phraseSearch.setPadding(dp(8), 0, dp(8), 0);
+        phraseSearch.setBackgroundColor(cGrayBg);
+        searchRow.addView(phraseSearch, new LinearLayout.LayoutParams(
+                0, dp(38), 1));
+        TextView searchAction = new TextView(this);
+        searchAction.setText("搜索");
+        searchAction.setTextColor(cAccent);
+        searchAction.setGravity(Gravity.CENTER);
+        searchAction.setPadding(dp(10), 0, dp(10), 0);
+        searchAction.setOnClickListener(v -> {
+            phraseSearchQuery = phraseSearch.getText().toString().trim();
+            buildKeyboard();
+            updateCandidates();
+        });
+        searchRow.addView(searchAction);
+        keyboardArea.addView(searchRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
+
         ScrollView sv = new ScrollView(this);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         if (phrases.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("还没有常用语。\n同一段话打满 3 次会自动收进来，\n按使用次数排序、最多留 200 条；\n也可以先在输入框里打好，再点右上角「＋存当前」。");
+            empty.setText(allPhrases.isEmpty()
+                    ? "还没有常用语。\n同一段话打满 3 次会自动收进来，\n按使用次数排序、最多留 200 条；\n也可以先在输入框里打好，再点右上角「＋存当前」。"
+                    : "没有找到匹配的常用语，试试其他关键词。");
             empty.setTextColor(cText);
             empty.setTextSize(13);
             empty.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -1943,15 +2487,35 @@ public class MyImeService extends InputMethodService {
                             LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
                 }
                 final String p = phrases.get(i);
-                TextView b = key(p.length() > 8 ? p.substring(0, 8) + "…" : p, null, tv ? 6 : 2,
+                TextView b = key((pinnedPhrases.contains(p) ? "★ " : "")
+                        + (p.length() > 8 ? p.substring(0, 8) + "…" : p), null, tv ? 6 : 2,
                         v -> commitPlain(p));
                 b.setTextSize(14);
+                b.setContentDescription((pinnedPhrases.contains(p) ? "已置顶，" : "")
+                        + p + "，长按切换置顶，左滑删除");
                 b.setOnLongClickListener(v -> {
-                    removePhrase(p);
-                    Toast.makeText(this, "已删除这条常用语", Toast.LENGTH_SHORT).show();
+                    if (pinnedPhrases.contains(p)) pinnedPhrases.remove(p);
+                    else pinnedPhrases.add(p);
+                    savePinnedPhrases();
+                    Toast.makeText(this, pinnedPhrases.contains(p)
+                            ? "已置顶常用语" : "已取消置顶", Toast.LENGTH_SHORT).show();
                     buildKeyboard();
                     updateCandidates();
                     return true;
+                });
+                final float[] phraseDownX = {0f};
+                b.setOnTouchListener((view, event) -> {
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        phraseDownX[0] = event.getX();
+                    } else if (event.getAction() == MotionEvent.ACTION_UP
+                            && phraseDownX[0] - event.getX() > dp(72)) {
+                        removePhrase(p);
+                        Toast.makeText(this, "已删除这条常用语", Toast.LENGTH_SHORT).show();
+                        buildKeyboard();
+                        updateCandidates();
+                        return true;
+                    }
+                    return false;
                 });
                 row.addView(b);
                 // 遥控器没有长按：电视上直接给一个删除键，不然常用语删不掉
@@ -1998,9 +2562,27 @@ public class MyImeService extends InputMethodService {
     /** 常用语按使用次数降序，次数一样的保持加入顺序。 */
     private List<String> sortedPhrases() {
         List<String> list = loadPhrases();
-        list.sort((a, b) -> Integer.compare(
-                phraseCounts.getOrDefault(b, 1), phraseCounts.getOrDefault(a, 1)));
+        list.sort((a, b) -> {
+            boolean ap = pinnedPhrases.contains(a);
+            boolean bp = pinnedPhrases.contains(b);
+            if (ap != bp) return ap ? -1 : 1;
+            return Integer.compare(phraseCounts.getOrDefault(b, 1),
+                    phraseCounts.getOrDefault(a, 1));
+        });
         return list;
+    }
+
+    private void loadPinnedPhrases() {
+        pinnedPhrases.clear();
+        String raw = prefs.getString("pinned_phrases", "");
+        for (String phrase : raw.split("\n")) {
+            if (!phrase.isEmpty()) pinnedPhrases.add(phrase);
+        }
+    }
+
+    private void savePinnedPhrases() {
+        prefs.edit().putString("pinned_phrases",
+                android.text.TextUtils.join("\n", pinnedPhrases)).apply();
     }
 
     private List<String> loadPhrases() {
@@ -2038,6 +2620,8 @@ public class MyImeService extends InputMethodService {
         List<String> list = loadPhrases();
         list.remove(s);
         savePhrases(list);
+        pinnedPhrases.remove(s);
+        savePinnedPhrases();
     }
 
     // ---------------- 常用语自动学习 ----------------
@@ -2069,6 +2653,10 @@ public class MyImeService extends InputMethodService {
      * 攒到 2–5 个字就按音节拼成编码收进用户词库，下次打全拼或简拼能整词出来。
      */
     private void learnNewWord(String text, String rawCode) {
+        if (sensitiveField) {
+            clearWordLearn();
+            return;
+        }
         // 拼音、双拼、九键、笔画、五笔都是逐字上屏的，都能攒成词；
         // 原来只认拼音，笔画打「高」「跟」「鞋」三遍也学不会，联想自然出不来。
         boolean charMode = "pinyin".equals(mode) || "shuangpin".equals(mode)
@@ -2151,13 +2739,14 @@ public class MyImeService extends InputMethodService {
     private void rememberWord(String word, String code) {
         if (word.isEmpty() || code.isEmpty()) return;
         if (userWords.containsKey(word)) return;
-        userWords.put(word, code);
+        UserDictionary.Entry learned = new UserDictionary.Entry(code, word, 8000);
+        userWords.put(word, learned);
         while (userWords.size() > USER_WORDS_MAX) {
-            java.util.Iterator<java.util.Map.Entry<String, String>> it =
+            java.util.Iterator<java.util.Map.Entry<String, UserDictionary.Entry>> it =
                     userWords.entrySet().iterator();
             if (!it.hasNext()) break;
-            java.util.Map.Entry<String, String> eldest = it.next();
-            dict.removeWord(eldest.getKey(), eldest.getValue());
+            java.util.Map.Entry<String, UserDictionary.Entry> eldest = it.next();
+            dict.removeWord(eldest.getKey(), eldest.getValue().pinyin);
             it.remove();
         }
         // 权重给高一点：下次打全拼/简拼能排进前几位。
@@ -2179,23 +2768,19 @@ public class MyImeService extends InputMethodService {
         userWords.clear();
         String raw = prefs.getString(USER_WORDS_KEY, "");
         if (raw.isEmpty()) return;
-        for (String line : raw.split("\n")) {
-            if (line.isEmpty()) continue;
-            int t = line.indexOf('\t');
-            if (t <= 0 || t + 1 >= line.length()) continue;
-            String code = line.substring(0, t);
-            String word = line.substring(t + 1);
-            userWords.put(word, code);
-            dict.addWord(word, code, 8000);
+        // 兼容旧版「拼音 TAB 词」两列格式，统一迁移为三列 TSV。
+        java.util.LinkedHashMap<String, UserDictionary.Entry> parsed =
+                UserDictionary.parse(raw, null);
+        userWords.putAll(parsed);
+        for (UserDictionary.Entry entry : userWords.values()) {
+            dict.addWord(entry.word, entry.pinyin, entry.weight);
         }
+        saveUserWords();
     }
 
     private void saveUserWords() {
-        StringBuilder sb = new StringBuilder();
-        for (java.util.Map.Entry<String, String> e : userWords.entrySet()) {
-            sb.append(e.getValue()).append('\t').append(e.getKey()).append('\n');
-        }
-        prefs.edit().putString(USER_WORDS_KEY, sb.toString()).apply();
+        prefs.edit().putString(USER_WORDS_KEY,
+                UserDictionary.serialize(userWords.values())).apply();
     }
 
     /** 值得收藏的：一句中文，或者像邮箱/地址/号码这种带 @ 和长数字的。 */
@@ -2301,6 +2886,20 @@ public class MyImeService extends InputMethodService {
             swatch.addView(v);
         }
         box.addView(swatch);
+        TextView previewKey = new TextView(this);
+        previewKey.setText("中  abc");
+        previewKey.setTextSize(10);
+        previewKey.setGravity(Gravity.CENTER);
+        previewKey.setTextColor(Color.parseColor(c[4]));
+        GradientDrawable previewBg = new GradientDrawable();
+        previewBg.setColor(Color.parseColor(c[2]));
+        previewBg.setCornerRadius(dp(5));
+        previewBg.setStroke(dp(1), Color.parseColor(c[3]));
+        previewKey.setBackground(previewBg);
+        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
+                dp(52), dp(24));
+        previewLp.setMargins(0, dp(4), 0, 0);
+        box.addView(previewKey, previewLp);
         TextView tv = new TextView(this);
         // 去掉导入前缀再截断；文字颜色跟着格子自己的底色走，深色主题下浅色格子也能看清
         String disp = s.name.startsWith("[导入] ") ? s.name.substring(5) : s.name;
@@ -2410,9 +3009,30 @@ public class MyImeService extends InputMethodService {
                     }));
         }
         for (int i = HEIGHT_VALUES.length; i < 5; i++) row.addView(blankTile());
-        LinearLayout row2 = panelRow(keyHeight * 3 / 2);
+        LinearLayout handRow = panelRow(keyHeight * 3 / 2);
+        String hand = prefs.getString(KEY_ONE_HAND, "off");
+        handRow.addView(tile("↔", "全宽", "off".equals(hand), v -> {
+            prefs.edit().putString(KEY_ONE_HAND, "off").apply();
+            applyOneHandLayout();
+            buildKeyboard();
+            updateCandidates();
+        }));
+        handRow.addView(tile("◀", "靠左", "left".equals(hand), v -> {
+            prefs.edit().putString(KEY_ONE_HAND, "left").apply();
+            applyOneHandLayout();
+            buildKeyboard();
+            updateCandidates();
+        }));
+        handRow.addView(tile("▶", "靠右", "right".equals(hand), v -> {
+            prefs.edit().putString(KEY_ONE_HAND, "right").apply();
+            applyOneHandLayout();
+            buildKeyboard();
+            updateCandidates();
+        }));
+        for (int i = 3; i < 5; i++) handRow.addView(blankTile());
+        LinearLayout row2 = panelRow(keyHeight);
         TextView tip = new TextView(this);
-        tip.setText("点一下立即生效；键盘高度会记住。\n候选栏、工具栏高度不随此设置变化。");
+        tip.setText("键盘高度会记住。横屏自动压缩主键行；单手模式会在空白侧保留恢复全宽按钮。");
         tip.setTextSize(12);
         tip.setTextColor(cText);
         tip.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -2798,13 +3418,21 @@ public class MyImeService extends InputMethodService {
 
     /** 更多候选：当前编码的全部候选铺成 4 列网格，点一个上屏并回到键盘。 */
     private void buildMorePage() {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), freqModel);
+        List<Dictionary.Entry> hits = "u".equals(mode)
+                ? uDict.lookup(composing.toString())
+                : dict.lookup(mode, queryCode(composing.toString()), freqModel);
+        final int pageSize = 16;
+        int pageCount = Math.max(1, (hits.size() + pageSize - 1) / pageSize);
+        morePageIndex = Math.max(0, Math.min(morePageIndex, pageCount - 1));
+        int from = morePageIndex * pageSize;
+        int to = Math.min(hits.size(), from + pageSize);
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = null;
-        for (int i = 0; i < hits.size(); i++) {
-            if (i % 4 == 0) {
+        for (int i = from; i < to; i++) {
+            int local = i - from;
+            if (local % 4 == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setPadding(sidePad(), 0, sidePad(), 0);
@@ -2812,26 +3440,51 @@ public class MyImeService extends InputMethodService {
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
-            final String w = hits.get(i).word;
+            Dictionary.Entry entry = hits.get(i);
+            final String w = entry.word;
             final int pos = i;
-            TextView b = key(w, null, 1, v -> {
+            TextView b = key(w + (entry.rare ? " ·" : ""), null, 1, v -> {
                 page = PAGE_KEY;
                 buildKeyboard();
                 commit(w, 0, pos);
             });
+            b.setContentDescription(entry.rare ? w + "，生僻字" : w);
             b.setTextSize(20);
             row.addView(b);
         }
-        if (row != null && hits.size() % 4 != 0) {
-            for (int i = hits.size() % 4; i < 4; i++) row.addView(spacer(1));
+        if (row != null && (to - from) % 4 != 0) {
+            for (int i = (to - from) % 4; i < 4; i++) row.addView(spacer(1));
         }
         sv.addView(grid);
         keyboardArea.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 4)));
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER);
+        TextView prev = key("上一页", null, 1, v -> {
+            if (morePageIndex > 0) { morePageIndex--; buildKeyboard(); }
+        });
+        prev.setEnabled(morePageIndex > 0);
+        TextView status = new TextView(this);
+        status.setText((morePageIndex + 1) + " / " + pageCount
+                + "（共 " + hits.size() + " 个）");
+        status.setTextSize(13);
+        status.setTextColor(cText);
+        status.setGravity(Gravity.CENTER);
+        TextView next = key("下一页", null, 1, v -> {
+            if (morePageIndex + 1 < pageCount) { morePageIndex++; buildKeyboard(); }
+        });
+        next.setEnabled(morePageIndex + 1 < pageCount);
+        nav.addView(prev, new LinearLayout.LayoutParams(0, dp(keyHeight), 1));
+        nav.addView(status, new LinearLayout.LayoutParams(0, dp(keyHeight), 1));
+        nav.addView(next, new LinearLayout.LayoutParams(0, dp(keyHeight), 1));
+        keyboardArea.addView(nav);
     }
 
     private void splitWord() {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()));
+        List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(composing.toString())
+                : dict.lookup(mode, queryCode(composing.toString()), freqModel);
+        hits = filterRareCandidates(hits);
         if (!hits.isEmpty()) commit(hits.get(0).word);
         else {
             composing.setLength(0);
@@ -2847,6 +3500,7 @@ public class MyImeService extends InputMethodService {
         assocBase = "";
         assocSteps = 0;
         composing.append(code);
+        morePageIndex = 0;
         // 又敲了新数字：拼音组合重来，回到最可能的那个
         t9Combo = "";
         t9ComboIdx = -1;
@@ -2856,7 +3510,9 @@ public class MyImeService extends InputMethodService {
     /** 五笔、九键下空格上屏首选词（和搜狗一致），没有候选才当空格用。 */
     private void commitFirstOrSpace() {
         if (composing.length() > 0) {
-            List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(composing.toString()), freqModel);
+            List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(composing.toString())
+                    : dict.lookup(mode, queryCode(composing.toString()), freqModel);
+            hits = filterRareCandidates(hits);
             if (!hits.isEmpty()) {
                 commit(hits.get(0).word);
                 return;
@@ -2876,6 +3532,7 @@ public class MyImeService extends InputMethodService {
         }
         if (composing.length() > 0) {
             composing.deleteCharAt(composing.length() - 1);
+            morePageIndex = 0;
             // 删了一位，九键的拼音组合就对不上新的数字串了，回到默认组合
             t9Combo = "";
             t9ComboIdx = -1;
@@ -2917,15 +3574,17 @@ public class MyImeService extends InputMethodService {
         assocChain = "";
         learnCommit(text);
         // 拼音逐字上屏 → 攒成一个词收进用户词库（下次能整词打出来）
-        learnNewWord(text, sylCode);
+        if (!"u".equals(mode)) learnNewWord(text, sylCode);
         if (isChineseWord(text)) {
             bumpFreq(text, pos);
             if (more) {
                 // 还有编码没选完：直接铺下一音节的候选，不打断
                 updateCandidates();
-            } else {
+            } else if (!"u".equals(mode)) {
                 assocChain = text;
                 showAssociation(text);
+            } else {
+                updateCandidates();
             }
         } else {
             updateCandidates();
@@ -2944,8 +3603,10 @@ public class MyImeService extends InputMethodService {
 
     private boolean isChineseWord(String s) {
         if (s == null || s.isEmpty()) return false;
-        for (char c : s.toCharArray()) {
-            if (c < '\u4e00' || c > '\u9fff') return false;
+        for (int i = 0; i < s.length();) {
+            int cp = s.codePointAt(i);
+            if (Character.UnicodeScript.of(cp) != Character.UnicodeScript.HAN) return false;
+            i += Character.charCount(cp);
         }
         return true;
     }
@@ -2974,8 +3635,12 @@ public class MyImeService extends InputMethodService {
     private void renderAssociation(String base, List<String> words) {
         associating = true;
         assocBase = base;
-        // 联想进度（第几个）只在内部记着，界面上不显示
-        showCode(null);
+        // 明确标出联想状态；点击状态胶囊可立即退出联想。
+        showCode("联想 · 点击退出");
+        if (composingView != null) {
+            composingView.setOnClickListener(v -> exitAssociation());
+            composingView.setContentDescription("当前为联想模式，点击退出联想");
+        }
         candidateRow.removeAllViews();
         for (int i = 0; i < words.size(); i++) {
             String w = words.get(i);
@@ -3054,6 +3719,36 @@ public class MyImeService extends InputMethodService {
     }
 
     private void updateCandidates() {
+        try {
+            updateCandidatesSafely();
+        } catch (RuntimeException error) {
+            // 候选计算/渲染是高频路径，单次词库或视图异常不能让整个 IME 崩溃。
+            android.util.Log.e("MyIME", "候选更新失败", error);
+            try {
+                if (candidateRow != null) candidateRow.removeAllViews();
+                showCode(composing.length() > 0 ? codeLabel(composing.toString()) : null);
+                if (candidateRow != null) {
+                    TextView fallback = new TextView(this);
+                    fallback.setText("候选暂不可用");
+                    fallback.setGravity(Gravity.CENTER_VERTICAL);
+                    fallback.setTextSize(13);
+                    candidateRow.addView(fallback);
+                }
+                refreshHeader();
+            } catch (RuntimeException renderError) {
+                android.util.Log.e("MyIME", "候选故障兜底渲染失败", renderError);
+            }
+        }
+    }
+
+    private void updateCandidatesSafely() {
+        if (sensitiveField) {
+            // 密码/敏感框不显示编码、候选或联想，避免旁观者从键盘区域看到输入内容。
+            candidateRow.removeAllViews();
+            showCode(null);
+            refreshHeader();
+            return;
+        }
         if (page != PAGE_KEY) {
             titleView.setText(pageTitle());
             candidateRow.removeAllViews();
@@ -3076,10 +3771,39 @@ public class MyImeService extends InputMethodService {
             refreshHeader();
             return;
         }
-        // 笔画/拼音编码放到键盘框上方那行胶囊里，不挤在候选行
+        // 词库尚未就绪时仍可正常输入；候选区明确显示加载/失败状态。
         showCode(codeLabel(code));
-        candidateView(code);
+        if (!dictReady) showDictionaryStatus();
+        else candidateView(code);
         refreshHeader();
+    }
+
+    private void showDictionaryStatus() {
+        TextView status = new TextView(this);
+        status.setText(dictFailed ? "词库加载失败，仍可输入英文/符号" : "词库加载中…");
+        status.setTextSize(12);
+        status.setTextColor(adjustAlpha(cText, 0.72f));
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(10), 0, dp(8), 0);
+        candidateRow.addView(status, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        if (dictFailed) {
+            TextView retry = new TextView(this);
+            retry.setText("重试");
+            retry.setTextSize(12);
+            retry.setTextColor(cAccent);
+            retry.setGravity(Gravity.CENTER);
+            retry.setPadding(dp(10), 0, dp(12), 0);
+            retry.setContentDescription("重新加载词库");
+            retry.setOnClickListener(v -> {
+                if (dictLoading) return;
+                dictFailed = false;
+                startDictLoad();
+                updateCandidates();
+            });
+            candidateRow.addView(retry, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        }
     }
 
     /** 查词用的编码：双拼必须还原成全拼，其余原样。 */
@@ -3090,6 +3814,7 @@ public class MyImeService extends InputMethodService {
     /** 编码胶囊里显示什么：笔画转符号，双拼显示还原后的全拼，其余原样。 */
     private String codeLabel(String code) {
         if ("stroke".equals(mode)) return prettyCode(code);
+        if ("u".equals(mode)) return "U 拆字  " + code;
         if ("shuangpin".equals(mode)) return ShuangPin.toPinyin(code);
         if ("pinyin9".equals(mode)) return t9Label(code);
         return code;
@@ -3107,8 +3832,21 @@ public class MyImeService extends InputMethodService {
     private void cycleT9Combo() {
         List<String> combos = dict.t9Combos(composing.toString());
         if (combos.isEmpty()) return;
-        t9ComboIdx = (t9ComboIdx + 1) % combos.size();
+        // 第一次点击应切到下一个组合，而不是再次选中默认组合。
+        int current = combos.indexOf(t9Combo);
+        if (current < 0) current = 0;
+        t9ComboIdx = (current + 1) % combos.size();
         t9Combo = combos.get(t9ComboIdx);
+        updateCandidates();
+    }
+
+    /** 退出联想并回到正常候选输入状态。 */
+    private void exitAssociation() {
+        associating = false;
+        assocBase = "";
+        assocChain = "";
+        assocSteps = 0;
+        showCode("");
         updateCandidates();
     }
 
@@ -3116,15 +3854,33 @@ public class MyImeService extends InputMethodService {
     private void showCode(String text) {
         if (composingView == null) return;
         composingView.setText(text == null ? "" : text);
+        // 联想与九键共用同一个编码胶囊；每次状态切换都重设交互，
+        // 避免退出联想后残留「点击退出」监听，导致九键无法切换拼音组合。
+        if (associating) {
+            composingView.setOnClickListener(v -> exitAssociation());
+            composingView.setContentDescription("当前为联想模式，点击退出联想");
+            composingView.setClickable(true);
+        } else if ("pinyin9".equals(mode) && composing.length() > 0) {
+            composingView.setOnClickListener(v -> cycleT9Combo());
+            composingView.setContentDescription("当前拼音组合：" + t9Label(composing.toString())
+                    + "，点击切换拼音组合");
+            composingView.setClickable(true);
+        } else {
+            composingView.setOnClickListener(null);
+            composingView.setContentDescription(text == null ? "" : text);
+            composingView.setClickable(false);
+        }
     }
 
     /** 按编码铺候选词。 */
     private void candidateView(String code) {
-        List<Dictionary.Entry> hits = dict.lookup(mode, queryCode(code), freqModel);
+        List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(code)
+                : dict.lookup(mode, queryCode(code), freqModel);
+        hits = filterRareCandidates(hits);
         // 九键里手动选过拼音组合（点胶囊切换）：按那个组合出词
         if ("pinyin9".equals(mode) && !t9Combo.isEmpty()) {
-            List<Dictionary.Entry> comboHits =
-                    dict.lookup("pinyin", t9Combo.replace(" ", ""), freqModel);
+            List<Dictionary.Entry> comboHits = filterRareCandidates(
+                    dict.lookup("pinyin", t9Combo.replace(" ", ""), freqModel));
             if (!comboHits.isEmpty()) hits = comboHits;
         }
         // 候选行是横向滚动：上一轮滚到右边后，这一轮新的第一候选会被裁在左边看不见，
@@ -3138,7 +3894,7 @@ public class MyImeService extends InputMethodService {
         if ("pinyin".equals(mode) && code.length() >= 2) {
             cut = syllableCut(code);
             if (cut > 0 && cut < code.length()) {
-                singles = dict.singleChars(code.substring(0, cut), freqModel);
+                singles = filterRareCandidates(dict.singleChars(code.substring(0, cut), freqModel));
                 if (singles.isEmpty()) singles = null;
             }
         }
@@ -3166,8 +3922,19 @@ public class MyImeService extends InputMethodService {
         // 词库还在后台解析：给一句话说明，而不是让候选栏空着像坏了
         if (show.isEmpty() && !dictReady) {
             TextView waiting = new TextView(this);
-            waiting.setText(dictFailed ? "词库加载失败，重开一次键盘试试" : "词库加载中…");
-            waiting.setTextSize(15);
+            waiting.setText(dictLoading ? "词库加载中…" : (dictFailed ? "词库加载失败 · 点击重试" : "词库加载中…"));
+            waiting.setTextSize(14);
+            waiting.setContentDescription(dictFailed ? "词库加载失败，点击重试" : "词库加载中");
+            waiting.setClickable(dictFailed);
+            if (dictFailed) {
+                waiting.setOnClickListener(v -> {
+                    if (dictLoading || dictReady) return;
+                    dictFailed = false;
+                    waiting.setText("正在重新加载…");
+                    waiting.setClickable(false);
+                    startDictLoad();
+                });
+            }
             waiting.setTextColor(cAccent);
             waiting.setGravity(Gravity.CENTER_VERTICAL);
             waiting.setAlpha(0.75f);
@@ -3180,18 +3947,30 @@ public class MyImeService extends InputMethodService {
         for (int i = 0; i < show.size(); i++) {
             Dictionary.Entry e = show.get(i);
             TextView tv = new TextView(this);
-            tv.setText(e.word);
-            tv.setTextSize(i == 0 ? 21 : 19);
+            tv.setText(e.rare ? e.word + " ·" : e.word);
+            tv.setContentDescription(e.rare ? e.word + "，生僻字" : e.word);
+            tv.setTextSize(i == 0 ? 21 : 20);
             tv.setTextColor(i == 0 ? cAccent : cText);
-            if (i == 0) tv.setTypeface(null, android.graphics.Typeface.BOLD);
-            tv.setGravity(Gravity.CENTER_VERTICAL);
-            tv.setPadding(dp(11), 0, dp(11), 0);
+            if (i == 0) {
+                tv.setTypeface(null, android.graphics.Typeface.BOLD);
+                GradientDrawable firstBg = new GradientDrawable();
+                firstBg.setColor(adjustAlpha(cAccent, 0.12f));
+                firstBg.setCornerRadius(dp(9));
+                tv.setBackground(firstBg);
+            }
+            tv.setGravity(Gravity.CENTER);
+            tv.setMinWidth(dp(40));
+            tv.setPadding(dp(8), 0, dp(8), 0);
             // 单字候选：只吃掉这个音节的字母；整词候选：整串清掉
-            final int cutFor = (singles != null && e.word.length() == 1
+            final int cutFor = (singles != null && e.word.codePointCount(0, e.word.length()) == 1
                     && contains(singles, e)) ? cut : 0;
             // 带上位置：挑得越靠后，说明排序越不准，这个词提权越多
             final int pos = i;
             tv.setOnClickListener(v -> commit(e.word, cutFor, pos));
+            tv.setOnLongClickListener(v -> {
+                downrankCandidate(e.word);
+                return true;
+            });
             candidateRow.addView(tv, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
@@ -3199,6 +3978,14 @@ public class MyImeService extends InputMethodService {
         if (candidateBarView != null) {
             candidateBarView.post(() -> candidateBarView.scrollTo(0, 0));
         }
+    }
+
+    /** 默认隐藏生僻字；开启后按词库排序显示。 */
+    private List<Dictionary.Entry> filterRareCandidates(List<Dictionary.Entry> source) {
+        if (source == null || prefs == null || prefs.getBoolean(SHOW_RARE_KEY, false)) return source;
+        List<Dictionary.Entry> filtered = new ArrayList<>();
+        for (Dictionary.Entry entry : source) if (!entry.rare) filtered.add(entry);
+        return filtered;
     }
 
     private static boolean contains(List<Dictionary.Entry> list, Dictionary.Entry e) {
@@ -3226,10 +4013,15 @@ public class MyImeService extends InputMethodService {
         boolean keyPage = page == PAGE_KEY;
         boolean typing = !english && composing.length() > 0;
         boolean showCandidates = keyPage && (associating || typing);
-        boolean showCodeCapsule = keyPage && typing && !associating;
+        boolean showCodeCapsule = keyPage && ((typing && !associating) || associating);
 
-        // 输入时增加独立编码行：上方胶囊、下方候选；空闲时恢复单行工具栏。
-        int headerDp = HEADER_HEIGHT + (showCodeCapsule ? CODE_CAPSULE_HEIGHT : 0);
+        // 输入时工具栏收起，候选行成为主角；右侧只保留一个「更多」入口。
+        if (candidateMoreButton != null) {
+            candidateMoreButton.setText(showCandidates ? "⋯" : "⌄");
+            candidateMoreButton.setContentDescription(showCandidates ? "打开更多候选" : "收起键盘");
+        }
+        // 输入时增加独立编码行：上方轻量胶囊、下方候选；空闲时恢复工具栏。
+        int headerDp = headerHeightDp() + (showCodeCapsule ? codeCapsuleHeightDp() : 0);
         LinearLayout.LayoutParams headerLp =
                 (LinearLayout.LayoutParams) headerBox.getLayoutParams();
         int wantedHeight = dp(headerDp * heightBoost / 100);
@@ -3262,7 +4054,39 @@ public class MyImeService extends InputMethodService {
             Long t = freqTime.get(word);
             return t == null ? 0 : t;
         }
+
+        @Override
+        public int penalty(String word) {
+            return downrankedWords.contains(word) ? WORD_DOWNRANK_PENALTY : 0;
+        }
     };
+
+    private void loadDownrankedWords() {
+        downrankedWords.clear();
+        String raw = prefs.getString(DOWNRANK_KEY, "");
+        if (raw.isEmpty()) return;
+        try {
+            JSONArray values = new JSONArray(raw);
+            for (int i = 0; i < values.length(); i++) {
+                String word = values.optString(i, "");
+                if (!word.isEmpty()) downrankedWords.add(word);
+            }
+        } catch (JSONException ignored) { }
+    }
+
+    private void saveDownrankedWords() {
+        JSONArray values = new JSONArray();
+        for (String word : downrankedWords) values.put(word);
+        prefs.edit().putString(DOWNRANK_KEY, values.toString()).apply();
+    }
+
+    private void downrankCandidate(String word) {
+        if (word == null || word.isEmpty()) return;
+        downrankedWords.add(word);
+        saveDownrankedWords();
+        Toast.makeText(this, "已降低「" + word + "」的候选优先级", Toast.LENGTH_SHORT).show();
+        updateCandidates();
+    }
 
     private void loadUserFreq() {
         userFreq.clear();
@@ -3332,7 +4156,7 @@ public class MyImeService extends InputMethodService {
 
     /** 记录一次实际上屏；每次选择只计一次学习事件，不按候选位置人为放大词频。 */
     private void bumpFreq(String word, int pos) {
-        if (!isChineseWord(word)) return;
+        if (sensitiveField || !isChineseWord(word)) return;
         int n = userFreq.containsKey(word) ? userFreq.get(word) : 0;
         if (n < FREQ_MAX) userFreq.put(word, Math.min(FREQ_MAX, n + 1));
         freqTime.put(word, System.currentTimeMillis());
@@ -3344,6 +4168,10 @@ public class MyImeService extends InputMethodService {
 
     private void loadClipHistory() {
         clipHistory.clear();
+        clipPinned.clear();
+        for (String value : prefs.getString("clip_pinned", "").split("\n")) {
+            if (!value.isEmpty()) clipPinned.add(value);
+        }
         String raw = prefs.getString(CLIP_KEY, "");
         if (raw.isEmpty()) return;
         try {
@@ -3353,6 +4181,7 @@ public class MyImeService extends InputMethodService {
             }
         } catch (JSONException ignored) {
         }
+        reorderClipHistory();
     }
 
     private void saveClipHistory() {
@@ -3362,7 +4191,7 @@ public class MyImeService extends InputMethodService {
     }
 
     private void captureClip() {
-        if (clipboard == null) return;
+        if (sensitiveField || clipboard == null) return;
         try {
             android.content.ClipData clip = clipboard.getPrimaryClip();
             if (clip == null || clip.getItemCount() == 0) return;
@@ -3371,7 +4200,11 @@ public class MyImeService extends InputMethodService {
             String s = text.toString().trim();
             if (s.isEmpty() || s.length() > 500) return;
             clipHistory.remove(s);
-            clipHistory.add(0, s);
+            if (clipPinned.contains(s)) {
+                reorderClipHistory();
+            } else {
+                clipHistory.add(clipPinned.size(), s);
+            }
             while (clipHistory.size() > CLIP_LIMIT) {
                 clipHistory.remove(clipHistory.size() - 1);
             }

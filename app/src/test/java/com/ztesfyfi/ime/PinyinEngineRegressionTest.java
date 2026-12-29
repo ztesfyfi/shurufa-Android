@@ -69,6 +69,20 @@ public class PinyinEngineRegressionTest {
         assertEquals("zen", Dictionary.fuzzy("zheng"));
     }
 
+    @Test public void smartPinyinSupportsZeroInitialAndMixedSyllables() {
+        Dictionary.Entry zeroInitial = phrase("aihao", "ah", 2, 3);
+        assertEquals(2, Dictionary.smartMatch(zeroInitial, "aihao"));
+        assertEquals(2, Dictionary.smartMatch(zeroInitial, "ah"));
+        assertEquals(2, Dictionary.smartMatch(zeroInitial, "aih"));
+        Dictionary.Entry mixed = phrase("zhongguoren", "zgr", 5, 3, 3);
+        assertEquals(2, Dictionary.smartMatch(mixed, "zhonggr"));
+    }
+
+    @Test public void fuzzyPinyinCoversMoreCommonFinalConfusions() {
+        assertEquals("suan", Dictionary.fuzzy("suang"));
+        assertEquals("jian", Dictionary.fuzzy("jiang"));
+    }
+
     @Test public void dynamicWordFrequencyGrowsWithUseButHasACap() {
         assertEquals(0, Dictionary.dynamicFreqBoost(0));
         assertTrue(Dictionary.dynamicFreqBoost(1) > 0);
@@ -99,6 +113,28 @@ public class PinyinEngineRegressionTest {
         // 删除同一条用户词是幂等的，不会影响词库状态。
         dictionary.removeWord("测试词", "ce shi ci");
         assertEquals(0, dictionary.size());
+    }
+
+    @Test public void singleCharacterCandidatesRemainAvailableWithoutPhraseHit() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("北", "bei", 8000);
+        dictionary.addWord("京", "jing", 8000);
+
+        assertEquals("北", dictionary.lookup("pinyin", "bei").get(0).word);
+        assertEquals("北", dictionary.singleChars("bei").get(0).word);
+    }
+
+    @Test public void supplementaryHanCharactersAreIndexedByFullCodePoint() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("𠀀", "he", 9000);
+        assertEquals("he", dictionary.charPinyin(0x20000));
+        assertEquals("𠀀", dictionary.singleChars("he").get(0).word);
+        assertTrue(new Dictionary.Entry("he", "𠀀", 1, "h", 0).rare);
+    }
+
+    @Test public void extensionACharactersAreMarkedAsRare() {
+        assertTrue(new Dictionary.Entry("qiu", "㐀", 1, "q", 0).rare);
+        assertFalse(new Dictionary.Entry("ni", "你", 1, "n", 0).rare);
     }
 
     @Test public void pinyinConvertsToT9Digits() {

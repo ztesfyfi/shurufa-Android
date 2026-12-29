@@ -1,0 +1,181 @@
+name: MyIME Signed Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: myime-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish signed APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      MYIME_KEYSTORE_BASE64: ${{ secrets.MYIME_KEYSTORE_BASE64 }}
+      MYIME_KEYSTORE_PASSWORD: ${{ secrets.MYIME_KEYSTORE_PASSWORD }}
+      MYIME_KEY_ALIAS: ${{ secrets.MYIME_KEY_ALIAS }}
+      MYIME_KEY_PASSWORD: ${{ secrets.MYIME_KEY_PASSWORD }}
+
+    steps:
+      - name: Validate release tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          if [[ ! "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "Release tags must use stable SemVer format vMAJOR.MINOR.PATCH (for example v2.1.0)." >&2
+            exit 1
+          fi
+          major="${BASH_REMATCH[1]}"
+          minor="${BASH_REMATCH[2]}"
+          patch="${BASH_REMATCH[3]}"
+          version_name="${major}.${minor}.${patch}"
+          version_code=$((major * 1000000 + minor * 1000 + patch))
+          if (( version_code <= 46 || version_code > 2100000000 )); then
+            echo "Calculated versionCode is outside the supported release range: $version_code" >&2
+            exit 1
+          fi
+          echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "Building MyIME $version_name (versionCode $version_code)"
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Test Cloudflare Worker authentication
+        run: node --test cloudflare-sync/worker/index.test.js
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Prepare attributed Jyutping dictionary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/jyutping
+          base="https://raw.githubusercontent.com/rime/rime-cantonese/ac277184f161f297c2031b497588975234019f9d"
+          curl --fail --location --retry 3 "$base/jyut6ping3.chars.dict.yaml" -o build/jyutping/jyut6ping3.chars.dict.yaml
+          curl --fail --location --retry 3 "$base/jyut6ping3.words.dict.yaml" -o build/jyutping/jyut6ping3.words.dict.yaml
+          test "$(wc -c < build/jyutping/jyut6ping3.chars.dict.yaml)" -gt 300000
+          test "$(wc -c < build/jyutping/jyut6ping3.words.dict.yaml)" -gt 2000000
+          python3 scripts/build_jyutping.py
+
+      - name: Decode and validate release keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${MYIME_KEYSTORE_BASE64:?Missing GitHub Secret MYIME_KEYSTORE_BASE64}"
+          : "${MYIME_KEYSTORE_PASSWORD:?Missing GitHub Secret MYIME_KEYSTORE_PASSWORD}"
+          : "${MYIME_KEY_ALIAS:?Missing GitHub Secret MYIME_KEY_ALIAS}"
+          : "${MYIME_KEY_PASSWORD:?Missing GitHub Secret MYIME_KEY_PASSWORD}"
+          keystore="$RUNNER_TEMP/myime-release.jks"
+          printf '%s' "$MYIME_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          test -s "$keystore"
+          keytool -list -keystore "$keystore" -storepass "$MYIME_KEYSTORE_PASSWORD" -alias "$MYIME_KEY_ALIAS" >/dev/null
+          echo "MYIME_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+
+      - name: Regenerate expanded offline dictionaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -v
+          python3 gen_pinyin.py --dict-dir build/rime-ice
+          mkdir -p build/rime-wubi
+          wubi_ref="3c3ae84262477f41dadb20aff6bc2b39fa3b38de"
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/rime/rime-wubi/$wubi_ref/wubi86.dict.yaml" \
+            -o build/rime-wubi/wubi86.dict.yaml
+          test "$(wc -c < build/rime-wubi/wubi86.dict.yaml)" -gt 1000000
+          python3 gen_wubi.py build/rime-wubi/wubi86.dict.yaml
+          python3 gen_stroke.py
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/mandel59/babelstone-ids/6d0989b007bdfa566a864419448b125799ef5f9f/IDS.TXT" \
+            -o build/IDS.TXT
+          test "$(wc -c < build/IDS.TXT)" -gt 2000000
+          python3 gen_u_mode.py build/IDS.TXT
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Run regression tests
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build signed release APK
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          gradle assembleRelease --no-daemon --stacktrace \
+            -PversionName="$VERSION_NAME" \
+            -PversionCode="$VERSION_CODE"
+
+      - name: Verify package, version and APK signature
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/release/app-release.apk"
+          test -s "$apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$aapt" dump badging "$apk" | tee "$RUNNER_TEMP/apk-badging.txt"
+          grep -q "package: name='com.ztesfyfi.ime'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -q "versionCode='$VERSION_CODE'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -q "versionName='$VERSION_NAME'" "$RUNNER_TEMP/apk-badging.txt"
+          "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
+          grep -q "Signer #1 certificate SHA-256 digest" "$RUNNER_TEMP/apk-signature.txt"
+          mkdir -p dist
+          output="MyIME-$VERSION_NAME.apk"
+          cp "$apk" "dist/$output"
+          (cd dist && sha256sum "$output" > "$output.sha256")
+          printf 'package=com.ztesfyfi.ime\nversionName=%s\nversionCode=%s\n' "$VERSION_NAME" "$VERSION_CODE" > dist/build-info.txt
+          cp "$RUNNER_TEMP/apk-signature.txt" dist/signature-info.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: MyIME ${{ steps.version.outputs.version_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.apk
+            dist/*.sha256
+            dist/build-info.txt
+            dist/signature-info.txt

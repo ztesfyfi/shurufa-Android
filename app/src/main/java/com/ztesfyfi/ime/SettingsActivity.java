@@ -1,15 +1,21 @@
 package com.ztesfyfi.ime;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -22,15 +28,30 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 /** 简洁设置中心：输入、外观与 Cloudflare 同步。 */
 public class SettingsActivity extends Activity {
     private static final int REQ_SKIN = 1001;
+    private static final int REQ_IMPORT_WORDS = 1002;
+    private static final int REQ_EXPORT_WORDS = 1003;
+    private static final int REQ_EXPORT_MISSING = 1004;
+    private static final String MISSING_CHARS_KEY = "missing_char_feedback";
+    private static final int MAX_IMPORT_BYTES = 8 * 1024 * 1024;
     private static final int ACCENT = Color.rgb(45, 105, 220);
     private static final int TEXT = Color.rgb(32, 35, 40);
     private static final int MUTED = Color.rgb(112, 118, 128);
@@ -39,6 +60,10 @@ public class SettingsActivity extends Activity {
     private TextView skinStatus;
     private TextView syncStatus;
     private Button syncButton;
+    private TextView userWordStatus;
+    private Button clearUserWordsButton;
+    private final java.util.List<LinearLayout> settingsPageViews = new java.util.ArrayList<>();
+    private final java.util.List<TextView> settingsTabViews = new java.util.ArrayList<>();
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -64,8 +89,38 @@ public class SettingsActivity extends Activity {
         subtitle.setPadding(0, dp(4), 0, dp(18));
         page.addView(subtitle);
 
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setBackgroundColor(Color.WHITE);
+        tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
+        page.addView(tabs, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+        LinearLayout pages = new LinearLayout(this);
+        pages.setOrientation(LinearLayout.VERTICAL);
+        page.addView(pages);
+        String[] sectionNames = {"输入", "词库", "外观", "同步"};
+        for (int i = 0; i < sectionNames.length; i++) {
+            final int index = i;
+            TextView tab = text(sectionNames[i], 14, MUTED, true);
+            tab.setGravity(android.view.Gravity.CENTER);
+            tab.setOnClickListener(v -> selectSettingsPage(index));
+            tabs.addView(tab, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.MATCH_PARENT, 1));
+            settingsTabViews.add(tab);
+            LinearLayout section = new LinearLayout(this);
+            section.setOrientation(LinearLayout.VERTICAL);
+            section.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
+            pages.addView(section);
+            settingsPageViews.add(section);
+        }
+
+        LinearLayout inputPage = settingsPageViews.get(0);
+        LinearLayout dataPage = settingsPageViews.get(1);
+        LinearLayout appearancePage = settingsPageViews.get(2);
+        LinearLayout syncPage = settingsPageViews.get(3);
+
         // 输入设置
-        LinearLayout inputCard = card(page, "输入设置");
+        LinearLayout inputCard = card(inputPage, "输入设置");
         imeStatus = text("", 13, MUTED, false);
         imeStatus.setPadding(0, 0, 0, dp(10));
         inputCard.addView(imeStatus);
@@ -76,13 +131,15 @@ public class SettingsActivity extends Activity {
                 {"拼音 26 键", "pinyin"},
                 {"拼音 9 键", "pinyin9"},
                 {"双拼", "shuangpin"},
+                {"U 拆字", "u"},
                 {"86 五笔", "wubi"},
                 {"笔画", "stroke"},
                 {"英文 26 键", "english"},
                 {"英文 9 键", "english9"},
                 {"粤拼", "jyutping"}
         };
-        String savedMode = prefs.getString("default_mode", "stroke");
+        String savedMode = prefs.getBoolean("default_english_mode", false)
+                ? "english" : prefs.getString("default_mode", "stroke");
         int checkedId = -1;
         for (int i = 0; i < modeOptions.length; i++) {
             RadioButton option = new RadioButton(this);
@@ -97,10 +154,58 @@ public class SettingsActivity extends Activity {
         modes.setOnCheckedChangeListener((group, id) -> {
             int index = id - 100;
             if (index >= 0 && index < modeOptions.length) {
-                prefs.edit().putString("default_mode", modeOptions[index][1]).apply();
+                String selectedMode = modeOptions[index][1];
+                prefs.edit().putString("default_mode", selectedMode)
+                        .putBoolean("default_english_mode", "english".equals(selectedMode))
+                        .apply();
             }
         });
         inputCard.addView(modes);
+
+        CheckBox showRare = new CheckBox(this);
+        showRare.setText("显示生僻字（关闭时同音候选只显示常用字）");
+        showRare.setTextColor(TEXT);
+        showRare.setChecked(prefs.getBoolean("show_rare_chars", false));
+        showRare.setPadding(0, dp(8), 0, dp(8));
+        showRare.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean("show_rare_chars", checked).apply());
+        inputCard.addView(showRare);
+
+        LinearLayout feedbackCard = card(inputPage, "按键反馈");
+        CheckBox keyVibrate = new CheckBox(this);
+        keyVibrate.setText("按键振动");
+        keyVibrate.setTextColor(TEXT);
+        keyVibrate.setChecked(prefs.getBoolean("key_vibrate_enabled", false));
+        keyVibrate.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean("key_vibrate_enabled", checked).apply());
+        feedbackCard.addView(keyVibrate);
+        CheckBox keySound = new CheckBox(this);
+        keySound.setText("按键音");
+        keySound.setTextColor(TEXT);
+        keySound.setChecked(prefs.getBoolean("key_sound_enabled", false));
+        keySound.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean("key_sound_enabled", checked).apply());
+        feedbackCard.addView(keySound);
+        feedbackCard.addView(text("振动强度", 13, MUTED, false));
+        TextView feedbackLevel = text("", 13, TEXT, true);
+        SeekBar intensity = new SeekBar(this);
+        intensity.setMax(2);
+        intensity.setProgress(Math.max(0, Math.min(2,
+                prefs.getInt("key_feedback_level", 2) - 1)));
+        String[] intensityNames = {"轻", "中", "强"};
+        feedbackLevel.setText(intensityNames[intensity.getProgress()]);
+        intensity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                feedbackLevel.setText(intensityNames[progress]);
+                if (fromUser) prefs.edit().putInt("key_feedback_level", progress + 1).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        feedbackCard.addView(feedbackLevel);
+        feedbackCard.addView(intensity, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+        feedbackCard.addView(text("按键音和振动默认关闭；强度仅影响振动。", 12, MUTED, false));
 
         addButton(inputCard, "启用输入法", v ->
                 startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
@@ -110,40 +215,77 @@ public class SettingsActivity extends Activity {
         });
 
         // 词库和个人数据
-        LinearLayout dataCard = card(page, "个人词库");
+        LinearLayout dataCard = card(dataPage, "个人词库");
         int phraseCount = countLines(prefs.getString("phrases", ""));
         int wordCount = countLines(prefs.getString("user_words", ""));
         dataCard.addView(text("常用语  " + phraseCount + " 条", 14, TEXT, false));
-        TextView words = text("自造词  " + wordCount + " 条", 14, TEXT, false);
-        words.setPadding(0, dp(10), 0, dp(10));
-        dataCard.addView(words);
-        Button clearWords = addButton(dataCard, "清空自造词", v -> {
+        userWordStatus = text("自造词  " + wordCount + " 条", 14, TEXT, false);
+        userWordStatus.setPadding(0, dp(10), 0, dp(10));
+        dataCard.addView(userWordStatus);
+        clearUserWordsButton = addButton(dataCard, "清空自造词", v -> {
             prefs.edit().putString("user_words", "").apply();
-            words.setText("自造词  0 条");
+            SyncClient.reloadNeeded = true;
+            userWordStatus.setText("自造词  0 条");
             v.setEnabled(false);
             Toast.makeText(this, "自造词已清空", Toast.LENGTH_SHORT).show();
         });
-        clearWords.setEnabled(wordCount > 0);
+        clearUserWordsButton.setEnabled(wordCount > 0);
+        addButton(dataCard, "导入词库（TXT / TSV / Rime YAML）", v -> pickUserDictionaryFile());
+        addButton(dataCard, "手动添加单字 / 词（拼音）", v -> showManualUserWordDialog());
+        addButton(dataCard, "查看 / 删除自造词", v -> showUserWordManager());
+        addButton(dataCard, "反馈打不出的字（仅本机收集）", v -> showMissingCharacterDialog());
+        addButton(dataCard, "导出缺失字列表", v -> createMissingCharactersExport());
+        addButton(dataCard, "导出用户词库（TSV，含拼音和权重）", v -> createUserDictionaryExport());
 
         // 外观
-        LinearLayout appearanceCard = card(page, "外观");
+        LinearLayout appearanceCard = card(appearancePage, "外观");
         skinStatus = text("", 14, MUTED, false);
         appearanceCard.addView(skinStatus);
+        CheckBox followDark = new CheckBox(this);
+        followDark.setText("皮肤跟随系统深色模式");
+        followDark.setTextColor(TEXT);
+        followDark.setChecked(prefs.getBoolean("follow_system_dark", true));
+        followDark.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean("follow_system_dark", checked).apply());
+        appearanceCard.addView(followDark);
+        appearanceCard.addView(text("开启后，系统进入深色模式时自动使用护眼深色键盘配色；关闭则始终使用皮肤原色。",
+                12, MUTED, false));
         addButton(appearanceCard, "导入皮肤包（.ssf / .zip）", v -> pickSkinFile());
 
         // Cloudflare
-        LinearLayout cloudCard = card(page, "Cloudflare 同步");
+        LinearLayout cloudCard = card(syncPage, "Cloudflare 同步");
         TextView cloudHint = text("将个人词频、常用语和自造词同步到自己的 Cloudflare。", 13, MUTED, false);
         cloudHint.setPadding(0, 0, 0, dp(10));
         cloudCard.addView(cloudHint);
 
         EditText url = edit(cloudCard, prefs.getString("cf_url", ""), "Worker 地址（https://…）", false);
-        EditText token = edit(cloudCard, prefs.getString("cf_token", ""), "同步 Token（可留空）", true);
+        EditText token = edit(cloudCard, prefs.getString("cf_token", ""), "SYNC_TOKEN（至少 32 个字符）", true);
+        TextView tokenWarning = text("", 12, Color.rgb(190, 55, 55), false);
+        tokenWarning.setPadding(0, 0, 0, dp(10));
+        cloudCard.addView(tokenWarning);
+        Runnable refreshTokenWarning = () -> {
+            String value = token.getText().toString().trim();
+            if (value.length() < 32) {
+                tokenWarning.setText("安全警告：未配置至少 32 个字符的 Token 时，云同步将不可用。请先在 Cloudflare Worker 设置 SYNC_TOKEN Secret。");
+                tokenWarning.setTextColor(Color.rgb(190, 55, 55));
+            } else {
+                tokenWarning.setText("Token 长度符合要求。请确保它与 Cloudflare Worker 的 SYNC_TOKEN Secret 完全一致，并仅通过 HTTPS 同步。");
+                tokenWarning.setTextColor(ACCENT);
+            }
+        };
+        refreshTokenWarning.run();
+        token.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                refreshTokenWarning.run();
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
 
         CheckBox autoSync = new CheckBox(this);
         autoSync.setText("后台自动同步");
         autoSync.setTextColor(TEXT);
-        autoSync.setChecked(SyncScheduler.autoEnabled(prefs));
+        autoSync.setChecked(SyncScheduler.autoEnabled(prefs) && SyncClient.isConfigured(prefs));
         cloudCard.addView(autoSync);
 
         Spinner interval = new Spinner(this);
@@ -161,6 +303,11 @@ public class SettingsActivity extends Activity {
         cloudCard.addView(interval);
 
         autoSync.setOnCheckedChangeListener((button, checked) -> {
+            if (checked && !validSyncConfig(url.getText().toString(), token.getText().toString())) {
+                autoSync.setChecked(false);
+                Toast.makeText(this, "请先填写 HTTPS Worker 地址和至少 32 个字符的 Token", Toast.LENGTH_LONG).show();
+                return;
+            }
             prefs.edit().putBoolean(SyncScheduler.PREF_AUTO, checked).apply();
             interval.setEnabled(checked);
             SyncScheduler.apply(this);
@@ -183,7 +330,7 @@ public class SettingsActivity extends Activity {
 
         addButton(cloudCard, "保存同步设置", v -> saveSync(url, token));
         syncButton = addButton(cloudCard, "立即同步", v -> {
-            saveSync(url, token);
+            if (!saveSync(url, token)) return;
             syncButton.setEnabled(false);
             syncButton.setText("同步中…");
             syncStatus.setText("正在连接 Cloudflare…");
@@ -196,18 +343,24 @@ public class SettingsActivity extends Activity {
             });
         });
 
+        LinearLayout toolbarCard = card(inputPage, "键盘工具栏");
+        toolbarCard.addView(text("可调整图标顺序并隐藏不常用入口；「收起」始终保留。", 13, MUTED, false));
+        addButton(toolbarCard, "自定义工具栏", v -> showToolbarCustomization());
+
         TextView footer = text("MyIME  ·  无广告 · 个人数据由你管理", 12, MUTED, false);
         footer.setGravity(android.view.Gravity.CENTER);
         footer.setPadding(0, dp(18), 0, 0);
         page.addView(footer);
 
         setContentView(scroll);
+        selectSettingsPage(0);
         SyncScheduler.apply(this);
         refreshImeStatus();
         refreshSkinStatus();
 
         if (getIntent() != null && getIntent().getBooleanExtra("import_skin", false)
                 && state == null) {
+            selectSettingsPage(2);
             scroll.postDelayed(this::pickSkinFile, 250);
         }
     }
@@ -218,6 +371,19 @@ public class SettingsActivity extends Activity {
         refreshImeStatus();
         refreshSkinStatus();
         if (syncStatus != null) syncStatus.setText(SyncClient.lastSyncText(prefs));
+    }
+
+    private void selectSettingsPage(int selected) {
+        for (int i = 0; i < settingsPageViews.size(); i++) {
+            boolean active = i == selected;
+            settingsPageViews.get(i).setVisibility(active ? View.VISIBLE : View.GONE);
+            TextView tab = settingsTabViews.get(i);
+            tab.setTextColor(active ? ACCENT : MUTED);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(active ? Color.rgb(235, 242, 255) : Color.TRANSPARENT);
+            bg.setCornerRadius(dp(10));
+            tab.setBackground(bg);
+        }
     }
 
     private LinearLayout card(LinearLayout page, String heading) {
@@ -280,11 +446,96 @@ public class SettingsActivity extends Activity {
         return e;
     }
 
-    private void saveSync(EditText url, EditText token) {
-        prefs.edit().putString("cf_url", url.getText().toString().trim())
-                .putString("cf_token", token.getText().toString().trim()).apply();
+    private boolean validSyncConfig(String rawUrl, String rawToken) {
+        String address = rawUrl == null ? "" : rawUrl.trim();
+        String secret = rawToken == null ? "" : rawToken.trim();
+        if (address.isEmpty() && secret.isEmpty()) return true; // 允许清空并停用同步
+        return address.startsWith("https://") && secret.length() >= 32;
+    }
+
+    private boolean saveSync(EditText url, EditText token) {
+        String address = url.getText().toString().trim();
+        String secret = token.getText().toString().trim();
+        if (!validSyncConfig(address, secret)) {
+            Toast.makeText(this, "保存失败：必须填写 HTTPS Worker 地址和至少 32 个字符的 SYNC_TOKEN", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        prefs.edit().putString("cf_url", address)
+                .putString("cf_token", secret).apply();
         SyncScheduler.apply(this);
         Toast.makeText(this, "同步设置已保存", Toast.LENGTH_SHORT).show();
+        return true;
+    }
+
+    private void showToolbarCustomization() {
+        final String[] ids = {"more", "clip", "emoji", "symbols", "mode", "collapse"};
+        final String[] labels = {"更多", "剪贴板", "表情", "符号", "输入方式", "收起"};
+        final java.util.ArrayList<String> order = new java.util.ArrayList<>();
+        String saved = prefs.getString("toolbar_order", "more,clip,emoji,symbols,mode,collapse");
+        for (String id : saved.split(",")) if (java.util.Arrays.asList(ids).contains(id) && !order.contains(id)) order.add(id);
+        for (String id : ids) if (!order.contains(id)) order.add(id);
+        final java.util.HashSet<String> hidden = new java.util.HashSet<>();
+        for (String id : prefs.getString("toolbar_hidden", "").split(",")) if (!id.isEmpty()) hidden.add(id);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(18), dp(8), dp(18), dp(4));
+        final java.util.HashMap<String, CheckBox> checks = new java.util.HashMap<>();
+        final Runnable[] render = new Runnable[1];
+        render[0] = () -> {
+            list.removeAllViews();
+            for (int i = 0; i < order.size(); i++) {
+                final String id = order.get(i);
+                final int index = i;
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                CheckBox check = new CheckBox(this);
+                check.setText(labels[java.util.Arrays.asList(ids).indexOf(id)]);
+                check.setTextColor(TEXT);
+                check.setChecked(!hidden.contains(id));
+                check.setEnabled(!"collapse".equals(id));
+                check.setOnCheckedChangeListener((button, checked) -> {
+                    if (checked) hidden.remove(id);
+                    else if (!"collapse".equals(id)) hidden.add(id);
+                });
+                checks.put(id, check);
+                row.addView(check, new LinearLayout.LayoutParams(0, dp(48), 1));
+                TextView up = text("↑", 18, TEXT, true);
+                up.setGravity(android.view.Gravity.CENTER);
+                up.setPadding(dp(12), dp(8), dp(12), dp(8));
+                up.setOnClickListener(v -> {
+                    if (index > 0) { java.util.Collections.swap(order, index, index - 1); render[0].run(); }
+                });
+                TextView down = text("↓", 18, TEXT, true);
+                down.setGravity(android.view.Gravity.CENTER);
+                down.setPadding(dp(12), dp(8), dp(12), dp(8));
+                down.setOnClickListener(v -> {
+                    if (index + 1 < order.size()) { java.util.Collections.swap(order, index, index + 1); render[0].run(); }
+                });
+                row.addView(up);
+                row.addView(down);
+                list.addView(row);
+            }
+        };
+        render[0].run();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("自定义工具栏")
+                .setMessage("勾选显示，使用上下箭头调整顺序。")
+                .setView(list)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            java.util.ArrayList<String> hiddenIds = new java.util.ArrayList<>();
+            for (String id : ids) {
+                CheckBox check = checks.get(id);
+                if (check != null && !check.isChecked() && !"collapse".equals(id)) hiddenIds.add(id);
+            }
+            prefs.edit().putString("toolbar_order", android.text.TextUtils.join(",", order))
+                    .putString("toolbar_hidden", android.text.TextUtils.join(",", hiddenIds)).apply();
+            Toast.makeText(this, "工具栏已更新，下次弹出键盘生效", Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        }));
+        dialog.show();
     }
 
     private void refreshImeStatus() {
@@ -329,16 +580,355 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_SKIN || resultCode != RESULT_OK || data == null
-                || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (requestCode == REQ_IMPORT_WORDS) {
+            importUserDictionary(data.getData());
+            return;
+        }
+        if (requestCode == REQ_EXPORT_WORDS) {
+            exportUserDictionary(data.getData());
+            return;
+        }
+        if (requestCode == REQ_EXPORT_MISSING) {
+            exportMissingCharacters(data.getData());
+            return;
+        }
+        if (requestCode != REQ_SKIN) return;
         try {
             Skin skin = SogouSkin.importFrom(this, data.getData());
             SkinStore.saveCustom(this, skin);
-            prefs.edit().putString("skin_id", skin.id).apply();
-            Toast.makeText(this, "已导入并切换：" + skin.name, Toast.LENGTH_LONG).show();
             refreshSkinStatus();
+            showImportedSkinPreview(skin);
         } catch (Throwable e) {
-            Toast.makeText(this, "导入失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+            String reason = e.getMessage();
+            if (reason == null || reason.trim().isEmpty()) {
+                reason = "文件格式不受支持、内容损坏或缺少必要的皮肤配置。";
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("皮肤导入失败")
+                    .setMessage(reason)
+                    .setPositiveButton("知道了", null)
+                    .show();
+        }
+    }
+
+    private void showImportedSkinPreview(Skin skin) {
+        String[] colors = skin.colors();
+        LinearLayout preview = new LinearLayout(this);
+        preview.setOrientation(LinearLayout.VERTICAL);
+        preview.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+        LinearLayout swatches = new LinearLayout(this);
+        swatches.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < Math.min(5, colors.length); i++) {
+            View swatch = new View(this);
+            GradientDrawable color = new GradientDrawable();
+            try {
+                color.setColor(Color.parseColor(colors[i]));
+            } catch (IllegalArgumentException ignored) {
+                color.setColor(Color.LTGRAY);
+            }
+            color.setCornerRadius(dp(8));
+            swatch.setBackground(color);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            swatches.addView(swatch, lp);
+        }
+        preview.addView(swatches);
+
+        TextView sample = text("中文输入  abc  123", 18, TEXT, true);
+        sample.setGravity(android.view.Gravity.CENTER);
+        sample.setPadding(dp(10), dp(14), dp(10), dp(14));
+        GradientDrawable sampleBg = new GradientDrawable();
+        try {
+            sampleBg.setColor(Color.parseColor(colors[1]));
+            sample.setTextColor(Color.parseColor(colors[4]));
+            sampleBg.setStroke(dp(1), Color.parseColor(colors[3]));
+        } catch (RuntimeException ignored) {
+            sampleBg.setColor(Color.WHITE);
+            sample.setTextColor(TEXT);
+        }
+        sampleBg.setCornerRadius(dp(10));
+        sample.setBackground(sampleBg);
+        LinearLayout.LayoutParams sampleLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sampleLp.topMargin = dp(12);
+        preview.addView(sample, sampleLp);
+
+        TextView hint = text("皮肤已保存到本机。确认后立即设为当前皮肤；取消则保留在皮肤列表中。",
+                13, MUTED, false);
+        hint.setPadding(0, dp(10), 0, 0);
+        preview.addView(hint);
+
+        new AlertDialog.Builder(this)
+                .setTitle("皮肤预览 · " + skin.name)
+                .setView(preview)
+                .setNegativeButton("稍后应用", null)
+                .setPositiveButton("立即应用", (dialog, which) -> {
+                    prefs.edit().putString("skin_id", skin.id).apply();
+                    refreshSkinStatus();
+                    Toast.makeText(this, "已应用皮肤：" + skin.name, Toast.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
+    private void showManualUserWordDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText pinyin = new EditText(this);
+        pinyin.setSingleLine(true);
+        pinyin.setHint("拼音，例如：zhong qing");
+        form.addView(pinyin);
+        EditText word = new EditText(this);
+        word.setSingleLine(true);
+        word.setHint("汉字或词，例如：重庆");
+        form.addView(word);
+        new AlertDialog.Builder(this)
+                .setTitle("手动添加词条")
+                .setMessage("为多音字明确指定读音，保存后可立即用于拼音输入。")
+                .setView(form)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("添加", (dialog, which) -> {
+                    String code = UserDictionary.normalizePinyin(pinyin.getText().toString());
+                    String value = word.getText().toString().trim();
+                    if (code.isEmpty() || value.isEmpty()) {
+                        Toast.makeText(this, "请填写有效拼音和汉字", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    LinkedHashMap<String, UserDictionary.Entry> merged =
+                            UserDictionary.parse(prefs.getString("user_words", ""), null);
+                    if (!merged.containsKey(value) && merged.size() >= UserDictionary.MAX_ENTRIES) {
+                        Toast.makeText(this, "个人词库已满，请先导出或清理旧词", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    merged.put(value, new UserDictionary.Entry(code, value, UserDictionary.DEFAULT_WEIGHT));
+                    prefs.edit().putString("user_words", UserDictionary.serialize(merged.values())).apply();
+                    SyncClient.reloadNeeded = true;
+                    userWordStatus.setText("自造词  " + merged.size() + " 条");
+                    clearUserWordsButton.setEnabled(true);
+                    Toast.makeText(this, "已添加：" + value, Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void showUserWordManager() {
+        LinkedHashMap<String, UserDictionary.Entry> entries =
+                UserDictionary.parse(prefs.getString("user_words", ""), null);
+        if (entries.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("自造词管理")
+                    .setMessage("目前没有自造词。可通过逐字输入自动学习，或手动添加词条。")
+                    .setPositiveButton("知道了", null).show();
+            return;
+        }
+        String[] words = entries.keySet().toArray(new String[0]);
+        String[] labels = new String[words.length];
+        for (int i = 0; i < words.length; i++) {
+            UserDictionary.Entry entry = entries.get(words[i]);
+            labels[i] = words[i] + "   ·   " + entry.pinyin;
+        }
+        new AlertDialog.Builder(this).setTitle("自造词（" + words.length + "）")
+                .setItems(labels, (dialog, which) -> {
+                    String selected = words[which];
+                    new AlertDialog.Builder(this).setTitle("删除自造词")
+                            .setMessage("确定删除「" + selected + "」？")
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("删除", (confirm, choice) -> {
+                                LinkedHashMap<String, UserDictionary.Entry> latest =
+                                        UserDictionary.parse(prefs.getString("user_words", ""), null);
+                                latest.remove(selected);
+                                prefs.edit().putString("user_words",
+                                        UserDictionary.serialize(latest.values())).apply();
+                                SyncClient.reloadNeeded = true;
+                                userWordStatus.setText("自造词  " + latest.size() + " 条");
+                                clearUserWordsButton.setEnabled(!latest.isEmpty());
+                                Toast.makeText(this, "已删除：" + selected, Toast.LENGTH_SHORT).show();
+                            }).show();
+                }).setPositiveButton("关闭", null).show();
+    }
+
+    private void showMissingCharacterDialog() {
+        EditText input = new EditText(this);
+        input.setMinLines(3);
+        input.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        input.setHint("把打不出的汉字粘贴到这里，可一次输入多个");
+        new AlertDialog.Builder(this)
+                .setTitle("反馈打不出的字")
+                .setMessage("内容只保存在本机，不会自动上传。可稍后导出 TXT 发给开发者。")
+                .setView(input)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", (dialog, which) -> {
+                    java.util.LinkedHashSet<String> chars = new java.util.LinkedHashSet<>();
+                    String old = prefs.getString(MISSING_CHARS_KEY, "");
+                    for (String line : old.split("\\r?\\n")) {
+                        if (!line.trim().isEmpty()) chars.add(line.trim());
+                    }
+                    String value = input.getText().toString();
+                    for (int i = 0; i < value.length();) {
+                        int cp = value.codePointAt(i);
+                        if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN) {
+                            chars.add(new String(Character.toChars(cp)));
+                        }
+                        i += Character.charCount(cp);
+                    }
+                    StringBuilder saved = new StringBuilder();
+                    for (String ch : chars) saved.append(ch).append('\n');
+                    prefs.edit().putString(MISSING_CHARS_KEY, saved.toString()).apply();
+                    Toast.makeText(this, "已在本机收集 " + chars.size() + " 个字", Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void createMissingCharactersExport() {
+        String content = prefs.getString(MISSING_CHARS_KEY, "");
+        if (content.trim().isEmpty()) {
+            Toast.makeText(this, "还没有收集缺失字", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TITLE, "MyIME-missing-characters.txt");
+        try {
+            startActivityForResult(intent, REQ_EXPORT_MISSING);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法创建导出文件：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void exportMissingCharacters(Uri uri) {
+        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+            if (out == null) throw new IllegalStateException("无法写入目标文件");
+            out.write(prefs.getString(MISSING_CHARS_KEY, "").getBytes(StandardCharsets.UTF_8));
+            Toast.makeText(this, "缺失字列表已导出", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "导出失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void pickUserDictionaryFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"text/plain", "text/tab-separated-values", "text/yaml", "application/yaml", "application/x-yaml", "text/*", "application/octet-stream"});
+        try {
+            startActivityForResult(intent, REQ_IMPORT_WORDS);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法打开文件选择器：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void createUserDictionaryExport() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/tab-separated-values");
+        intent.putExtra(Intent.EXTRA_TITLE, "MyIME-user-dictionary.tsv");
+        try {
+            startActivityForResult(intent, REQ_EXPORT_WORDS);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法创建导出文件：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void importUserDictionary(Uri uri) {
+        Toast.makeText(this, "正在读取并合并词库…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                String incoming = readText(uri);
+                // Build a lightweight single-character reverse index instead of loading
+                // the entire 230k-entry Dictionary a second time from Settings.
+                UserDictionary.PinyinResolver resolver = loadUserWordPinyinResolver();
+                LinkedHashMap<String, UserDictionary.Entry> merged =
+                        UserDictionary.parse(prefs.getString("user_words", ""), resolver);
+                LinkedHashMap<String, UserDictionary.Entry> imported =
+                        UserDictionary.parse(incoming, resolver);
+                int processed = 0;
+                for (UserDictionary.Entry entry : imported.values()) {
+                    if (merged.containsKey(entry.word)
+                            || merged.size() < UserDictionary.MAX_ENTRIES) {
+                        merged.put(entry.word, entry);
+                        processed++;
+                    }
+                }
+                int processedCount = processed;
+                String saved = UserDictionary.serialize(merged.values());
+                prefs.edit().putString("user_words", saved).apply();
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    SyncClient.reloadNeeded = true;
+                    userWordStatus.setText("自造词  " + merged.size() + " 条");
+                    clearUserWordsButton.setEnabled(!merged.isEmpty());
+                    Toast.makeText(this, "导入完成：处理 " + processedCount
+                            + " 条（含更新），当前共 " + merged.size()
+                            + " 条；超出上限或无法补音的条目未导入", Toast.LENGTH_LONG).show();
+                });
+            } catch (Throwable e) {
+                new Handler(Looper.getMainLooper()).post(() ->
+                        Toast.makeText(this, "导入失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }, "myime-user-dict-import").start();
+    }
+
+    private UserDictionary.PinyinResolver loadUserWordPinyinResolver() throws Exception {
+        Map<Integer, String> codes = new HashMap<>();
+        Map<Integer, Integer> weights = new HashMap<>();
+        try (InputStream in = getAssets().open("pinyin_words.tsv");
+             BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), 32768)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int first = line.indexOf('\t');
+                if (first <= 0) continue;
+                int second = line.indexOf('\t', first + 1);
+                if (second <= first + 1) continue;
+                String word = line.substring(first + 1, second);
+                if (word.codePointCount(0, word.length()) != 1) continue;
+                int cp = word.codePointAt(0);
+                String code = UserDictionary.normalizePinyin(line.substring(0, first));
+                if (code.isEmpty()) continue;
+                int weight = 1;
+                try {
+                    weight = Integer.parseInt(line.substring(second + 1).trim());
+                } catch (NumberFormatException ignored) { }
+                Integer old = weights.get(cp);
+                if (old == null || weight > old) {
+                    weights.put(cp, weight);
+                    codes.put(cp, code);
+                }
+            }
+        }
+        return codes::get;
+    }
+
+    private void exportUserDictionary(Uri uri) {
+        try {
+            LinkedHashMap<String, UserDictionary.Entry> entries =
+                    UserDictionary.parse(prefs.getString("user_words", ""), null);
+            byte[] bytes = UserDictionary.serialize(entries.values()).getBytes(StandardCharsets.UTF_8);
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
+                if (out == null) throw new IllegalStateException("无法写入所选文件");
+                out.write(bytes);
+                out.flush();
+            }
+            Toast.makeText(this, "已导出 " + entries.size() + " 条用户词库（含拼音和权重）",
+                    Toast.LENGTH_LONG).show();
+        } catch (Throwable e) {
+            Toast.makeText(this, "导出失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String readText(Uri uri) throws Exception {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            if (in == null) throw new IllegalStateException("无法读取所选文件");
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                total += n;
+                if (total > MAX_IMPORT_BYTES) {
+                    throw new IllegalArgumentException("词库文件超过 8 MB，请拆分后再导入");
+                }
+                out.write(buffer, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
     }
 
