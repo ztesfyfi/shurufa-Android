@@ -2372,7 +2372,7 @@ public class MyImeService extends InputMethodService {
         if (phrases.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText(allPhrases.isEmpty()
-                    ? "还没有常用语。\\n同一段话打满 3 次会自动收进来，\\n按使用次数排序、最多留 200 条；\\n也可以先在输入框里打好，再点右上角「＋存当前」。"
+                    ? "还没有常用语。\n同一段话打满 3 次会自动收进来，\n按使用次数排序、最多留 200 条；\n也可以先在输入框里打好，再点右上角「＋存当前」。"
                     : "没有找到匹配的常用语，试试其他关键词。");
             empty.setTextColor(cText);
             empty.setTextSize(13);
@@ -2478,14 +2478,14 @@ public class MyImeService extends InputMethodService {
     private void loadPinnedPhrases() {
         pinnedPhrases.clear();
         String raw = prefs.getString("pinned_phrases", "");
-        for (String phrase : raw.split("\\n")) {
+        for (String phrase : raw.split("\n")) {
             if (!phrase.isEmpty()) pinnedPhrases.add(phrase);
         }
     }
 
     private void savePinnedPhrases() {
         prefs.edit().putString("pinned_phrases",
-                android.text.TextUtils.join("\\n", pinnedPhrases)).apply();
+                android.text.TextUtils.join("\n", pinnedPhrases)).apply();
     }
 
     private List<String> loadPhrases() {
@@ -4043,7 +4043,7 @@ public class MyImeService extends InputMethodService {
     private void loadClipHistory() {
         clipHistory.clear();
         clipPinned.clear();
-        for (String value : prefs.getString("clip_pinned", "").split("\\n")) {
+        for (String value : prefs.getString("clip_pinned", "").split("\n")) {
             if (!value.isEmpty()) clipPinned.add(value);
         }
         String raw = prefs.getString(CLIP_KEY, "");
