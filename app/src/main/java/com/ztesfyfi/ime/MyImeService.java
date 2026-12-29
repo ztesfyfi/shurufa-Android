@@ -2166,6 +2166,23 @@ public class MyImeService extends InputMethodService {
                         LinearLayout.LayoutParams.WRAP_CONTENT, 1));
                 tv.setContentDescription((clipPinned.contains(value) ? "已置顶，" : "") + value);
                 tv.setOnClickListener(v -> commitPlain(value));
+                final float[] clipDownX = {0f};
+                tv.setOnTouchListener((view, event) -> {
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        clipDownX[0] = event.getX();
+                    } else if (event.getAction() == MotionEvent.ACTION_UP
+                            && clipDownX[0] - event.getX() > dp(72)) {
+                        clipHistory.remove(value);
+                        clipPinned.remove(value);
+                        prefs.edit().putString("clip_pinned",
+                                android.text.TextUtils.join("\n", clipPinned)).apply();
+                        saveClipHistory();
+                        buildKeyboard();
+                        updateCandidates();
+                        return true;
+                    }
+                    return false;
+                });
                 tv.setOnLongClickListener(v -> {
                     boolean pinned = clipPinned.contains(value);
                     String pinAction = pinned ? "取消置顶" : "置顶";
