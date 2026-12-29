@@ -7,6 +7,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -107,6 +111,11 @@ public class MyImeService extends InputMethodService {
     private volatile boolean dictFailed = false;
     /** 防止失败重试或服务生命周期回调重复启动多个词库加载线程。 */
     private volatile boolean dictLoading = false;
+    private ToneGenerator keyToneGenerator;
+    private static final String KEY_KEY_SOUND = "key_sound_enabled";
+    private static final String KEY_KEY_VIBRATE = "key_vibrate_enabled";
+    private static final String KEY_KEY_FEEDBACK_LEVEL = "key_feedback_level";
+    private static final String KEY_FOLLOW_SYSTEM_DARK = "follow_system_dark";
 
     private SharedPreferences prefs;
     private String mode;
@@ -1100,6 +1109,7 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (prefs != null) applySkin();
         if (rootView != null && keyboardArea != null) {
             buildKeyboard();
             updateCandidates();
@@ -1107,6 +1117,15 @@ public class MyImeService extends InputMethodService {
             applyOneHandLayout();
             if (Build.VERSION.SDK_INT >= 20) rootView.requestApplyInsets();
         }
+    }
+
+    @Override
+    public void onDestroy() {
+        if (keyToneGenerator != null) {
+            try { keyToneGenerator.release(); } catch (RuntimeException ignored) {}
+            keyToneGenerator = null;
+        }
+        super.onDestroy();
     }
 
     @Override
@@ -1368,6 +1387,18 @@ public class MyImeService extends InputMethodService {
         cStroke = Color.parseColor(c[3]);
         cText = Color.parseColor(c[4]);
         cAccent = Color.parseColor(c[5]);
+        boolean followDark = prefs != null
+                && prefs.getBoolean(KEY_FOLLOW_SYSTEM_DARK, true);
+        boolean systemDark = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        if (followDark && systemDark) {
+            cKbBg = Color.rgb(25, 27, 31);
+            cKeyBg = Color.rgb(48, 51, 57);
+            cGrayBg = Color.rgb(59, 63, 70);
+            cStroke = Color.rgb(79, 84, 93);
+            cText = Color.rgb(235, 237, 241);
+            cAccent = Color.rgb(112, 166, 255);
+        }
         applyPanelBg();
     }
 
@@ -1708,9 +1739,44 @@ public class MyImeService extends InputMethodService {
         // 触控键之间留出 3dp 缓冲，减少相邻字母键误触。
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         b.setLayoutParams(lp);
+        b.setOnTouchListener((view, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) performKeyFeedback();
+            return false;
+        });
         if (special != null) b.setOnClickListener(special);
         else if (code != null) b.setOnClickListener(v -> onInput(code));
         return b;
+    }
+
+    private void performKeyFeedback() {
+        if (prefs == null) return;
+        if (prefs.getBoolean(KEY_KEY_VIBRATE, false)) {
+            int level = Math.max(1, Math.min(3,
+                    prefs.getInt(KEY_KEY_FEEDBACK_LEVEL, 2)));
+            try {
+                Vibrator vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+                if (vibrator != null && vibrator.hasVibrator()) {
+                    int amplitude = level == 1 ? 45 : (level == 2 ? 110 : 210);
+                    long duration = level == 1 ? 8 : (level == 2 ? 14 : 20);
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude));
+                    } else {
+                        vibrator.vibrate(duration);
+                    }
+                }
+            } catch (RuntimeException error) {
+                android.util.Log.w("MyIME", "按键振动不可用", error);
+            }
+        }
+        if (prefs.getBoolean(KEY_KEY_SOUND, false)) {
+            try {
+                if (keyToneGenerator == null) keyToneGenerator =
+                        new ToneGenerator(AudioManager.STREAM_SYSTEM, 35);
+                keyToneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 18);
+            } catch (RuntimeException error) {
+                android.util.Log.w("MyIME", "按键音不可用", error);
+            }
+        }
     }
 
     /** 搜狗键面：上行灰色小数字角标，下行黑色大笔画字；长按出数字。 */
@@ -3706,10 +3772,39 @@ public class MyImeService extends InputMethodService {
             refreshHeader();
             return;
         }
-        // 笔画/拼音编码放到键盘框上方那行胶囊里，不挤在候选行
+        // 词库尚未就绪时仍可正常输入；候选区明确显示加载/失败状态。
         showCode(codeLabel(code));
-        candidateView(code);
+        if (!dictReady) showDictionaryStatus();
+        else candidateView(code);
         refreshHeader();
+    }
+
+    private void showDictionaryStatus() {
+        TextView status = new TextView(this);
+        status.setText(dictFailed ? "词库加载失败，仍可输入英文/符号" : "词库加载中…");
+        status.setTextSize(12);
+        status.setTextColor(adjustAlpha(cText, 0.72f));
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(10), 0, dp(8), 0);
+        candidateRow.addView(status, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        if (dictFailed) {
+            TextView retry = new TextView(this);
+            retry.setText("重试");
+            retry.setTextSize(12);
+            retry.setTextColor(cAccent);
+            retry.setGravity(Gravity.CENTER);
+            retry.setPadding(dp(10), 0, dp(12), 0);
+            retry.setContentDescription("重新加载词库");
+            retry.setOnClickListener(v -> {
+                if (dictLoading) return;
+                dictFailed = false;
+                startDictLoad();
+                updateCandidates();
+            });
+            candidateRow.addView(retry, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        }
     }
 
     /** 查词用的编码：双拼必须还原成全拼，其余原样。 */
