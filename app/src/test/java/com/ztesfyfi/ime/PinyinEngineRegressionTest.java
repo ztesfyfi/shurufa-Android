@@ -57,6 +57,14 @@ public class PinyinEngineRegressionTest {
         assertEquals(1, Dictionary.smartMatch(e, "haoj"));
     }
 
+    @Test public void smartPinyinRejectsInputOutsideWordSyllables() {
+        Dictionary.Entry e = phrase("nihao", "nh", 2, 3);
+        assertEquals(2, Dictionary.smartMatch(e, "nh"));
+        assertEquals(2, Dictionary.smartMatch(e, "nihao"));
+        assertEquals(0, Dictionary.smartMatch(e, "nix"));
+        assertEquals(0, Dictionary.smartMatch(e, "nihaoo"));
+    }
+
     @Test public void smartPinyinRejectsMismatchedInitials() {
         Dictionary.Entry e = phrase("haojiahuo", "hjh", 3, 3, 3);
         assertEquals(0, Dictionary.smartMatch(e, "haox"));
