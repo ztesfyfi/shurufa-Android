@@ -158,6 +158,8 @@ public class MyImeService extends InputMethodService {
             new android.os.Handler(android.os.Looper.getMainLooper());
     /** 自动学习：连续上屏内容的出现次数。 */
     private final java.util.HashMap<String, Integer> phraseCounts = new java.util.HashMap<>();
+    private final java.util.LinkedHashSet<String> pinnedPhrases = new java.util.LinkedHashSet<>();
+    private String phraseSearchQuery = "";
 
     // ---------------- 组词学习（拼音逐字上屏 → 造词） ----------------
     /** 最近连续上屏的单字（最多 5 个）。 */
@@ -2291,7 +2293,15 @@ public class MyImeService extends InputMethodService {
 
     /** 常用语：就在键盘这块区域里，点一条直接上屏，长按删掉。 */
     private void buildPhrasePage() {
-        List<String> phrases = sortedPhrases();
+        loadPinnedPhrases();
+        List<String> allPhrases = sortedPhrases();
+        List<String> phrases = new ArrayList<>();
+        for (String phrase : allPhrases) {
+            if (phraseSearchQuery.isEmpty() || phrase.toLowerCase(java.util.Locale.ROOT)
+                    .contains(phraseSearchQuery.toLowerCase(java.util.Locale.ROOT))) {
+                phrases.add(phrase);
+            }
+        }
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -2318,6 +2328,8 @@ public class MyImeService extends InputMethodService {
         clear.setPadding(dp(6), dp(7), dp(8), dp(7));
         clear.setOnClickListener(v -> {
             savePhrases(new ArrayList<>());
+            pinnedPhrases.clear();
+            savePinnedPhrases();
             buildKeyboard();
             updateCandidates();
         });
@@ -2325,12 +2337,43 @@ public class MyImeService extends InputMethodService {
         keyboardArea.addView(head, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
 
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.setPadding(dp(6), dp(3), dp(6), dp(3));
+        EditText phraseSearch = new EditText(this);
+        phraseSearch.setSingleLine(true);
+        phraseSearch.setTextSize(13);
+        phraseSearch.setTextColor(cText);
+        phraseSearch.setHintTextColor(cText);
+        phraseSearch.setHint("搜索常用语");
+        phraseSearch.setText(phraseSearchQuery);
+        phraseSearch.setPadding(dp(8), 0, dp(8), 0);
+        phraseSearch.setBackgroundColor(cGrayBg);
+        searchRow.addView(phraseSearch, new LinearLayout.LayoutParams(
+                0, dp(38), 1));
+        TextView searchAction = new TextView(this);
+        searchAction.setText("搜索");
+        searchAction.setTextColor(cAccent);
+        searchAction.setGravity(Gravity.CENTER);
+        searchAction.setPadding(dp(10), 0, dp(10), 0);
+        searchAction.setOnClickListener(v -> {
+            phraseSearchQuery = phraseSearch.getText().toString().trim();
+            buildKeyboard();
+            updateCandidates();
+        });
+        searchRow.addView(searchAction);
+        keyboardArea.addView(searchRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
+
         ScrollView sv = new ScrollView(this);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         if (phrases.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("还没有常用语。\n同一段话打满 3 次会自动收进来，\n按使用次数排序、最多留 200 条；\n也可以先在输入框里打好，再点右上角「＋存当前」。");
+            empty.setText(allPhrases.isEmpty()
+                    ? "还没有常用语。\\n同一段话打满 3 次会自动收进来，\\n按使用次数排序、最多留 200 条；\\n也可以先在输入框里打好，再点右上角「＋存当前」。"
+                    : "没有找到匹配的常用语，试试其他关键词。");
             empty.setTextColor(cText);
             empty.setTextSize(13);
             empty.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -2347,15 +2390,35 @@ public class MyImeService extends InputMethodService {
                             LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
                 }
                 final String p = phrases.get(i);
-                TextView b = key(p.length() > 8 ? p.substring(0, 8) + "…" : p, null, tv ? 6 : 2,
+                TextView b = key((pinnedPhrases.contains(p) ? "★ " : "")
+                        + (p.length() > 8 ? p.substring(0, 8) + "…" : p), null, tv ? 6 : 2,
                         v -> commitPlain(p));
                 b.setTextSize(14);
+                b.setContentDescription((pinnedPhrases.contains(p) ? "已置顶，" : "")
+                        + p + "，长按切换置顶，左滑删除");
                 b.setOnLongClickListener(v -> {
-                    removePhrase(p);
-                    Toast.makeText(this, "已删除这条常用语", Toast.LENGTH_SHORT).show();
+                    if (pinnedPhrases.contains(p)) pinnedPhrases.remove(p);
+                    else pinnedPhrases.add(p);
+                    savePinnedPhrases();
+                    Toast.makeText(this, pinnedPhrases.contains(p)
+                            ? "已置顶常用语" : "已取消置顶", Toast.LENGTH_SHORT).show();
                     buildKeyboard();
                     updateCandidates();
                     return true;
+                });
+                final float[] phraseDownX = {0f};
+                b.setOnTouchListener((view, event) -> {
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        phraseDownX[0] = event.getX();
+                    } else if (event.getAction() == MotionEvent.ACTION_UP
+                            && phraseDownX[0] - event.getX() > dp(72)) {
+                        removePhrase(p);
+                        Toast.makeText(this, "已删除这条常用语", Toast.LENGTH_SHORT).show();
+                        buildKeyboard();
+                        updateCandidates();
+                        return true;
+                    }
+                    return false;
                 });
                 row.addView(b);
                 // 遥控器没有长按：电视上直接给一个删除键，不然常用语删不掉
@@ -2402,9 +2465,27 @@ public class MyImeService extends InputMethodService {
     /** 常用语按使用次数降序，次数一样的保持加入顺序。 */
     private List<String> sortedPhrases() {
         List<String> list = loadPhrases();
-        list.sort((a, b) -> Integer.compare(
-                phraseCounts.getOrDefault(b, 1), phraseCounts.getOrDefault(a, 1)));
+        list.sort((a, b) -> {
+            boolean ap = pinnedPhrases.contains(a);
+            boolean bp = pinnedPhrases.contains(b);
+            if (ap != bp) return ap ? -1 : 1;
+            return Integer.compare(phraseCounts.getOrDefault(b, 1),
+                    phraseCounts.getOrDefault(a, 1));
+        });
         return list;
+    }
+
+    private void loadPinnedPhrases() {
+        pinnedPhrases.clear();
+        String raw = prefs.getString("pinned_phrases", "");
+        for (String phrase : raw.split("\\n")) {
+            if (!phrase.isEmpty()) pinnedPhrases.add(phrase);
+        }
+    }
+
+    private void savePinnedPhrases() {
+        prefs.edit().putString("pinned_phrases",
+                android.text.TextUtils.join("\\n", pinnedPhrases)).apply();
     }
 
     private List<String> loadPhrases() {
@@ -2442,6 +2523,8 @@ public class MyImeService extends InputMethodService {
         List<String> list = loadPhrases();
         list.remove(s);
         savePhrases(list);
+        pinnedPhrases.remove(s);
+        savePinnedPhrases();
     }
 
     // ---------------- 常用语自动学习 ----------------
