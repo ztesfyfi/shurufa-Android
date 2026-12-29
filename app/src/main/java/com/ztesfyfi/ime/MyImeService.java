@@ -152,6 +152,7 @@ public class MyImeService extends InputMethodService {
      */
     private static final long WORD_LEARN_GAP = 90000;
     private static final String USER_WORDS_KEY = "user_words";
+    private static final String SHOW_RARE_KEY = "show_rare_chars";
     /** 自造词上限，超了先丢最早收的。 */
     private static final int USER_WORDS_MAX = UserDictionary.MAX_ENTRIES;
     /** 用户自造词：词 → 带音节空格的拼音。 */
@@ -3318,10 +3319,11 @@ public class MyImeService extends InputMethodService {
     private void candidateView(String code) {
         List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(code)
                 : dict.lookup(mode, queryCode(code), freqModel);
+        hits = filterRareCandidates(hits);
         // 九键里手动选过拼音组合（点胶囊切换）：按那个组合出词
         if ("pinyin9".equals(mode) && !t9Combo.isEmpty()) {
-            List<Dictionary.Entry> comboHits =
-                    dict.lookup("pinyin", t9Combo.replace(" ", ""), freqModel);
+            List<Dictionary.Entry> comboHits = filterRareCandidates(
+                    dict.lookup("pinyin", t9Combo.replace(" ", ""), freqModel));
             if (!comboHits.isEmpty()) hits = comboHits;
         }
         // 候选行是横向滚动：上一轮滚到右边后，这一轮新的第一候选会被裁在左边看不见，
@@ -3335,7 +3337,7 @@ public class MyImeService extends InputMethodService {
         if ("pinyin".equals(mode) && code.length() >= 2) {
             cut = syllableCut(code);
             if (cut > 0 && cut < code.length()) {
-                singles = dict.singleChars(code.substring(0, cut), freqModel);
+                singles = filterRareCandidates(dict.singleChars(code.substring(0, cut), freqModel));
                 if (singles.isEmpty()) singles = null;
             }
         }
@@ -3408,6 +3410,14 @@ public class MyImeService extends InputMethodService {
         if (candidateBarView != null) {
             candidateBarView.post(() -> candidateBarView.scrollTo(0, 0));
         }
+    }
+
+    /** 默认隐藏生僻字；开启后按词库排序显示。 */
+    private List<Dictionary.Entry> filterRareCandidates(List<Dictionary.Entry> source) {
+        if (source == null || prefs == null || prefs.getBoolean(SHOW_RARE_KEY, false)) return source;
+        List<Dictionary.Entry> filtered = new ArrayList<>();
+        for (Dictionary.Entry entry : source) if (!entry.rare) filtered.add(entry);
+        return filtered;
     }
 
     private static boolean contains(List<Dictionary.Entry> list, Dictionary.Entry e) {
