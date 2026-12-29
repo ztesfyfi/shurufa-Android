@@ -45,6 +45,7 @@ public class Dictionary {
     public interface Freq {
         int count(String word);
         long lastUsed(String word);
+        default int penalty(String word) { return 0; }
     }
 
     /** 对数增长：常用词逐步前移，高频后边际收益递减。 */
@@ -551,11 +552,7 @@ public class Dictionary {
         if (index < 0) return;
 
         Entry removed = pinyin.remove(index);
-        boolean remains = false;
-        for (Entry candidate : pinyin) {
-            if (candidate.word.equals(word) && candidate != removed) { remains = true; break; }
-        }
-        if (!remains) userWordTexts.remove(word);
+        userWordTexts.remove(word);
         List<Entry> codeBucket = pinyinBuckets.get(removed.code.charAt(0));
         if (codeBucket != null) {
             codeBucket.remove(removed);
@@ -1213,7 +1210,8 @@ public class Dictionary {
         if (freq == null) return s;
         int count = freq.count(e.word);
         if (count <= 0) return s;
-        return s + Math.round(dynamicFreqBoost(count) * decay(now, freq.lastUsed(e.word)));
+        return s + Math.round(dynamicFreqBoost(count) * decay(now, freq.lastUsed(e.word)))
+                - Math.max(0, freq.penalty(e.word));
     }
 
     /** 排好序、去重、截断。同一个词可能挂在多个编码下，只留分最高的那一条。 */
