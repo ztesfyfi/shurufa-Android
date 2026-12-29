@@ -376,6 +376,10 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onDestroy() {
         removeClipboardListener();
+        if (keyToneGenerator != null) {
+            try { keyToneGenerator.release(); } catch (RuntimeException ignored) {}
+            keyToneGenerator = null;
+        }
         super.onDestroy();
     }
 
@@ -1119,14 +1123,7 @@ public class MyImeService extends InputMethodService {
         }
     }
 
-    @Override
-    public void onDestroy() {
-        if (keyToneGenerator != null) {
-            try { keyToneGenerator.release(); } catch (RuntimeException ignored) {}
-            keyToneGenerator = null;
-        }
-        super.onDestroy();
-    }
+
 
     @Override
     public void onWindowShown() {
