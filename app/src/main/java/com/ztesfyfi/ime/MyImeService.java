@@ -77,6 +77,7 @@ public class MyImeService extends InputMethodService {
     private static final String KEY_SYMBOL_TAB = "last_symbol_tab";
     private static final String KEY_EMOJI_TAB = "last_emoji_tab";
     private static final String KEY_DEFAULT_ENGLISH = "default_english_mode";
+    private static final String KEY_ONE_HAND = "one_hand_mode";
     private static final int RECENT_EMOJI_LIMIT = 60;
 
     /** 键盘当前显示的页。 */
@@ -202,6 +203,7 @@ public class MyImeService extends InputMethodService {
 
     private LinearLayout rootView;
     private LinearLayout panel;
+    private LinearLayout oneHandSide;
     private FrameLayout headerBox;
     private LinearLayout toolbarBar;
     private LinearLayout candidateBarWrap;
@@ -497,7 +499,8 @@ public class MyImeService extends InputMethodService {
 
     private View buildInputView() {
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setGravity(Gravity.CENTER_VERTICAL);
         root.setBackgroundColor(Color.TRANSPARENT);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int bottomInset = 0;
@@ -537,7 +540,27 @@ public class MyImeService extends InputMethodService {
         panel.setOrientation(LinearLayout.VERTICAL);
         applyPanelBg();
         root.addView(panel, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        oneHandSide = new LinearLayout(this);
+        oneHandSide.setOrientation(LinearLayout.VERTICAL);
+        oneHandSide.setGravity(Gravity.CENTER);
+        TextView oneHandRestore = new TextView(this);
+        oneHandRestore.setText("↔");
+        oneHandRestore.setTextSize(22);
+        oneHandRestore.setTextColor(cAccent);
+        oneHandRestore.setGravity(Gravity.CENTER);
+        oneHandRestore.setContentDescription("恢复全宽键盘");
+        oneHandRestore.setMinWidth(dp(48));
+        oneHandRestore.setMinHeight(dp(48));
+        oneHandRestore.setOnClickListener(v -> {
+            prefs.edit().putString(KEY_ONE_HAND, "off").apply();
+            applyOneHandLayout();
+            if (page == PAGE_LAYOUT) buildKeyboard();
+        });
+        oneHandSide.addView(oneHandRestore, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+        root.addView(oneHandSide, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0));
 
         // 顶部只占一行：工具栏 / 候选栏 / 面板标题，三者叠放互相覆盖
         headerBox = new FrameLayout(this);
@@ -646,9 +669,36 @@ public class MyImeService extends InputMethodService {
 
         buildKeyboard();
         updateCandidates();
+        applyOneHandLayout();
         // 电视遥控器 / 实体键盘：每个格子都要能被方向键选中，并按格子排好上下左右
         installFocusSupport(root);
         return root;
+    }
+
+    /** 全宽/左手/右手单手布局；空白侧保留一个 48dp 触控按钮。 */
+    private void applyOneHandLayout() {
+        if (rootView == null || panel == null || oneHandSide == null) return;
+        String hand = prefs.getString(KEY_ONE_HAND, "off");
+        rootView.removeView(panel);
+        rootView.removeView(oneHandSide);
+        if ("off".equals(hand)) {
+            oneHandSide.setVisibility(View.GONE);
+            rootView.addView(panel, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            return;
+        }
+        oneHandSide.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.82f);
+        LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.18f);
+        if ("left".equals(hand)) {
+            rootView.addView(panel, panelLp);
+            rootView.addView(oneHandSide, sideLp);
+        } else {
+            rootView.addView(oneHandSide, sideLp);
+            rootView.addView(panel, panelLp);
+        }
     }
 
     /** 键盘左右留白：手机 4dp 贴边，电视留宽一点，键不顶到屏幕边缘。 */
@@ -1235,6 +1285,12 @@ public class MyImeService extends InputMethodService {
                 == Configuration.ORIENTATION_LANDSCAPE ? 20 : CODE_CAPSULE_HEIGHT;
     }
 
+    private int keyRowHeight() {
+        return getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE
+                ? Math.max(42, keyHeight * 86 / 100) : keyHeight;
+    }
+
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
     }
@@ -1593,13 +1649,13 @@ public class MyImeService extends InputMethodService {
         row.setPadding(sidePad(), 0, sidePad(), 0);
         row.setGravity(Gravity.CENTER_VERTICAL);
         keyboardArea.addView(row, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyRowHeight())));
         return row;
     }
 
     private View spacer(int weight) {
         View v = new View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(0, dp(keyHeight - 6), weight));
+        v.setLayoutParams(new LinearLayout.LayoutParams(0, dp(keyRowHeight() - 6), weight));
         return v;
     }
 
@@ -1631,7 +1687,7 @@ public class MyImeService extends InputMethodService {
                 android.content.res.ColorStateList.valueOf(Color.argb(34,
                         Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
         b.setElevation(dp(1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(keyHeight - 6), weight);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(keyRowHeight() - 6), weight);
         // 触控键之间留出 3dp 缓冲，减少相邻字母键误触。
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         b.setLayoutParams(lp);
@@ -2773,9 +2829,30 @@ public class MyImeService extends InputMethodService {
                     }));
         }
         for (int i = HEIGHT_VALUES.length; i < 5; i++) row.addView(blankTile());
-        LinearLayout row2 = panelRow(keyHeight * 3 / 2);
+        LinearLayout handRow = panelRow(keyHeight * 3 / 2);
+        String hand = prefs.getString(KEY_ONE_HAND, "off");
+        handRow.addView(tile("↔", "全宽", "off".equals(hand), v -> {
+            prefs.edit().putString(KEY_ONE_HAND, "off").apply();
+            applyOneHandLayout();
+            buildKeyboard();
+            updateCandidates();
+        }));
+        handRow.addView(tile("◀", "靠左", "left".equals(hand), v -> {
+            prefs.edit().putString(KEY_ONE_HAND, "left").apply();
+            applyOneHandLayout();
+            buildKeyboard();
+            updateCandidates();
+        }));
+        handRow.addView(tile("▶", "靠右", "right".equals(hand), v -> {
+            prefs.edit().putString(KEY_ONE_HAND, "right").apply();
+            applyOneHandLayout();
+            buildKeyboard();
+            updateCandidates();
+        }));
+        for (int i = 3; i < 5; i++) handRow.addView(blankTile());
+        LinearLayout row2 = panelRow(keyHeight);
         TextView tip = new TextView(this);
-        tip.setText("点一下立即生效；键盘高度会记住。\n候选栏、工具栏高度不随此设置变化。");
+        tip.setText("键盘高度会记住。横屏自动压缩主键行；单手模式会在空白侧保留恢复全宽按钮。");
         tip.setTextSize(12);
         tip.setTextColor(cText);
         tip.setPadding(dp(12), dp(8), dp(12), dp(8));
