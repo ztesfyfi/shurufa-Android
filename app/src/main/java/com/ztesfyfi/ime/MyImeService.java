@@ -129,6 +129,7 @@ public class MyImeService extends InputMethodService {
     private final java.util.HashMap<String, Integer> userFreq = new java.util.HashMap<>();
     /** 词 → 最后一次上屏时间（毫秒）。排序时按它做衰减，老词自动让位。 */
     private final java.util.HashMap<String, Long> freqTime = new java.util.HashMap<>();
+    private final java.util.HashSet<String> downrankedWords = new java.util.HashSet<>();
     /** 词频最多记到这么多次，再多也没区分意义。 */
     private static final int FREQ_MAX = 99;
     /** 词频有改动还没落盘（每按一个字都写一次 JSON 太亏，攒一下再写）。 */
@@ -153,6 +154,8 @@ public class MyImeService extends InputMethodService {
     private static final long WORD_LEARN_GAP = 90000;
     private static final String USER_WORDS_KEY = "user_words";
     private static final String SHOW_RARE_KEY = "show_rare_chars";
+    private static final String DOWNRANK_KEY = "downranked_words";
+    private static final int WORD_DOWNRANK_PENALTY = 12000;
     /** 自造词上限，超了先丢最早收的。 */
     private static final int USER_WORDS_MAX = UserDictionary.MAX_ENTRIES;
     /** 用户自造词：词 → 带音节空格的拼音。 */
@@ -362,6 +365,7 @@ public class MyImeService extends InputMethodService {
         }
         keyHeight = prefs.getInt(KEY_HEIGHT, 56) * heightBoost / 100;
         loadUserFreq();
+        loadDownrankedWords();
         loadUserWords();
         loadEmojiAssets();
         loadRecentEmojis();
@@ -891,6 +895,7 @@ public class MyImeService extends InputMethodService {
         if (SyncClient.reloadNeeded) {
             SyncClient.reloadNeeded = false;
             loadUserFreq();
+            loadDownrankedWords();
             loadUserWords();
         }
         // 上次后台加载失败（多是内存紧张），这次弹键盘再试一次
@@ -3403,6 +3408,10 @@ public class MyImeService extends InputMethodService {
             // 带上位置：挑得越靠后，说明排序越不准，这个词提权越多
             final int pos = i;
             tv.setOnClickListener(v -> commit(e.word, cutFor, pos));
+            tv.setOnLongClickListener(v -> {
+                downrankCandidate(e.word);
+                return true;
+            });
             candidateRow.addView(tv, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
@@ -3481,7 +3490,39 @@ public class MyImeService extends InputMethodService {
             Long t = freqTime.get(word);
             return t == null ? 0 : t;
         }
+
+        @Override
+        public int penalty(String word) {
+            return downrankedWords.contains(word) ? WORD_DOWNRANK_PENALTY : 0;
+        }
     };
+
+    private void loadDownrankedWords() {
+        downrankedWords.clear();
+        String raw = prefs.getString(DOWNRANK_KEY, "");
+        if (raw.isEmpty()) return;
+        try {
+            JSONArray values = new JSONArray(raw);
+            for (int i = 0; i < values.length(); i++) {
+                String word = values.optString(i, "");
+                if (!word.isEmpty()) downrankedWords.add(word);
+            }
+        } catch (JSONException ignored) { }
+    }
+
+    private void saveDownrankedWords() {
+        JSONArray values = new JSONArray();
+        for (String word : downrankedWords) values.put(word);
+        prefs.edit().putString(DOWNRANK_KEY, values.toString()).apply();
+    }
+
+    private void downrankCandidate(String word) {
+        if (word == null || word.isEmpty()) return;
+        downrankedWords.add(word);
+        saveDownrankedWords();
+        Toast.makeText(this, "已降低「" + word + "」的候选优先级", Toast.LENGTH_SHORT).show();
+        updateCandidates();
+    }
 
     private void loadUserFreq() {
         userFreq.clear();
