@@ -3347,6 +3347,22 @@ public class MyImeService extends InputMethodService {
     private void showCode(String text) {
         if (composingView == null) return;
         composingView.setText(text == null ? "" : text);
+        // 联想与九键共用同一个编码胶囊；每次状态切换都重设交互，
+        // 避免退出联想后残留「点击退出」监听，导致九键无法切换拼音组合。
+        if (associating) {
+            composingView.setOnClickListener(v -> exitAssociation());
+            composingView.setContentDescription("当前为联想模式，点击退出联想");
+            composingView.setClickable(true);
+        } else if ("pinyin9".equals(mode) && composing.length() > 0) {
+            composingView.setOnClickListener(v -> cycleT9Combo());
+            composingView.setContentDescription("当前拼音组合：" + t9Label(composing.toString())
+                    + "，点击切换拼音组合");
+            composingView.setClickable(true);
+        } else {
+            composingView.setOnClickListener(null);
+            composingView.setContentDescription(text == null ? "" : text);
+            composingView.setClickable(false);
+        }
     }
 
     /** 按编码铺候选词。 */
