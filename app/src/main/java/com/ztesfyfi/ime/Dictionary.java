@@ -1301,8 +1301,7 @@ public class Dictionary {
         for (Entry e : bucket) {
             if (e.code.startsWith(fz) || fuzzy(e.code).startsWith(fz)
                     || (input.length() >= 2 && e.abbr.startsWith(input))) {
-                int level = e.code.length() == input.length()
-                        ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
+                int level = SCORE_MIXED_PART;
                 hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
             }
         }
