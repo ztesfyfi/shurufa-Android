@@ -1099,17 +1099,35 @@ public class MyImeService extends InputMethodService {
 
     /** 重新读皮肤清单：内置 8 套来自 assets，导入的搜狗皮肤来自 filesDir/skins。 */
     private void loadSkins() {
-        skins = SkinStore.load(this);
-        skinId = prefs.getString(KEY_SKIN_ID, "");
-        if (skinId.isEmpty()) {
-            // 老版本存的是皮肤序号，这里迁移成 id
-            int old = prefs.getInt(KEY_SKIN, 0);
-            skinId = skins.get(Math.max(0, Math.min(old, skins.size() - 1))).id;
-            prefs.edit().putString(KEY_SKIN_ID, skinId).apply();
-        } else if (findSkin(skinId) == null) {
-            skinId = skins.get(0).id;
+        try {
+            skins = SkinStore.load(this);
+            if (skins == null || skins.isEmpty()) throw new IllegalStateException("皮肤列表为空");
+            skinId = prefs.getString(KEY_SKIN_ID, "");
+            if (skinId.isEmpty()) {
+                // 老版本存的是皮肤序号，这里迁移成 id
+                int old = prefs.getInt(KEY_SKIN, 0);
+                skinId = skins.get(Math.max(0, Math.min(old, skins.size() - 1))).id;
+                prefs.edit().putString(KEY_SKIN_ID, skinId).apply();
+            } else if (findSkin(skinId) == null) {
+                skinId = skins.get(0).id;
+            }
+            applySkin();
+        } catch (RuntimeException error) {
+            android.util.Log.e("MyIME", "皮肤加载失败，回退默认皮肤", error);
+            try {
+                skins = SkinStore.defaults();
+                skinId = skins.get(0).id;
+                applySkin();
+            } catch (RuntimeException fallbackError) {
+                android.util.Log.e("MyIME", "默认皮肤加载失败", fallbackError);
+                cKbBg = Color.rgb(245, 245, 245);
+                cKeyBg = Color.WHITE;
+                cGrayBg = Color.rgb(225, 225, 225);
+                cStroke = Color.rgb(205, 205, 205);
+                cText = Color.rgb(35, 35, 35);
+                cAccent = Color.rgb(40, 120, 210);
+            }
         }
-        applySkin();
     }
 
     private Skin findSkin(String id) {
@@ -3271,6 +3289,29 @@ public class MyImeService extends InputMethodService {
     }
 
     private void updateCandidates() {
+        try {
+            updateCandidatesSafely();
+        } catch (RuntimeException error) {
+            // 候选计算/渲染是高频路径，单次词库或视图异常不能让整个 IME 崩溃。
+            android.util.Log.e("MyIME", "候选更新失败", error);
+            try {
+                if (candidateRow != null) candidateRow.removeAllViews();
+                showCode(composing.length() > 0 ? codeLabel(composing.toString()) : null);
+                if (candidateRow != null) {
+                    TextView fallback = new TextView(this);
+                    fallback.setText("候选暂不可用");
+                    fallback.setGravity(Gravity.CENTER_VERTICAL);
+                    fallback.setTextSize(13);
+                    candidateRow.addView(fallback);
+                }
+                refreshHeader();
+            } catch (RuntimeException renderError) {
+                android.util.Log.e("MyIME", "候选故障兜底渲染失败", renderError);
+            }
+        }
+    }
+
+    private void updateCandidatesSafely() {
         if (page != PAGE_KEY) {
             titleView.setText(pageTitle());
             candidateRow.removeAllViews();
