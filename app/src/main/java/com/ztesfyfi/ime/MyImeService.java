@@ -3596,8 +3596,16 @@ public class MyImeService extends InputMethodService {
         if (cut > 0 && cut <= composing.length()) {
             sylCode = composing.substring(0, cut);
             composing.delete(0, cut);
+            // 逐字消费首音节后，同步把用户选中的切分移动到剩余编码上。
+            if (selectedPinyinSplit != null && selectedPinyinSplit.length() > cut
+                    && selectedPinyinSplit.charAt(cut) == '\'') {
+                selectedPinyinSplit = selectedPinyinSplit.substring(cut + 1);
+            } else {
+                selectedPinyinSplit = "";
+            }
         } else {
             composing.setLength(0);
+            selectedPinyinSplit = "";
         }
         boolean more = composing.length() > 0;
         associating = false;
