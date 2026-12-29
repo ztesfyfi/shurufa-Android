@@ -99,6 +99,8 @@ public class MyImeService extends InputMethodService {
     private volatile boolean dictReady = false;
     /** 后台解析失败（一般是内存不够）。下次弹键盘会再试一次。 */
     private volatile boolean dictFailed = false;
+    /** 防止失败重试或服务生命周期回调重复启动多个词库加载线程。 */
+    private volatile boolean dictLoading = false;
 
     private SharedPreferences prefs;
     private String mode;
@@ -388,21 +390,27 @@ public class MyImeService extends InputMethodService {
      * 就是这段时间。现在键盘先出来，词库到了再补候选。
      */
     private void startDictLoad() {
+        if (dictReady || dictLoading) return;
+        dictLoading = true;
+        dictFailed = false;
         final String warmMode = mode;
         new Thread(() -> {
             Dictionary loaded;
             try {
                 loaded = Dictionary.load(getApplicationContext());
+                if (loaded.size() == 0) {
+                    throw new IllegalStateException("词库为空");
+                }
             } catch (Throwable t) {
                 // 词库解析失败也要能打字：保持空词库（还能输英文、数字、符号），
                 // 但要让用户看得出来是失败了，而不是以为键盘坏了
+                dictLoading = false;
                 dictFailed = true;
                 uiHandler.post(() -> {
                     if (candidateRow != null) updateCandidates();
                 });
                 return;
             }
-            if (loaded.size() == 0) return;
             UModeDictionary loadedU = UModeDictionary.load(getApplicationContext());
             // 当前输入方式的索引（笔画/五笔/九键）顺手建好，别留到第一次击键才卡
             try {
@@ -410,6 +418,8 @@ public class MyImeService extends InputMethodService {
             } catch (Throwable ignored) {
             }
             uiHandler.post(() -> {
+                dictLoading = false;
+                dictFailed = false;
                 uDict = loadedU;
                 onDictLoaded(loaded);
             });
@@ -3353,8 +3363,19 @@ public class MyImeService extends InputMethodService {
         // 词库还在后台解析：给一句话说明，而不是让候选栏空着像坏了
         if (show.isEmpty() && !dictReady) {
             TextView waiting = new TextView(this);
-            waiting.setText(dictFailed ? "词库加载失败，重开一次键盘试试" : "词库加载中…");
-            waiting.setTextSize(15);
+            waiting.setText(dictLoading ? "词库加载中…" : (dictFailed ? "词库加载失败 · 点击重试" : "词库加载中…"));
+            waiting.setTextSize(14);
+            waiting.setContentDescription(dictFailed ? "词库加载失败，点击重试" : "词库加载中");
+            waiting.setClickable(dictFailed);
+            if (dictFailed) {
+                waiting.setOnClickListener(v -> {
+                    if (dictLoading || dictReady) return;
+                    dictFailed = false;
+                    waiting.setText("正在重新加载…");
+                    waiting.setClickable(false);
+                    startDictLoad();
+                });
+            }
             waiting.setTextColor(cAccent);
             waiting.setGravity(Gravity.CENTER_VERTICAL);
             waiting.setAlpha(0.75f);
