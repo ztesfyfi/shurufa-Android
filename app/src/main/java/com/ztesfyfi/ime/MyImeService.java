@@ -3440,11 +3440,13 @@ public class MyImeService extends InputMethodService {
         hits = new ArrayList<>(filterRareCandidates(hits));
         // 手动选择了多音节边界时，把首音节单字也纳入完整候选页。
         int firstCut = "pinyin".equals(mode) ? selectedPinyinFirstCut(composing.toString()) : 0;
+        java.util.Map<String, Integer> candidateCuts = new java.util.HashMap<>();
         if (firstCut > 0 && firstCut < composing.length()) {
             List<Dictionary.Entry> singles = filterRareCandidates(
                     dict.singleChars(composing.substring(0, firstCut), freqModel));
             java.util.LinkedHashMap<String, Dictionary.Entry> merged = new java.util.LinkedHashMap<>();
             boolean chaining = wordLearnChars.length() > 0;
+            for (Dictionary.Entry e : singles) candidateCuts.put(e.word, firstCut);
             if (chaining) for (Dictionary.Entry e : singles) merged.put(e.word, e);
             for (Dictionary.Entry e : hits) merged.putIfAbsent(e.word, e);
             if (!chaining) for (Dictionary.Entry e : singles) merged.putIfAbsent(e.word, e);
@@ -3472,10 +3474,11 @@ public class MyImeService extends InputMethodService {
             Dictionary.Entry entry = hits.get(i);
             final String w = entry.word;
             final int pos = i;
+            final int commitCut = candidateCuts.containsKey(w) ? candidateCuts.get(w) : 0;
             TextView b = key(w + (entry.rare ? " ·" : ""), null, 1, v -> {
                 page = PAGE_KEY;
                 buildKeyboard();
-                commit(w, 0, pos);
+                commit(w, commitCut, pos);
             });
             b.setContentDescription(entry.rare ? w + "，生僻字" : w);
             b.setTextSize(20);
