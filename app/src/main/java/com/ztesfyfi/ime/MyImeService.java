@@ -388,8 +388,7 @@ public class MyImeService extends InputMethodService {
         loadRecentSymbols();
         loadClipHistory();
         clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        // 监听器采用可移除的实例；敏感输入框和服务销毁时必须解绑。
-        updateClipboardListener();
+        // 剪贴板监听只在确认进入普通输入框后注册，避免服务刚创建时误读敏感字段。
         // 后台定时同步：按设置挂上/取消周期任务。幂等，放子线程避免拖慢第一次弹键盘
         new Thread(() -> {
             try {
