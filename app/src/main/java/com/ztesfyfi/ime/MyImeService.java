@@ -3446,10 +3446,23 @@ public class MyImeService extends InputMethodService {
                     dict.singleChars(composing.substring(0, firstCut), freqModel));
             java.util.LinkedHashMap<String, Dictionary.Entry> merged = new java.util.LinkedHashMap<>();
             boolean chaining = wordLearnChars.length() > 0;
-            for (Dictionary.Entry e : singles) candidateCuts.put(e.word, firstCut);
-            if (chaining) for (Dictionary.Entry e : singles) merged.put(e.word, e);
+            if (chaining) {
+                for (Dictionary.Entry e : singles) {
+                    if (!merged.containsKey(e.word)) {
+                        merged.put(e.word, e);
+                        candidateCuts.put(e.word, firstCut);
+                    }
+                }
+            }
             for (Dictionary.Entry e : hits) merged.putIfAbsent(e.word, e);
-            if (!chaining) for (Dictionary.Entry e : singles) merged.putIfAbsent(e.word, e);
+            if (!chaining) {
+                for (Dictionary.Entry e : singles) {
+                    if (!merged.containsKey(e.word)) {
+                        merged.put(e.word, e);
+                        candidateCuts.put(e.word, firstCut);
+                    }
+                }
+            }
             hits = new ArrayList<>(merged.values());
         }
         final int pageSize = 16;
