@@ -1579,6 +1579,9 @@ public class MyImeService extends InputMethodService {
     private void switchInputMode(String key) {
         if (key == null || key.equals(mode)) return;
         prefs.edit().putString("last_mode", mode).apply();
+        if (!"english".equals(key)) {
+            prefs.edit().putBoolean(KEY_DEFAULT_ENGLISH, false).apply();
+        }
         switch (key) {
             case "wubi":
             case "shuangpin":
