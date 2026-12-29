@@ -1191,6 +1191,11 @@ public class MyImeService extends InputMethodService {
         return (int) (v * getResources().getDisplayMetrics().density);
     }
 
+    private static int adjustAlpha(int color, float factor) {
+        return Color.argb(Math.round(Color.alpha(color) * factor),
+                Color.red(color), Color.green(color), Color.blue(color));
+    }
+
     /** 重新读皮肤清单：内置 8 套来自 assets，导入的搜狗皮肤来自 filesDir/skins。 */
     private void loadSkins() {
         try {
