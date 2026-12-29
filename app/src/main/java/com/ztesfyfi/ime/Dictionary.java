@@ -1191,7 +1191,7 @@ public class Dictionary {
             hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
         }
 
-        List<Entry> out = collect(hits, 240);
+        List<Entry> out = collect(hits, 80);
 
         // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
         if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq);
@@ -1209,9 +1209,9 @@ public class Dictionary {
         long s = level + Math.min(e.weight, WEIGHT_MAX);
         if (freq == null) return s;
         int count = freq.count(e.word);
-        if (count <= 0) return s;
-        return s + Math.round(dynamicFreqBoost(count) * decay(now, freq.lastUsed(e.word)))
-                - Math.max(0, freq.penalty(e.word));
+        long boost = count <= 0 ? 0
+                : Math.round(dynamicFreqBoost(count) * decay(now, freq.lastUsed(e.word)));
+        return s + boost - Math.max(0, freq.penalty(e.word));
     }
 
     /** 排好序、去重、截断。同一个词可能挂在多个编码下，只留分最高的那一条。 */
@@ -1303,7 +1303,7 @@ public class Dictionary {
                 hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
             }
         }
-        return collect(hits, 120);
+        return collect(hits, 60);
     }
 
     /** 编辑距离 1 兜底：只看长度差 ≤1 的条目，够快，也不会给出离谱的结果。 */
