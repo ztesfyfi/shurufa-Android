@@ -18,13 +18,13 @@
 | 五笔词库（本次构建生成） | rime/rime-wubi 的 wubi86.dict.yaml；固定提交 3c3ae84262477f41dadb20aff6bc2b39fa3b38de；见 gen_wubi.py | LGPL-3.0；上游 LICENSE 已核对 | 构建时固定提交下载并转换；APK assets 中附 Rime-Wubi-LGPL-3.0.txt |
 | Emoji：`emoji.tsv` | 当前文件为按类别分组的 Unicode emoji 字符/序列清单，没有发现自带位图或矢量表情图；未找到生成脚本、上游版本或原始来源 | **来源版本待审计**。Unicode 官方 FAQ 说明字符本身可直接用于产品；但若该清单复制/改编自 Unicode 发布目录中的数据文件，则数据文件适用 Unicode License v3，仍需确定实际来源与版本 | 仅打包 Unicode 字符序列，不含第三方表情图片；保留来源未明状态，后续追溯生成来源或以固定版本官方数据重建，并附 Unicode License v3 |
 | 内置皮肤：`app/src/main/assets/skins/*.json`（8 款） | 已检查 8 个 JSON，内容仅为键盘背景、按键、文字、描边、强调色的十六进制颜色值，`bgImage` 均为空；未发现图片、字体或外部资源引用 | 未发现第三方图像/字体素材；颜色配置看起来是项目内参数，但原创性仍需维护者确认 | 目前作为纯色主题配置保留；由维护者确认配色为自行设计/选取，若来源于第三方主题则补充作者与许可 |
-
 | 搜狗 `.ssf` / `.zip` 导入 | 用户自行选择并导入的外部皮肤包；解析器位于 `SogouSkin.java` | 导入包的许可由各自作者决定，不因解析器存在而获得再分发权 | 仅限用户自行导入/使用；不得将用户导入资源自动打包或上传到项目服务器 |
 
 ## 本轮固定上游与许可文件
 
 - Rime Ice：https://github.com/iDvel/rime-ice，固定提交 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9，LICENSE 为 GNU GPL-3.0。用于本轮构建生成的拼音词库，包含 41448 大字表。对应许可文本已放入 app/src/main/assets/licenses/Rime-Ice-GPL-3.0.txt。
-- BabelStone IDS：https://www.babelstone.co.uk/CJK/IDS.HTML；镜像 https://github.com/mandel59/babelstone-ids，固定提交 `6d0989b007bdfa566a864419448b125799ef5f9f`。IDS.TXT 文件头说明 IDS 序列属于事实数据、不受版权保护，可个人或商业使用，无需许可或署名；项目仍记录作者与来源。\n- Unicode Emoji：`emoji.tsv` 当前只有 Unicode emoji 字符/序列和本地分类，没有内置图像。Unicode FAQ 说明字符本身无需额外许可即可用于产品；Unicode 发布目录中的数据文件则通常适用 Unicode License v3。因仓库尚无生成脚本和来源版本记录，当前不把该 TSV 宣称为已完成许可审计。参考：https://unicode.org/faq/font_keyboard.html、https://www.unicode.org/copyright.html、https://www.unicode.org/license.txt。
+- BabelStone IDS：https://www.babelstone.co.uk/CJK/IDS.HTML；镜像 https://github.com/mandel59/babelstone-ids，固定提交 `6d0989b007bdfa566a864419448b125799ef5f9f`。IDS.TXT 文件头说明 IDS 序列属于事实数据、不受版权保护，可个人或商业使用，无需许可或署名；项目仍记录作者与来源。
+- Unicode Emoji：`emoji.tsv` 当前只有 Unicode emoji 字符/序列和本地分类，没有内置图像。Unicode FAQ 说明字符本身无需额外许可即可用于产品；Unicode 发布目录中的数据文件则通常适用 Unicode License v3。因仓库尚无生成脚本和来源版本记录，当前不把该 TSV 宣称为已完成许可审计。参考：https://unicode.org/faq/font_keyboard.html、https://www.unicode.org/copyright.html、https://www.unicode.org/license.txt。
 - 皮肤：已逐一检查 8 个 `skins/*.json`，均只含十六进制颜色参数且 `bgImage` 为空，未发现外部图片或字体文件引用。暂未发现需要单独附带的第三方素材许可；仍需维护者确认这些配色方案并非从其他主题包直接复制。
 - Rime Stroke：https://github.com/rime/rime-stroke；上游 `AUTHORS` 明确列出四季的風、雪齋、Kunki Chou，并说明 CNS11643 数据依据其授权声明以 LGPL 再分发；宋天的超集扩充亦标注 LGPL。上游 `LICENSE` 为 GNU LGPL-3.0。项目已将该许可证文本加入 `app/src/main/assets/licenses/Rime-Stroke-LGPL-3.0.txt`。证据：`AUTHORS`、`LICENSE`。
 - CNS11643 全字库：https://www.cns11643.gov.tw/pageView.jsp?ID=59&SN=&lang=zh；官方授权页明确列出「政府資料開放授權條款－第1版」，允许重制、编辑、公开传输及其他利用，并要求公开使用时注明来源。署名通知已加入 `app/src/main/assets/licenses/CNS11643-Open-Government-Data-License-1.0-NOTICE.txt`。完整条款：https://data.gov.tw/license。
