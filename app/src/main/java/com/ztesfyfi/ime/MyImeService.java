@@ -416,7 +416,13 @@ public class MyImeService extends InputMethodService {
                 });
                 return;
             }
-            UModeDictionary loadedU = UModeDictionary.load(getApplicationContext());
+            // U 拆字词库独立加载；它失败不应让主拼音/五笔词库永久卡在 loading。
+            UModeDictionary loadedU;
+            try {
+                loadedU = UModeDictionary.load(getApplicationContext());
+            } catch (Throwable ignored) {
+                loadedU = new UModeDictionary();
+            }
             // 当前输入方式的索引（笔画/五笔/九键）顺手建好，别留到第一次击键才卡
             try {
                 loaded.warm(warmMode);
