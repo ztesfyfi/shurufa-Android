@@ -1396,8 +1396,9 @@ public class MyImeService extends InputMethodService {
     private void openSymbolsTab(int tab) {
         associating = false;
         page = PAGE_SYMBOL;
-        symbolTab = tab;
-        if (tab == 0) symbolTabScrollX = 0;
+        symbolTab = Math.max(0, Math.min(SYMBOL_TABS.length - 1, tab));
+        prefs.edit().putInt(KEY_SYMBOL_TAB, symbolTab).apply();
+        if (symbolTab == 0) symbolTabScrollX = 0;
         composing.setLength(0);
         buildKeyboard();
         updateCandidates();
@@ -1852,6 +1853,9 @@ public class MyImeService extends InputMethodService {
     private void buildEmojiPage() {
         HorizontalScrollView tabs = new HorizontalScrollView(this);
         tabs.setBackgroundColor(cKeyBg);
+        tabs.setHorizontalScrollBarEnabled(false);
+        tabs.setSmoothScrollingEnabled(true);
+        tabs.setFillViewport(false);
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < emojiTabs.length; i++) {
