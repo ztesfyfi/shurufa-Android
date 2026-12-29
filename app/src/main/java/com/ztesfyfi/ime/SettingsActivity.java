@@ -61,6 +61,8 @@ public class SettingsActivity extends Activity {
     private Button syncButton;
     private TextView userWordStatus;
     private Button clearUserWordsButton;
+    private final java.util.List<LinearLayout> settingsPageViews = new java.util.ArrayList<>();
+    private final java.util.List<TextView> settingsTabViews = new java.util.ArrayList<>();
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -86,8 +88,38 @@ public class SettingsActivity extends Activity {
         subtitle.setPadding(0, dp(4), 0, dp(18));
         page.addView(subtitle);
 
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setBackgroundColor(Color.WHITE);
+        tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
+        page.addView(tabs, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+        LinearLayout pages = new LinearLayout(this);
+        pages.setOrientation(LinearLayout.VERTICAL);
+        page.addView(pages);
+        String[] sectionNames = {"输入", "词库", "外观", "同步"};
+        for (int i = 0; i < sectionNames.length; i++) {
+            final int index = i;
+            TextView tab = text(sectionNames[i], 14, MUTED, true);
+            tab.setGravity(android.view.Gravity.CENTER);
+            tab.setOnClickListener(v -> selectSettingsPage(index));
+            tabs.addView(tab, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.MATCH_PARENT, 1));
+            settingsTabViews.add(tab);
+            LinearLayout section = new LinearLayout(this);
+            section.setOrientation(LinearLayout.VERTICAL);
+            section.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
+            pages.addView(section);
+            settingsPageViews.add(section);
+        }
+
+        LinearLayout inputPage = settingsPageViews.get(0);
+        LinearLayout dataPage = settingsPageViews.get(1);
+        LinearLayout appearancePage = settingsPageViews.get(2);
+        LinearLayout syncPage = settingsPageViews.get(3);
+
         // 输入设置
-        LinearLayout inputCard = card(page, "输入设置");
+        LinearLayout inputCard = card(inputPage, "输入设置");
         imeStatus = text("", 13, MUTED, false);
         imeStatus.setPadding(0, 0, 0, dp(10));
         inputCard.addView(imeStatus);
@@ -142,7 +174,7 @@ public class SettingsActivity extends Activity {
         });
 
         // 词库和个人数据
-        LinearLayout dataCard = card(page, "个人词库");
+        LinearLayout dataCard = card(dataPage, "个人词库");
         int phraseCount = countLines(prefs.getString("phrases", ""));
         int wordCount = countLines(prefs.getString("user_words", ""));
         dataCard.addView(text("常用语  " + phraseCount + " 条", 14, TEXT, false));
@@ -165,13 +197,13 @@ public class SettingsActivity extends Activity {
         addButton(dataCard, "导出用户词库（TSV，含拼音和权重）", v -> createUserDictionaryExport());
 
         // 外观
-        LinearLayout appearanceCard = card(page, "外观");
+        LinearLayout appearanceCard = card(appearancePage, "外观");
         skinStatus = text("", 14, MUTED, false);
         appearanceCard.addView(skinStatus);
         addButton(appearanceCard, "导入皮肤包（.ssf / .zip）", v -> pickSkinFile());
 
         // Cloudflare
-        LinearLayout cloudCard = card(page, "Cloudflare 同步");
+        LinearLayout cloudCard = card(syncPage, "Cloudflare 同步");
         TextView cloudHint = text("将个人词频、常用语和自造词同步到自己的 Cloudflare。", 13, MUTED, false);
         cloudHint.setPadding(0, 0, 0, dp(10));
         cloudCard.addView(cloudHint);
@@ -261,7 +293,7 @@ public class SettingsActivity extends Activity {
             });
         });
 
-        LinearLayout toolbarCard = card(page, "键盘工具栏");
+        LinearLayout toolbarCard = card(inputPage, "键盘工具栏");
         toolbarCard.addView(text("可调整图标顺序并隐藏不常用入口；「收起」始终保留。", 13, MUTED, false));
         addButton(toolbarCard, "自定义工具栏", v -> showToolbarCustomization());
 
@@ -277,6 +309,7 @@ public class SettingsActivity extends Activity {
 
         if (getIntent() != null && getIntent().getBooleanExtra("import_skin", false)
                 && state == null) {
+            selectSettingsPage(2);
             scroll.postDelayed(this::pickSkinFile, 250);
         }
     }
@@ -287,6 +320,19 @@ public class SettingsActivity extends Activity {
         refreshImeStatus();
         refreshSkinStatus();
         if (syncStatus != null) syncStatus.setText(SyncClient.lastSyncText(prefs));
+    }
+
+    private void selectSettingsPage(int selected) {
+        for (int i = 0; i < settingsPageViews.size(); i++) {
+            boolean active = i == selected;
+            settingsPageViews.get(i).setVisibility(active ? View.VISIBLE : View.GONE);
+            TextView tab = settingsTabViews.get(i);
+            tab.setTextColor(active ? ACCENT : MUTED);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(active ? Color.rgb(235, 242, 255) : Color.TRANSPARENT);
+            bg.setCornerRadius(dp(10));
+            tab.setBackground(bg);
+        }
     }
 
     private LinearLayout card(LinearLayout page, String heading) {
