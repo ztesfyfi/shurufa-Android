@@ -73,6 +73,9 @@ public class MyImeService extends InputMethodService {
     private static final String KEY_RECENT_SYMBOLS = "recent_symbols";
     private static final int RECENT_SYMBOL_LIMIT = 30;
     private static final String KEY_RECENT_EMOJIS = "recent_emojis";
+    private static final String KEY_SYMBOL_TAB = "last_symbol_tab";
+    private static final String KEY_EMOJI_TAB = "last_emoji_tab";
+    private static final String KEY_DEFAULT_ENGLISH = "default_english_mode";
     private static final int RECENT_EMOJI_LIMIT = 60;
 
     /** 键盘当前显示的页。 */
@@ -236,7 +239,7 @@ public class MyImeService extends InputMethodService {
 
     /** 搜狗符号面板的 20 个分类，另起一页显示。 */
     private static final String[] SYMBOL_TABS = {
-            "常用", "中文", "英文", "网络", "数学", "角标", "序号", "音标", "拼音", "平假",
+            "最近", "中文", "英文", "网络", "数学", "角标", "序号", "音标", "拼音", "平假",
             "片假", "箭头", "特殊", "注音", "部首", "俄文", "希腊", "制表", "土音", "藏文"};
 
     private static final String[] SYMBOLS = {
@@ -964,6 +967,15 @@ public class MyImeService extends InputMethodService {
         } else if (wasSensitiveField != sensitiveField) {
             buildKeyboard();
         }
+        // 默认英文模式单独保存，避免把英文26键伪装成词库模式写入 KEY_MODE。
+        if (!sensitiveField) {
+            boolean defaultEnglish = prefs.getBoolean(KEY_DEFAULT_ENGLISH, false);
+            if (english != defaultEnglish) {
+                english = defaultEnglish;
+                enUpper = false;
+                buildKeyboard();
+            }
+        }
         // 数字 / 电话类输入框直接弹九宫格
         if (info != null) {
             int cls = info.inputType & InputType.TYPE_MASK_CLASS;
@@ -1309,7 +1321,6 @@ public class MyImeService extends InputMethodService {
 
     private void openImePanel() {
         page = PAGE_IME;
-        inputModeCategory = (english || "english9".equals(mode)) ? 1 : ("jyutping".equals(mode) ? 2 : 0);
         associating = false;
         composing.setLength(0);
         buildKeyboard();
@@ -1317,6 +1328,8 @@ public class MyImeService extends InputMethodService {
     }
 
     private void openEmoji() {
+        emojiTab = Math.max(0, Math.min(emojiTabs.length - 1,
+                prefs.getInt(KEY_EMOJI_TAB, 0)));
         page = PAGE_EMOJI;
         associating = false;
         composing.setLength(0);
@@ -1351,7 +1364,8 @@ public class MyImeService extends InputMethodService {
     }
 
     private void openSymbols() {
-        openSymbolsTab(0);
+        openSymbolsTab(Math.max(0, Math.min(SYMBOL_TABS.length - 1,
+                prefs.getInt(KEY_SYMBOL_TAB, 0))));
     }
 
     /** 候选行最右的倒三角：把这一码的全部候选铺成一页，而不是收起键盘。 */
@@ -1777,62 +1791,52 @@ public class MyImeService extends InputMethodService {
         bottom.addView(grayKey("收起", 2, v -> requestHideSelf(0)));
     }
 
-    /** 输入方式：中文、英文、粤语三类；各模式使用独立的键盘与词库。 */
+    /** 输入方式统一八宫格：当前模式高亮，长按任一模式即可设为默认。 */
     private void buildImePanelPage() {
-        LinearLayout categories = new LinearLayout(this);
-        categories.setOrientation(LinearLayout.HORIZONTAL);
-        categories.setGravity(Gravity.CENTER);
-        String[] names = {"中文", "英文", "粤语"};
-        for (int i = 0; i < names.length; i++) {
-            final int index = i;
-            TextView tab = new TextView(this);
-            tab.setText(names[i]);
-            tab.setTextSize(14);
-            tab.setGravity(Gravity.CENTER);
-            tab.setTextColor(i == inputModeCategory ? cAccent : cText);
-            tab.setPadding(dp(20), dp(10), dp(20), dp(10));
-            if (i == inputModeCategory) {
-                GradientDrawable bg = new GradientDrawable();
-                bg.setColor(cKeyBg);
-                bg.setCornerRadius(dp(16));
-                tab.setBackground(bg);
-            }
-            tab.setOnClickListener(v -> {
-                inputModeCategory = index;
-                buildKeyboard();
-            });
-            categories.addView(tab, new LinearLayout.LayoutParams(0, dp(42), 1));
-        }
-        keyboardArea.addView(categories, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
-
         int rowH = keyHeight * 3 / 2;
-        if (inputModeCategory == 0) {
-            LinearLayout row1 = panelRow(rowH);
-            row1.addView(tile("拼", "拼音26键", "pinyin".equals(mode), v -> switchInputMode("pinyin")));
-            row1.addView(tile("9", "拼音9键", "pinyin9".equals(mode), v -> switchInputMode("pinyin9")));
-            row1.addView(tile("双", "双拼", "shuangpin".equals(mode), v -> switchInputMode("shuangpin")));
-            LinearLayout row2 = panelRow(rowH);
-            row2.addView(tile("五", "86五笔", "wubi".equals(mode), v -> switchInputMode("wubi")));
-            row2.addView(tile("笔", "笔画", "stroke".equals(mode), v -> switchInputMode("stroke")));
-        } else if (inputModeCategory == 1) {
+        for (int r = 0; r < 2; r++) {
             LinearLayout row = panelRow(rowH);
-            row.addView(tile("ABC", "英文26键", english && !"english9".equals(mode),
-                    v -> switchInputMode("english")));
-            row.addView(tile("9", "英文9键", "english9".equals(mode),
-                    v -> switchInputMode("english9")));
-            row.addView(blankTile());
-        } else {
-            LinearLayout row = panelRow(rowH);
-            row.addView(tile("粵", "粤拼 Jyutping", "jyutping".equals(mode),
-                    v -> switchInputMode("jyutping")));
-            row.addView(blankTile());
-            row.addView(blankTile());
+            for (int c = 0; c < 4; c++) {
+                int idx = r * 4 + c;
+                String[] item = INPUT_MODES[idx];
+                String key = item[2];
+                boolean active = "english".equals(key)
+                        ? english && !"english9".equals(mode)
+                        : key.equals(mode);
+                row.addView(modeTile(item[0], item[1], key, active,
+                        v -> switchInputMode(key)));
+            }
         }
+        TextView hint = new TextView(this);
+        hint.setText("轻触切换输入方式 · 长按设为默认");
+        hint.setTextSize(12);
+        hint.setTextColor(cText);
+        hint.setGravity(Gravity.CENTER);
+        keyboardArea.addView(hint, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(30)));
 
         LinearLayout bottom = newRow();
         bottom.addView(grayKey("返回键盘", 4, v -> closeToKeyboard()));
         bottom.addView(grayKey("收起", 2, v -> requestHideSelf(0)));
+    }
+
+    private View modeTile(String icon, String label, String modeKey, boolean active,
+                          View.OnClickListener listener) {
+        View tile = tile(icon, label, active, listener);
+        tile.setOnLongClickListener(v -> {
+            SharedPreferences.Editor edit = prefs.edit();
+            if ("english".equals(modeKey)) {
+                edit.putBoolean(KEY_DEFAULT_ENGLISH, true);
+            } else {
+                edit.putBoolean(KEY_DEFAULT_ENGLISH, false);
+                edit.putString(KEY_MODE, modeKey);
+            }
+            edit.apply();
+            Toast.makeText(this, "已将「" + label + "」设为默认输入方式",
+                    Toast.LENGTH_SHORT).show();
+            return true;
+        });
+        return tile;
     }
 
     private View blankTile() {
@@ -1869,6 +1873,7 @@ public class MyImeService extends InputMethodService {
             tv.setOnClickListener(v -> {
                 emojiTabScrollX = tabs.getScrollX();
                 emojiTab = idx;
+                prefs.edit().putInt(KEY_EMOJI_TAB, emojiTab).apply();
                 buildKeyboard();
                 updateCandidates();
             });
@@ -1953,6 +1958,7 @@ public class MyImeService extends InputMethodService {
                 // 记住分类栏滚动位置，切换后停在当前分类而不是跳回「常用」
                 symbolTabScrollX = tabs.getScrollX();
                 symbolTab = idx;
+                prefs.edit().putInt(KEY_SYMBOL_TAB, symbolTab).apply();
                 buildKeyboard();
                 updateCandidates();
             });
