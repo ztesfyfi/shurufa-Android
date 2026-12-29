@@ -565,7 +565,7 @@ public class MyImeService extends InputMethodService {
         // 顶部只占一行：工具栏 / 候选栏 / 面板标题，三者叠放互相覆盖
         headerBox = new FrameLayout(this);
         panel.addView(headerBox, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT * heightBoost / 100)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(headerHeightDp() * heightBoost / 100)));
 
         // ① 首行工具栏：设置(APP图标) / 表情 / 输入方式 / 语音 / 收起
         toolbarBar = new LinearLayout(this);
@@ -578,7 +578,7 @@ public class MyImeService extends InputMethodService {
 
         // 编码胶囊独立放在候选栏上方，不再挤占候选字的第一个位置。
         FrameLayout.LayoutParams codeLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(CODE_CAPSULE_HEIGHT),
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(codeCapsuleHeightDp()),
                 Gravity.TOP | Gravity.START);
         codeLp.leftMargin = dp(10);
         codeLp.topMargin = dp(1);
@@ -627,7 +627,7 @@ public class MyImeService extends InputMethodService {
         headerBox.setClipChildren(false);
         root.setClipChildren(false);
         FrameLayout.LayoutParams candLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(HEADER_HEIGHT * heightBoost / 100),
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(headerHeightDp() * heightBoost / 100),
                 Gravity.BOTTOM);
         candLp.leftMargin = dp(6);
         candLp.rightMargin = dp(6);
