@@ -1333,7 +1333,8 @@ public class Dictionary {
             if (editDistance(e.code, input) <= 1) {
                 hits.add(new Hit(e, SCORE_MIXED_PART, userWordTexts.contains(e.word), score(e, SCORE_MIXED_PART, freq, now)));
             }
-            // 扫描当前首字母桶中的全部近似命中，再由 collect 统一限量。
+            // 最多暂存 1000 个近似命中，避免模糊输入扩大内存占用。
+            if (hits.size() >= MAX_LOOKUP_CANDIDATES) break;
         }
         return collect(hits, 200);
     }
