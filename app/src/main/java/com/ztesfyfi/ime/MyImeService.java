@@ -31,6 +31,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.EditText;
@@ -498,6 +499,17 @@ public class MyImeService extends InputMethodService {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.TRANSPARENT);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int bottomInset = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                bottomInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+            } else if (Build.VERSION.SDK_INT >= 20) {
+                bottomInset = insets.getSystemWindowInsetBottom();
+            }
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
+                    v.getPaddingRight(), Math.max(0, bottomInset));
+            return insets;
+        });
         rootView = root;
 
         // 编码只作为候选栏的状态数据，不再单独占用键盘上方高度。
@@ -1206,10 +1218,21 @@ public class MyImeService extends InputMethodService {
                     target = Math.round(getScrollX() / (float) pageWidth) * pageWidth;
                 }
                 target = Math.max(0, Math.min(maxScroll, target));
-                post(() -> smoothScrollTo(target, 0));
+                final int pageTarget = target;
+                post(() -> smoothScrollTo(pageTarget, 0));
             }
             return handled;
         }
+    }
+
+    private int headerHeightDp() {
+        return getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE ? 38 : HEADER_HEIGHT;
+    }
+
+    private int codeCapsuleHeightDp() {
+        return getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE ? 20 : CODE_CAPSULE_HEIGHT;
     }
 
     private int dp(int v) {
@@ -1576,7 +1599,7 @@ public class MyImeService extends InputMethodService {
 
     private View spacer(int weight) {
         View v = new View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(0, dp(keyHeight - 4), weight));
+        v.setLayoutParams(new LinearLayout.LayoutParams(0, dp(keyHeight - 6), weight));
         return v;
     }
 
@@ -1608,8 +1631,9 @@ public class MyImeService extends InputMethodService {
                 android.content.res.ColorStateList.valueOf(Color.argb(34,
                         Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
         b.setElevation(dp(1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(keyHeight - 4), weight);
-        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(keyHeight - 6), weight);
+        // 触控键之间留出 3dp 缓冲，减少相邻字母键误触。
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         b.setLayoutParams(lp);
         if (special != null) b.setOnClickListener(special);
         else if (code != null) b.setOnClickListener(v -> onInput(code));
@@ -2124,6 +2148,24 @@ public class MyImeService extends InputMethodService {
                     updateCandidates();
                 });
                 item.addView(del);
+                final float[] swipeDownX = {0f};
+                item.setOnTouchListener((view, event) -> {
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        swipeDownX[0] = event.getX();
+                    } else if (event.getAction() == MotionEvent.ACTION_UP
+                            && swipeDownX[0] - event.getX() > dp(72)) {
+                        clipHistory.remove(value);
+                        clipPinned.remove(value);
+                        prefs.edit().putString("clip_pinned",
+                                android.text.TextUtils.join("\n", clipPinned)).apply();
+                        saveClipHistory();
+                        buildKeyboard();
+                        updateCandidates();
+                        return true;
+                    }
+                    return false;
+                });
+                item.setContentDescription("左滑删除，长按置顶或删除");
                 list.addView(item, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -3693,7 +3735,7 @@ public class MyImeService extends InputMethodService {
             candidateMoreButton.setContentDescription(showCandidates ? "打开更多候选" : "收起键盘");
         }
         // 输入时增加独立编码行：上方轻量胶囊、下方候选；空闲时恢复工具栏。
-        int headerDp = HEADER_HEIGHT + (showCodeCapsule ? CODE_CAPSULE_HEIGHT : 0);
+        int headerDp = headerHeightDp() + (showCodeCapsule ? codeCapsuleHeightDp() : 0);
         LinearLayout.LayoutParams headerLp =
                 (LinearLayout.LayoutParams) headerBox.getLayoutParams();
         int wantedHeight = dp(headerDp * heightBoost / 100);
