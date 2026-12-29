@@ -1098,6 +1098,18 @@ public class MyImeService extends InputMethodService {
     }
 
     @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (rootView != null && keyboardArea != null) {
+            buildKeyboard();
+            updateCandidates();
+            refreshHeader();
+            applyOneHandLayout();
+            if (Build.VERSION.SDK_INT >= 20) rootView.requestApplyInsets();
+        }
+    }
+
+    @Override
     public void onWindowShown() {
         super.onWindowShown();
         grabKeyFocus();
