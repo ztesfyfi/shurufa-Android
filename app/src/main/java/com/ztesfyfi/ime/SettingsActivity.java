@@ -137,7 +137,8 @@ public class SettingsActivity extends Activity {
                 {"英文 9 键", "english9"},
                 {"粤拼", "jyutping"}
         };
-        String savedMode = prefs.getString("default_mode", "stroke");
+        String savedMode = prefs.getBoolean("default_english_mode", false)
+                ? "english" : prefs.getString("default_mode", "stroke");
         int checkedId = -1;
         for (int i = 0; i < modeOptions.length; i++) {
             RadioButton option = new RadioButton(this);
@@ -306,6 +307,7 @@ public class SettingsActivity extends Activity {
         page.addView(footer);
 
         setContentView(scroll);
+        selectSettingsPage(0);
         SyncScheduler.apply(this);
         refreshImeStatus();
         refreshSkinStatus();
