@@ -1143,6 +1143,7 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onFinishInput() {
+        removeClipboardListener();
         savePhraseCounts();
         // 收键盘时把攒着的词频落盘，避免进程被回收时丢数据
         if (freqDirty) saveUserFreq();
@@ -3377,6 +3378,13 @@ public class MyImeService extends InputMethodService {
     }
 
     private void updateCandidatesSafely() {
+        if (sensitiveField) {
+            // 密码/敏感框不显示编码、候选或联想，避免旁观者从键盘区域看到输入内容。
+            candidateRow.removeAllViews();
+            showCode(null);
+            refreshHeader();
+            return;
+        }
         if (page != PAGE_KEY) {
             titleView.setText(pageTitle());
             candidateRow.removeAllViews();
