@@ -125,6 +125,7 @@ public class MyImeService extends InputMethodService {
     private ClipboardManager clipboard;
     /** 当前编辑框是否为密码/明确禁止个性化学习的敏感输入框。 */
     private boolean sensitiveField = false;
+    private boolean englishBeforeSensitive = false;
     private boolean clipboardListenerRegistered = false;
     private final ClipboardManager.OnPrimaryClipChangedListener clipboardListener = () -> {
         if (!sensitiveField) {
@@ -905,7 +906,14 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        boolean wasSensitiveField = sensitiveField;
         sensitiveField = isSensitiveField(info);
+        if (sensitiveField && !wasSensitiveField) {
+            englishBeforeSensitive = english;
+            english = true; // 密码框使用英文按键，避免中文候选/联想参与输入。
+        } else if (!sensitiveField && wasSensitiveField) {
+            english = englishBeforeSensitive;
+        }
         updateClipboardListener();
         page = PAGE_KEY;
         associating = false;
@@ -948,6 +956,8 @@ public class MyImeService extends InputMethodService {
         if (!saved.equals(mode)) {
             mode = saved;
             composing.setLength(0);
+            buildKeyboard();
+        } else if (wasSensitiveField != sensitiveField) {
             buildKeyboard();
         }
         // 数字 / 电话类输入框直接弹九宫格
