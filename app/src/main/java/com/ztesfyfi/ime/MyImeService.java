@@ -632,7 +632,10 @@ public class MyImeService extends InputMethodService {
         candidateMoreButton.setGravity(Gravity.CENTER);
         candidateMoreButton.setContentDescription("更多候选");
         candidateMoreButton.setOnClickListener(v -> {
-            if (page == PAGE_KEY && composing.length() > 0 && !associating) {
+            if (associating) {
+                // 联想状态下，右侧操作键用于退出联想，不应直接隐藏键盘。
+                exitAssociation();
+            } else if (page == PAGE_KEY && composing.length() > 0) {
                 openMoreCandidates();
             } else {
                 requestHideSelf(0);
@@ -4017,8 +4020,13 @@ public class MyImeService extends InputMethodService {
 
         // 输入时工具栏收起，候选行成为主角；右侧只保留一个「更多」入口。
         if (candidateMoreButton != null) {
-            candidateMoreButton.setText(showCandidates ? "⋯" : "⌄");
-            candidateMoreButton.setContentDescription(showCandidates ? "打开更多候选" : "收起键盘");
+            if (showCandidates && associating) {
+                candidateMoreButton.setText("×");
+                candidateMoreButton.setContentDescription("关闭当前联想词");
+            } else {
+                candidateMoreButton.setText(showCandidates ? "⋯" : "⌄");
+                candidateMoreButton.setContentDescription(showCandidates ? "打开更多候选" : "收起键盘");
+            }
         }
         // 输入时增加独立编码行：上方轻量胶囊、下方候选；空闲时恢复工具栏。
         int headerDp = headerHeightDp() + (showCodeCapsule ? codeCapsuleHeightDp() : 0);
