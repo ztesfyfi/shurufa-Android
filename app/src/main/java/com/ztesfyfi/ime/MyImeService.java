@@ -180,6 +180,10 @@ public class MyImeService extends InputMethodService {
     private volatile Future<?> activeCandidateTask;
     private final ExecutorService dictionaryWarmExecutor = Executors.newSingleThreadExecutor(r ->
             new Thread(r, "MyIME-DictionaryWarm"));
+    // 自造词解析独立后台执行，避免偏好变更/同步时在主线程解析数千条词。
+    private final ExecutorService userWordsLoadExecutor = Executors.newSingleThreadExecutor(r ->
+            new Thread(r, "MyIME-UserWords"));
+    private final AtomicLong userWordsLoadRequestId = new AtomicLong();
     private volatile boolean t9WarmQueued = false;
     private boolean resetInputStateOnStartView = true;
     private final AtomicLong candidateRequestId = new AtomicLong();
@@ -416,8 +420,10 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onDestroy() {
         candidateRequestId.incrementAndGet();
+        userWordsLoadRequestId.incrementAndGet();
         candidateExecutor.shutdownNow();
         dictionaryWarmExecutor.shutdownNow();
+        userWordsLoadExecutor.shutdownNow();
         if (prefs != null) {
             prefs.unregisterOnSharedPreferenceChangeListener(userWordsPrefListener);
         }
@@ -2922,20 +2928,48 @@ public class MyImeService extends InputMethodService {
     }
 
     private void loadUserWords() {
-        // 先快照旧词，再按 prefs 重建；即使词库尚未加载，也先保留本地词数据。
-        List<UserDictionary.Entry> previous = new ArrayList<>(userWords.values());
-        userWords.clear();
-        String raw = prefs == null ? "" : prefs.getString(USER_WORDS_KEY, "");
-        if (!raw.isEmpty()) {
-            // 兼容旧版「拼音 TAB 词」两列格式，统一迁移为三列 TSV。
-            java.util.LinkedHashMap<String, UserDictionary.Entry> parsed =
-                    UserDictionary.parse(raw, null);
-            userWords.putAll(parsed);
+        final String raw = prefs == null ? "" : prefs.getString(USER_WORDS_KEY, "");
+        final long requestId = userWordsLoadRequestId.incrementAndGet();
+
+        // 清空操作必须即时生效：不把「清空后旧候选」窗口交给后台线程。
+        if (raw.isEmpty()) {
+            applyLoadedUserWords(requestId, new java.util.LinkedHashMap<>(), raw);
+            return;
         }
 
-        // 词库为空时安全跳过；正式词库加载完成后 onDictLoaded 会再次调用本方法灌入。
+        try {
+            userWordsLoadExecutor.execute(() -> {
+                final java.util.LinkedHashMap<String, UserDictionary.Entry> parsed;
+                try {
+                    // 兼容旧两列格式；解析/校验/权重规范化全部放在后台线程。
+                    parsed = UserDictionary.parse(raw, null);
+                } catch (RuntimeException error) {
+                    android.util.Log.e("MyIME", "自造词解析失败，保留当前词库", error);
+                    return;
+                }
+                uiHandler.post(() -> applyLoadedUserWords(requestId, parsed, raw));
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // 服务销毁期间不再接受加载任务。
+        }
+    }
+
+    private void applyLoadedUserWords(long requestId,
+            java.util.LinkedHashMap<String, UserDictionary.Entry> replacement,
+            String sourceRaw) {
+        if (requestId != userWordsLoadRequestId.get()) return;
+        List<UserDictionary.Entry> previous = new ArrayList<>(userWords.values());
+        userWords.clear();
+        userWords.putAll(replacement);
+
+        // Dictionary 在单个同步临界区内替换整批词，查询不会观察到半更新状态。
         UserDictionary.replaceRuntimeEntries(dict, previous, userWords.values());
-        if (prefs != null) saveUserWords();
+
+        String canonical = UserDictionary.serialize(userWords.values());
+        if (prefs != null && !canonical.equals(sourceRaw)) {
+            prefs.edit().putString(USER_WORDS_KEY, canonical).apply();
+        }
+        if (candidateRow != null) updateCandidates();
     }
 
     private void saveUserWords() {
