@@ -187,8 +187,9 @@ public class SettingsActivity extends Activity {
                 {"英文 9 键", "english9"},
                 {"粤拼", "jyutping"}
         };
-        String savedMode = prefs.getBoolean("default_english_mode", false)
-                ? "english" : prefs.getString("default_mode", "pinyin");
+        // 优先使用完整 default_mode（例如 english9），旧版本只保存英文开关时再回退。
+        String savedMode = prefs.getString("default_mode",
+                prefs.getBoolean("default_english_mode", false) ? "english" : "pinyin");
         int checkedId = -1;
         for (int i = 0; i < modeOptions.length; i++) {
             RadioButton option = new RadioButton(this);
@@ -203,6 +204,13 @@ public class SettingsActivity extends Activity {
             optionLp.rowSpec = GridLayout.spec(i / 2);
             modes.addView(option, optionLp);
             if (modeOptions[i][1].equals(savedMode)) checkedId = option.getId();
+        }
+        if (checkedId < 100) {
+            // 偏好值可能来自旧版本或手工编辑；必须保证界面始终有一个有效选中项。
+            savedMode = "pinyin";
+            checkedId = 100;
+            prefs.edit().putString("default_mode", savedMode)
+                    .putBoolean("default_english_mode", false).apply();
         }
         if (checkedId >= 100) {
             int selectedIndex = checkedId - 100;
