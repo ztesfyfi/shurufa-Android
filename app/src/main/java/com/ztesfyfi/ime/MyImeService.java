@@ -176,6 +176,7 @@ public class MyImeService extends InputMethodService {
                 return thread;
             });
     private final AtomicLong candidateRequestId = new AtomicLong();
+    private final AtomicLong associationRequestId = new AtomicLong();
     private void refreshUserWordsAfterPreferenceChange() {
         loadUserWords();
         if (candidateRow != null) updateCandidates();
