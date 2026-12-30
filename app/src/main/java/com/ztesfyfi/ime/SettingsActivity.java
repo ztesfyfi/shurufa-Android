@@ -81,7 +81,6 @@ public class SettingsActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    @Override
     private boolean isDarkModeEnabled() {
         boolean follow = getSharedPreferences("myime", MODE_PRIVATE)
                 .getBoolean("follow_system_dark", true);
@@ -333,8 +332,10 @@ public class SettingsActivity extends Activity {
         followDark.setText("皮肤跟随系统深色模式");
         followDark.setTextColor(TEXT);
         followDark.setChecked(prefs.getBoolean("follow_system_dark", true));
-        followDark.setOnCheckedChangeListener((button, checked) ->
-                prefs.edit().putBoolean("follow_system_dark", checked).apply());
+        followDark.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("follow_system_dark", checked).apply();
+            recreate();
+        });
         appearanceCard.addView(followDark);
         appearanceCard.addView(text("开启后，系统进入深色模式时自动使用护眼深色键盘配色；关闭则始终使用皮肤原色。",
                 12, MUTED, false));
@@ -454,9 +455,17 @@ public class SettingsActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
-        selectSettingsPage(getIntent() == null ? 0
+        int initialSection = getIntent() == null ? 0
                 : Math.max(0, Math.min(3, getIntent().getIntExtra("settings_section",
-                        getIntent().getBooleanExtra("import_skin", false) ? 2 : 0))));
+                        getIntent().getBooleanExtra("import_skin", false) ? 2 : 0)));
+        if (state != null) {
+            initialSection = Math.max(0, Math.min(3, state.getInt("settings_active_page", initialSection)));
+            int[] savedPositions = state.getIntArray("settings_page_scroll_positions");
+            if (savedPositions != null && savedPositions.length == pageScrollPositions.length) {
+                System.arraycopy(savedPositions, 0, pageScrollPositions, 0, pageScrollPositions.length);
+            }
+        }
+        selectSettingsPage(initialSection);
         SyncScheduler.apply(this);
         refreshImeStatus();
         refreshSkinStatus();
@@ -466,6 +475,16 @@ public class SettingsActivity extends Activity {
             selectSettingsPage(2);
             scroll.postDelayed(this::pickSkinFile, 250);
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        if (activePage >= 0 && settingsScroll != null) {
+            pageScrollPositions[activePage] = settingsScroll.getScrollY();
+        }
+        outState.putInt("settings_active_page", Math.max(0, activePage));
+        outState.putIntArray("settings_page_scroll_positions", pageScrollPositions.clone());
+        super.onSaveInstanceState(outState);
     }
 
     @Override
@@ -771,7 +790,7 @@ public class SettingsActivity extends Activity {
             sample.setTextColor(Color.parseColor(colors[4]));
             sampleBg.setStroke(dp(1), Color.parseColor(colors[3]));
         } catch (RuntimeException ignored) {
-            sampleBg.setColor(Color.WHITE);
+            sampleBg.setColor(CARD_BG);
             sample.setTextColor(TEXT);
         }
         sampleBg.setCornerRadius(dp(10));

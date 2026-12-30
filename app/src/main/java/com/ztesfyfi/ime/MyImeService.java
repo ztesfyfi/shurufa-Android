@@ -1473,13 +1473,8 @@ public class MyImeService extends InputMethodService {
     }
 
     private void openSettings() {
-        openSettings(0);
-    }
-
-    private void openSettings(int section) {
         Intent i = new Intent(this, SettingsActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        i.putExtra("settings_section", section);
         startActivity(i);
     }
 
@@ -1610,7 +1605,7 @@ public class MyImeService extends InputMethodService {
 
     private void onPanelItem(int idx) {
         switch (idx) {
-            case 0: openSettings(0); break;
+            case 0: openSettings(); break;
             case 1: openPhrase(); break;
             case 2: openClipboard(); break;
             case 3: openSkinPage(); break;
@@ -1647,7 +1642,7 @@ public class MyImeService extends InputMethodService {
         String url = prefs.getString("cf_url", "").trim();
         if (!SyncClient.isConfigured(prefs)) {
             Toast.makeText(this, "请先配置 HTTPS Worker 地址和至少 32 个字符的 SYNC_TOKEN", Toast.LENGTH_LONG).show();
-            openSettings(3);
+            openSettings();
             return;
         }
         syncing = true;
@@ -3045,7 +3040,6 @@ public class MyImeService extends InputMethodService {
         Intent i = new Intent(this, SettingsActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         i.putExtra("import_skin", true);
-        i.putExtra("settings_section", 2);
         startActivity(i);
     }
 
