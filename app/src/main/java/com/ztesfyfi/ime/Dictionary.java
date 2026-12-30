@@ -576,7 +576,10 @@ public class Dictionary {
                 break;
             }
         }
-        if (index < 0) return;
+        if (index < 0) {
+            userWordTexts.remove(word + '\u0000' + code);
+            return;
+        }
 
         Entry removed = pinyin.remove(index);
         userWordTexts.remove(word + '\u0000' + removed.code);
