@@ -186,10 +186,11 @@ final class SyncClient {
             String s = trim(line);
             if (!s.isEmpty() && !p.phrases.contains(s)) p.phrases.add(s);
         }
-        for (String line : sp.getString(KEY_WORDS, "").split("\n")) {
-            int t = line.indexOf('\t');
-            if (t <= 0 || t + 1 >= line.length()) continue;
-            p.words.put(line.substring(t + 1), line.substring(0, t));
+        LinkedHashMap<String, UserDictionary.Entry> parsedWords =
+                UserDictionary.parse(sp.getString(KEY_WORDS, ""), null);
+        for (UserDictionary.Entry entry : parsedWords.values()) {
+            p.words.put(entry.word, entry.pinyin);
+            p.wordWeights.put(entry.word, entry.weight);
         }
         return p;
     }
@@ -207,14 +208,17 @@ final class SyncClient {
             if (phrases.length() > 0) phrases.append('\n');
             phrases.append(s);
         }
-        StringBuilder words = new StringBuilder();
+        List<UserDictionary.Entry> wordEntries = new java.util.ArrayList<>();
         for (Map.Entry<String, String> e : p.words.entrySet()) {
-            words.append(e.getValue()).append('\t').append(e.getKey()).append('\n');
+            int weight = p.wordWeights.containsKey(e.getKey())
+                    ? p.wordWeights.get(e.getKey()) : UserDictionary.DEFAULT_WEIGHT;
+            wordEntries.add(new UserDictionary.Entry(e.getValue(), e.getKey(), weight));
         }
+        String words = UserDictionary.serialize(wordEntries);
         sp.edit()
                 .putString(KEY_FREQ, freq.toString())
                 .putString(KEY_PHRASES, phrases.toString())
-                .putString(KEY_WORDS, words.toString())
+                .putString(KEY_WORDS, words)
                 .apply();
     }
 
