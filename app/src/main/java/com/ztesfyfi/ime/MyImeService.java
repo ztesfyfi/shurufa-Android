@@ -181,9 +181,14 @@ public class MyImeService extends InputMethodService {
     private final ExecutorService dictionaryWarmExecutor = Executors.newSingleThreadExecutor(r ->
             new Thread(r, "MyIME-DictionaryWarm"));
     // 自造词解析独立后台执行，避免偏好变更/同步时在主线程解析数千条词。
-    private final ExecutorService userWordsLoadExecutor = Executors.newSingleThreadExecutor(r ->
-            new Thread(r, "MyIME-UserWords"));
+    private final ThreadPoolExecutor userWordsLoadExecutor = new ThreadPoolExecutor(
+            1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+            new java.util.concurrent.LinkedBlockingQueue<>(),
+            r -> new Thread(r, "MyIME-UserWords"));
     private final AtomicLong userWordsLoadRequestId = new AtomicLong();
+    private volatile Future<?> activeUserWordsLoadTask;
+    /** Avoid reparsing our own canonical SharedPreferences write-back. */
+    private volatile String lastAppliedUserWordsRaw;
     private volatile boolean t9WarmQueued = false;
     private boolean resetInputStateOnStartView = true;
     private final AtomicLong candidateRequestId = new AtomicLong();
@@ -196,6 +201,8 @@ public class MyImeService extends InputMethodService {
     private final SharedPreferences.OnSharedPreferenceChangeListener userWordsPrefListener =
             (sharedPreferences, key) -> {
                 if (!USER_WORDS_KEY.equals(key)) return;
+                String current = sharedPreferences.getString(USER_WORDS_KEY, "");
+                if (current.equals(lastAppliedUserWordsRaw)) return;
                 uiHandler.post(() -> {
                     // 设置页与输入法服务处于同一进程；prefs 变化后同步替换内存词库，
                     // 避免「设置已清空、当前 IME 仍继续给出旧自造词」。
@@ -421,6 +428,9 @@ public class MyImeService extends InputMethodService {
     public void onDestroy() {
         candidateRequestId.incrementAndGet();
         userWordsLoadRequestId.incrementAndGet();
+        Future<?> pendingUserWordsTask = activeUserWordsLoadTask;
+        if (pendingUserWordsTask != null) pendingUserWordsTask.cancel(true);
+        activeUserWordsLoadTask = null;
         candidateExecutor.shutdownNow();
         dictionaryWarmExecutor.shutdownNow();
         userWordsLoadExecutor.shutdownNow();
@@ -2931,14 +2941,20 @@ public class MyImeService extends InputMethodService {
         final String raw = prefs == null ? "" : prefs.getString(USER_WORDS_KEY, "");
         final long requestId = userWordsLoadRequestId.incrementAndGet();
 
+        // 新快照到来时取消旧任务，并清理尚未开始的过期任务，避免连续编辑堆积解析。
+        Future<?> previousTask = activeUserWordsLoadTask;
+        if (previousTask != null) previousTask.cancel(true);
+        userWordsLoadExecutor.purge();
+
         // 清空操作必须即时生效：不把「清空后旧候选」窗口交给后台线程。
         if (raw.isEmpty()) {
+            activeUserWordsLoadTask = null;
             applyLoadedUserWords(requestId, new java.util.LinkedHashMap<>(), raw);
             return;
         }
 
         try {
-            userWordsLoadExecutor.execute(() -> {
+            activeUserWordsLoadTask = userWordsLoadExecutor.submit(() -> {
                 final java.util.LinkedHashMap<String, UserDictionary.Entry> parsed;
                 try {
                     // 兼容旧两列格式；解析/校验/权重规范化全部放在后台线程。
@@ -2947,6 +2963,8 @@ public class MyImeService extends InputMethodService {
                     android.util.Log.e("MyIME", "自造词解析失败，保留当前词库", error);
                     return;
                 }
+                if (Thread.currentThread().isInterrupted()
+                        || requestId != userWordsLoadRequestId.get()) return;
                 uiHandler.post(() -> applyLoadedUserWords(requestId, parsed, raw));
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
@@ -2967,8 +2985,12 @@ public class MyImeService extends InputMethodService {
 
         String canonical = UserDictionary.serialize(userWords.values());
         if (prefs != null && !canonical.equals(sourceRaw)) {
+            lastAppliedUserWordsRaw = canonical;
             prefs.edit().putString(USER_WORDS_KEY, canonical).apply();
+        } else {
+            lastAppliedUserWordsRaw = canonical;
         }
+        activeUserWordsLoadTask = null;
         if (candidateRow != null) updateCandidates();
     }
 
