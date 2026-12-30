@@ -231,7 +231,7 @@ public class Dictionary {
      * de（以及 de 开头的所有词）。音节从词库里现取，不内置一份拼音表，
      * 所以不会出现「表里有、词库里没有」的空音节。
      */
-    private void ensureT9() {
+    private synchronized void ensureT9() {
         if (t9Codes != null) return;
         List<String> codes = new ArrayList<>(pinyin.size());
         Map<String, Integer> known = new HashMap<>();
@@ -288,6 +288,18 @@ public class Dictionary {
      * 数字串能切成的拼音组合，按常见度排序（音节在词库里出现越多越靠前）。
      * 输入 33 → de；输入 336 → fen / den 这类；空表示切不出合法音节。
      */
+    /** 仅读取已在后台构建完成的九键组合；绝不在调用线程触发全量索引构建。 */
+    public List<String> t9CombosIfReady(String digits) {
+        if (t9Codes == null || digits == null || digits.isEmpty() || t9Syllables == null) {
+            return new ArrayList<>();
+        }
+        List<String> out = new ArrayList<>();
+        splitCombos(digits, 0, new StringBuilder(), out);
+        if (out.size() > 1) out.sort((a, b) -> Integer.compare(comboScore(b), comboScore(a)));
+        if (out.size() > 6) return new ArrayList<>(out.subList(0, 6));
+        return out;
+    }
+
     public List<String> t9Combos(String digits) {
         ensureT9();
         List<String> out = new ArrayList<>();
