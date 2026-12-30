@@ -33,15 +33,16 @@ final class SyncPayload {
     static final String MAGIC = "MYIME-SYNC 1";
     /** 常用语上限，跟键盘里的一致。 */
     static final int PHRASE_LIMIT = 200;
-    /** 自造词上限，跟键盘里的一致。 */
-    static final int WORD_LIMIT = 1500;
+    /** 自造词上限与本地 canonical 词库共用，避免同步阶段二次裁剪。 */
+    static final int WORD_LIMIT = UserDictionary.MAX_ENTRIES;
 
     /** 词 → 打过的次数。 */
     final Map<String, Integer> freq = new LinkedHashMap<>();
     /** 常用语，按使用顺序。 */
     final List<String> phrases = new ArrayList<>();
-    /** 自造词：词 → 带音节空格的拼音。 */
+    /** 自造词：词 → 带音节空格的拼音；weight 单独存储以兼容旧两列格式。 */
     final Map<String, String> words = new LinkedHashMap<>();
+    final Map<String, Integer> wordWeights = new LinkedHashMap<>();
     /** 最后一次改动时间（秒），只用来判断哪边更新，合并时取大。 */
     long time;
 
@@ -84,7 +85,16 @@ final class SyncPayload {
                     case "WORDS": {
                         int t = line.indexOf('\t');
                         if (t <= 0 || t + 1 >= line.length()) break;
-                        p.words.put(line.substring(t + 1), line.substring(0, t));
+                        String[] columns = line.split("\\\\t", -1);
+                        if (columns.length < 2 || columns[0].isEmpty() || columns[1].isEmpty()) break;
+                        String word = columns[1];
+                        p.words.put(word, columns[0]);
+                        int weight = UserDictionary.DEFAULT_WEIGHT;
+                        if (columns.length >= 3) {
+                            try { weight = Integer.parseInt(columns[2]); }
+                            catch (NumberFormatException ignored) { weight = UserDictionary.DEFAULT_WEIGHT; }
+                        }
+                        p.wordWeights.put(word, Math.max(1, Math.min(1000000, weight)));
                         break;
                     }
                     default:
@@ -127,7 +137,9 @@ final class SyncPayload {
         if (!words.isEmpty()) {
             sb.append("[WORDS]\n");
             for (Map.Entry<String, String> e : words.entrySet()) {
-                sb.append(e.getValue()).append('\t').append(e.getKey()).append('\n');
+                sb.append(e.getValue()).append('\t').append(e.getKey()).append('\t')
+                        .append(wordWeights.containsKey(e.getKey()) ? wordWeights.get(e.getKey())
+                                : UserDictionary.DEFAULT_WEIGHT).append('\n');
             }
         }
         return sb.toString();
@@ -168,12 +180,21 @@ final class SyncPayload {
         while (out.phrases.size() > PHRASE_LIMIT) out.phrases.remove(out.phrases.size() - 1);
         // 自造词并集，本地读音优先
         out.words.putAll(local.words);
+        out.wordWeights.putAll(local.wordWeights);
         for (Map.Entry<String, String> e : remote.words.entrySet()) {
-            if (!out.words.containsKey(e.getKey())) out.words.put(e.getKey(), e.getValue());
+            if (!out.words.containsKey(e.getKey())) {
+                out.words.put(e.getKey(), e.getValue());
+                out.wordWeights.put(e.getKey(), remote.wordWeights.containsKey(e.getKey())
+                        ? remote.wordWeights.get(e.getKey()) : UserDictionary.DEFAULT_WEIGHT);
+            }
         }
+        // 本地词条顺序优先；只在达到统一上限时裁剪远程追加项。
         while (out.words.size() > WORD_LIMIT) {
-            String first = out.words.keySet().iterator().next();
-            out.words.remove(first);
+            String last = null;
+            for (String word : out.words.keySet()) last = word;
+            if (last == null) break;
+            out.words.remove(last);
+            out.wordWeights.remove(last);
         }
         return out;
     }
