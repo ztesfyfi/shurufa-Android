@@ -16,18 +16,21 @@ class DictionaryGeneratorTests(unittest.TestCase):
         self.assertTrue(gen_pinyin.ok_word("㐀"))
         self.assertTrue(gen_pinyin.ok_word("龘"))
         self.assertTrue(gen_pinyin.ok_word("𠀀"))
+        self.assertTrue(gen_pinyin.ok_word("𬻿"))
         self.assertFalse(gen_pinyin.ok_word("🙂"))
 
     def test_wubi_generator_keeps_cjk_extension_a(self):
         self.assertTrue(gen_wubi.keep_char("㐀"))
         self.assertTrue(gen_wubi.keep_char("龘"))
         self.assertTrue(gen_wubi.keep_char("𠀀"))
+        self.assertTrue(gen_wubi.keep_char("𬻿"))
         self.assertFalse(gen_wubi.keep_char("🙂"))
 
     def test_stroke_generator_keeps_cjk_extension_a(self):
         self.assertTrue(gen_stroke.cjk_ideograph("㐀"))
         self.assertTrue(gen_stroke.cjk_ideograph("龘"))
         self.assertTrue(gen_stroke.cjk_ideograph("𠀀"))
+        self.assertTrue(gen_stroke.cjk_ideograph("𬻿"))
         self.assertTrue(gen_stroke.cjk_ideograph("龘"))
         self.assertFalse(gen_stroke.cjk_ideograph("🙂"))
 
@@ -38,6 +41,7 @@ class DictionaryGeneratorTests(unittest.TestCase):
 
     def test_u_mode_supports_supplementary_cjk(self):
         self.assertTrue(gen_u_mode.is_cjk("𠀀"))
+        self.assertTrue(gen_u_mode.is_cjk("𬻿"))
         self.assertTrue(gen_u_mode.is_cjk("龘"))
         self.assertFalse(gen_u_mode.is_cjk("🙂"))
 
