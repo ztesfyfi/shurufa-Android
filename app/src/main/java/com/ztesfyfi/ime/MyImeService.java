@@ -319,6 +319,9 @@ public class MyImeService extends InputMethodService {
     private String[] emojiTabs = {"最近", "表情"};
     private String[] emojis = {"", ""};
     private final java.util.List<String> recentEmojis = new java.util.ArrayList<>();
+    /** 表情网格分批渲染，避免手势分类 2300+ 个条目一次创建大量 View。 */
+    private static final int EMOJI_BATCH_SIZE = 120;
+    private int emojiVisibleCount = EMOJI_BATCH_SIZE;
 
     /** assets/emoji.tsv 每行「分类<TAB>表情 表情 ...」。 */
     private void loadEmojiAssets() {
@@ -2071,7 +2074,7 @@ public class MyImeService extends InputMethodService {
         return v;
     }
 
-    /** 表情页：分类标签 + 6 列表情网格 + 返回/退格/空格/确定。 */
+    /** 表情页：分类标签 + 分批加载网格，避免大分类一次创建数千个 View。 */
     private void buildEmojiPage() {
         HorizontalScrollView tabs = new HorizontalScrollView(this);
         tabs.setBackgroundColor(cKeyBg);
@@ -2099,6 +2102,7 @@ public class MyImeService extends InputMethodService {
             tv.setOnClickListener(v -> {
                 emojiTabScrollX = tabs.getScrollX();
                 emojiTab = idx;
+                emojiVisibleCount = EMOJI_BATCH_SIZE;
                 prefs.edit().putInt(KEY_EMOJI_TAB, emojiTab).apply();
                 buildKeyboard();
                 updateCandidates();
@@ -2108,20 +2112,20 @@ public class MyImeService extends InputMethodService {
         tabs.addView(tabRow);
         keyboardArea.addView(tabs, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
-        // 分类栏位置固定：点分类只换下面的表情，分类条本身不跟着滚
         final int savedScroll = emojiTabScrollX;
         tabs.post(() -> tabs.scrollTo(savedScroll, 0));
 
         ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         String rawItems = emojiTab == 0 ? String.join(" ", recentEmojis) : emojis[emojiTab];
         String[] items = rawItems == null || rawItems.trim().isEmpty()
-                ? new String[0] : rawItems.trim().split(" ");
-        // 颜文字比单个表情宽得多：一行两个、字号降下来，不然全被截成省略号
+                ? new String[0] : rawItems.trim().split("\\s+");
         boolean kaomoji = "颜文字".equals(emojiTabs[emojiTab]);
         int cols = kaomoji ? 2 : 6;
-        LinearLayout row = null;
         if (items.length == 0) {
             TextView empty = new TextView(this);
             empty.setText(emojiTab == 0 ? "最近使用的表情会显示在这里" : "暂无内容");
@@ -2130,8 +2134,45 @@ public class MyImeService extends InputMethodService {
             empty.setGravity(Gravity.CENTER);
             grid.addView(empty, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 2)));
+        } else {
+            appendEmojiBatch(grid, items, 0,
+                    Math.min(items.length, Math.max(EMOJI_BATCH_SIZE, emojiVisibleCount)), cols, kaomoji);
         }
-        for (int i = 0; i < items.length; i++) {
+        content.addView(grid, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        if (items.length > emojiVisibleCount) {
+            TextView more = new TextView(this);
+            more.setText("加载更多（" + Math.min(emojiVisibleCount, items.length)
+                    + "/" + items.length + "）");
+            more.setTextSize(14);
+            more.setTextColor(cAccent);
+            more.setGravity(Gravity.CENTER);
+            more.setMinHeight(dp(48));
+            more.setOnClickListener(v -> {
+                int oldCount = Math.min(items.length, emojiVisibleCount);
+                emojiVisibleCount = Math.min(items.length, emojiVisibleCount + EMOJI_BATCH_SIZE);
+                int oldY = sv.getScrollY();
+                appendEmojiBatch(grid, items, oldCount, emojiVisibleCount, cols, kaomoji);
+                content.removeView(more);
+                if (emojiVisibleCount < items.length) {
+                    more.setText("加载更多（" + emojiVisibleCount + "/" + items.length + "）");
+                    content.addView(more);
+                }
+                sv.post(() -> sv.scrollTo(0, oldY));
+            });
+            content.addView(more, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+        }
+        sv.addView(content);
+        keyboardArea.addView(sv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 4)));
+    }
+
+    /** 只为当前批次创建表情 View；后续批次由用户主动加载。 */
+    private void appendEmojiBatch(LinearLayout grid, String[] items, int start, int end,
+                                  int cols, boolean kaomoji) {
+        LinearLayout row = null;
+        for (int i = start; i < end; i++) {
             if (i % cols == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2149,13 +2190,11 @@ public class MyImeService extends InputMethodService {
             row.addView(cell);
         }
         if (row != null) {
-            int rest = items.length % cols;
-            for (int i = rest; i < cols && rest != 0; i++) row.addView(spacer(1));
+            int rest = end % cols;
+            if (rest != 0 && end == items.length) {
+                for (int i = rest; i < cols; i++) row.addView(spacer(1));
+            }
         }
-        sv.addView(grid);
-        // 底部那行（返回/删除/空格/确定）已去掉，靠顶部「← 键盘」返回；省下的高度给表情网格
-        keyboardArea.addView(sv, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 4)));
     }
 
     /** 符号面板：顶部分类切换 + 可滚动符号网格 + 返回/确定。 */
