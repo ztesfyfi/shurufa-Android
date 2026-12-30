@@ -140,9 +140,16 @@ public class PinyinEngineRegressionTest {
         assertTrue(new Dictionary.Entry("he", "𠀀", 1, "h", 0).rare);
     }
 
-    @Test public void extensionACharactersAreMarkedAsRare() {
+    @Test public void extensionCharactersUseDictionaryWeightForRareClassification() {
         assertTrue(new Dictionary.Entry("qiu", "㐀", 1, "q", 0).rare);
+        assertFalse(new Dictionary.Entry("qiu", "㐀", 500, "q", 0).rare);
         assertFalse(new Dictionary.Entry("ni", "你", 1, "n", 0).rare);
+    }
+
+    @Test public void downrankedUserWordsLoseTheirSpecialPriority() {
+        assertTrue(Dictionary.shouldPrioritizeUserWord(true, 0));
+        assertFalse(Dictionary.shouldPrioritizeUserWord(true, 12000));
+        assertFalse(Dictionary.shouldPrioritizeUserWord(false, 0));
     }
 
     @Test public void pinyinConvertsToT9Digits() {
