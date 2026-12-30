@@ -248,6 +248,7 @@ public class MyImeService extends InputMethodService {
     private LinearLayout keyboardArea;
     private LinearLayout candidateRow;
     private TextView composingView;
+    private TextView queryStatusView;
     private TextView candidateMoreButton;
     private LinearLayout titleBar;
     private TextView titleView;
@@ -582,6 +583,15 @@ public class MyImeService extends InputMethodService {
         capsuleBg.setCornerRadius(dp(12));
         capsuleBg.setStroke(Math.max(1, dp(1)), adjustAlpha(cStroke, 0.65f));
         composingView.setBackground(capsuleBg);
+        queryStatusView = new TextView(this);
+        queryStatusView.setText("查询中…");
+        queryStatusView.setSingleLine(true);
+        queryStatusView.setTextSize(11);
+        queryStatusView.setTextColor(adjustAlpha(cText, 0.58f));
+        queryStatusView.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        queryStatusView.setPadding(dp(6), 0, dp(10), 0);
+        queryStatusView.setVisibility(View.GONE);
+
         composingView.setOnClickListener(v -> {
             if (associating) {
                 exitAssociation();
@@ -642,6 +652,11 @@ public class MyImeService extends InputMethodService {
         codeLp.topMargin = dp(1);
         headerBox.addView(composingView, codeLp);
         composingView.setVisibility(View.GONE);
+        FrameLayout.LayoutParams queryLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(codeCapsuleHeightDp()),
+                Gravity.TOP | Gravity.END);
+        queryLp.topMargin = dp(1);
+        headerBox.addView(queryStatusView, queryLp);
 
         // ② 候选栏：只有候选词 + 右侧「更多」，编码已经移到上面那行胶囊
         candidateBarWrap = new LinearLayout(this);
@@ -705,6 +720,7 @@ public class MyImeService extends InputMethodService {
                 Gravity.BOTTOM);
         candLp.leftMargin = dp(6);
         candLp.rightMargin = dp(6);
+        candLp.height = dp(codeCapsuleHeightDp());
         headerBox.addView(candidateBarWrap, candLp);
         candidateBarWrap.setVisibility(View.GONE);
 
@@ -4011,8 +4027,10 @@ public class MyImeService extends InputMethodService {
         String code = composing.toString();
         candidateRow.removeAllViews();
         if (english || code.isEmpty()) {
-            // 没输入时不占那一行：工具栏直接归位，编码和候选一律隐藏
+            // 首页保留工具栏，并在第二行展示用户常用字，空白状态也能直接点选。
             showCode(null);
+            queryStatusView.setVisibility(View.GONE);
+            renderHomeCommonChars();
             refreshHeader();
             return;
         }
@@ -4021,6 +4039,41 @@ public class MyImeService extends InputMethodService {
         if (!dictReady) showDictionaryStatus();
         else candidateView(code);
         refreshHeader();
+    }
+
+    /** 首页常用字：优先展示用户真实上屏频次最高的单字，首次使用提供常用字默认集。 */
+    private void renderHomeCommonChars() {
+        if (candidateRow == null) return;
+        candidateRow.removeAllViews();
+        java.util.LinkedHashSet<String> chars = new java.util.LinkedHashSet<>();
+        List<java.util.Map.Entry<String, Integer>> learned = new ArrayList<>();
+        for (java.util.Map.Entry<String, Integer> entry : userFreq.entrySet()) {
+            String word = entry.getKey();
+            if (word != null && word.codePointCount(0, word.length()) == 1
+                    && isChineseWord(word)) learned.add(entry);
+        }
+        learned.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+        for (java.util.Map.Entry<String, Integer> entry : learned) {
+            chars.add(entry.getKey());
+            if (chars.size() >= 12) break;
+        }
+        String defaults = "的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主发年动同工也能下过子说产种面而方后多定行学法所民得经";
+        for (int i = 0; chars.size() < 12 && i < defaults.length(); i++) {
+            chars.add(String.valueOf(defaults.charAt(i)));
+        }
+        for (String word : chars) {
+            TextView item = new TextView(this);
+            item.setText(word);
+            item.setTextSize(19);
+            item.setTextColor(cText);
+            item.setGravity(Gravity.CENTER);
+            item.setMinWidth(dp(34));
+            item.setPadding(dp(5), 0, dp(5), 0);
+            item.setContentDescription("输入常用字" + word);
+            item.setOnClickListener(v -> commit(word));
+            candidateRow.addView(item, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        }
     }
 
     private void showDictionaryStatus() {
@@ -4161,17 +4214,11 @@ public class MyImeService extends InputMethodService {
                         || !code.equals(composing.toString())
                         || !requestedMode.equals(mode)
                         || associating || sensitiveField) return;
+                if (queryStatusView != null) queryStatusView.setVisibility(View.GONE);
                 renderCandidateView(code, resultHits, resultSingles);
             });
         });
-        TextView loading = new TextView(this);
-        loading.setText("查询中…");
-        loading.setTextSize(12);
-        loading.setTextColor(adjustAlpha(cText, 0.55f));
-        loading.setGravity(Gravity.CENTER_VERTICAL);
-        loading.setPadding(dp(10), 0, dp(8), 0);
-        candidateRow.addView(loading, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        if (queryStatusView != null) queryStatusView.setVisibility(View.VISIBLE);
     }
 
     private void renderCandidateView(String code, List<Dictionary.Entry> hits,
@@ -4354,6 +4401,7 @@ public class MyImeService extends InputMethodService {
         boolean keyPage = page == PAGE_KEY;
         boolean typing = !english && composing.length() > 0;
         boolean showCandidates = keyPage && (associating || typing);
+        boolean showHomeChars = keyPage && !typing && !english;
         boolean showCodeCapsule = keyPage && ((typing && !associating) || associating);
 
         // 输入时工具栏收起，候选行成为主角；右侧只保留一个「更多」入口。
@@ -4382,7 +4430,8 @@ public class MyImeService extends InputMethodService {
         }
 
         toolbarBar.setVisibility(showCandidates ? View.GONE : (keyPage ? View.VISIBLE : View.GONE));
-        candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE : View.GONE);
+        candidateBarWrap.setVisibility(showCandidates || showHomeChars ? View.VISIBLE : View.GONE);
+        if (queryStatusView != null && !typing) queryStatusView.setVisibility(View.GONE);
         composingView.setVisibility(showCodeCapsule ? View.VISIBLE
                 : (keyPage ? View.INVISIBLE : View.GONE));
         titleBar.setVisibility(keyPage ? View.GONE : View.VISIBLE);
