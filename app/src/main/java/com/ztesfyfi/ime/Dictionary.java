@@ -1165,7 +1165,8 @@ public class Dictionary {
             if (!e.code.startsWith(digits)) continue;
             int level = e.code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
+            // 英文九键只使用英文词库，不继承拼音自造词的特殊优先级。
+            hits.add(new Hit(e, level, false, score(e, level, freq, now)));
         }
         return collect(hits, MAX_LOOKUP_CANDIDATES);
     }
@@ -1181,7 +1182,8 @@ public class Dictionary {
             if (!e.code.startsWith(input)) continue;
             int level = e.code.length() == input.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
+            // 粤拼来自独立词库，不继承拼音自造词的特殊优先级。
+            hits.add(new Hit(e, level, false, score(e, level, freq, now)));
         }
         return collect(hits, 30);
     }
