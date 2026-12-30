@@ -49,6 +49,9 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -165,6 +168,14 @@ public class MyImeService extends InputMethodService {
     private boolean freqSavePending = false;
     private final android.os.Handler uiHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
+    // 候选查询串行执行：避免快速连续按键时多个词库查询同时占用 CPU。
+    private final ExecutorService candidateExecutor =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread thread = new Thread(r, "MyIME-Candidates");
+                thread.setPriority(Thread.NORM_PRIORITY - 1);
+                return thread;
+            });
+    private final AtomicLong candidateRequestId = new AtomicLong();
     private final SharedPreferences.OnSharedPreferenceChangeListener userWordsPrefListener =
             (sharedPreferences, key) -> {
                 if (!USER_WORDS_KEY.equals(key)) return;
@@ -388,6 +399,8 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onDestroy() {
+        candidateRequestId.incrementAndGet();
+        candidateExecutor.shutdownNow();
         if (prefs != null) {
             prefs.unregisterOnSharedPreferenceChangeListener(userWordsPrefListener);
         }
@@ -1299,6 +1312,7 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onFinishInput() {
+        candidateRequestId.incrementAndGet();
         removeClipboardListener();
         savePhraseCounts();
         // 收键盘时把攒着的词频落盘，避免进程被回收时丢数据
@@ -3954,10 +3968,76 @@ public class MyImeService extends InputMethodService {
         }
     }
 
-    /** 按编码铺候选词。 */
+    /** 按编码铺候选词。词库查询在后台执行，只有最新编码的结果允许回到 UI。 */
     private void candidateView(String code) {
-        List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(code)
-                : dict.lookup(mode, queryCode(code), freqModel);
+        final long requestId = candidateRequestId.incrementAndGet();
+        final String requestedMode = mode;
+        final String requestedT9Combo = t9Combo;
+        final int firstCut = "pinyin".equals(requestedMode)
+                ? selectedPinyinFirstCut(code) : 0;
+        final boolean useUserDictionary = "u".equals(requestedMode);
+        final Dictionary dictionarySnapshot = dict;
+        final UModeDictionary userDictionarySnapshot = uDict;
+        // 词频模型从主线程 HashMap 复制成只读快照，后台查询不直接访问可变 UI 状态。
+        final java.util.HashMap<String, Integer> freqSnapshot = new java.util.HashMap<>(userFreq);
+        final java.util.HashMap<String, Long> timeSnapshot = new java.util.HashMap<>(freqTime);
+        final Dictionary.Freq queryFreq = new Dictionary.Freq() {
+            @Override public int count(String word) {
+                Integer value = freqSnapshot.get(word);
+                return value == null ? 0 : value;
+            }
+            @Override public long lastUsed(String word) {
+                Long value = timeSnapshot.get(word);
+                return value == null ? 0L : value;
+            }
+        };
+        final boolean needSingles = firstCut > 0 && firstCut < code.length();
+        if (dictionarySnapshot == null || (!useUserDictionary && !dictReady)) {
+            showDictionaryStatus();
+            return;
+        }
+        candidateExecutor.execute(() -> {
+            List<Dictionary.Entry> hits;
+            List<Dictionary.Entry> singles = null;
+            try {
+                hits = useUserDictionary ? userDictionarySnapshot.lookup(code)
+                        : dictionarySnapshot.lookup(requestedMode, "shuangpin".equals(requestedMode)
+                                ? ShuangPin.toPinyin(code) : code, queryFreq);
+                if ("pinyin9".equals(requestedMode) && !requestedT9Combo.isEmpty()) {
+                    List<Dictionary.Entry> comboHits = dictionarySnapshot.lookup(
+                            "pinyin", requestedT9Combo.replace(" ", ""), queryFreq);
+                    if (!comboHits.isEmpty()) hits = comboHits;
+                }
+                if (needSingles && !useUserDictionary) {
+                    singles = dictionarySnapshot.singleChars(code.substring(0, firstCut), queryFreq);
+                }
+            } catch (RuntimeException error) {
+                android.util.Log.e("MyIME", "后台候选查询失败", error);
+                hits = java.util.Collections.emptyList();
+            }
+            final List<Dictionary.Entry> resultHits = hits;
+            final List<Dictionary.Entry> resultSingles = singles;
+            uiHandler.post(() -> {
+                if (requestId != candidateRequestId.get()
+                        || page != PAGE_KEY
+                        || !code.equals(composing.toString())
+                        || !requestedMode.equals(mode)
+                        || associating || sensitiveField) return;
+                renderCandidateView(code, resultHits, resultSingles);
+            });
+        });
+        TextView loading = new TextView(this);
+        loading.setText("查询中…");
+        loading.setTextSize(12);
+        loading.setTextColor(adjustAlpha(cText, 0.55f));
+        loading.setGravity(Gravity.CENTER_VERTICAL);
+        loading.setPadding(dp(10), 0, dp(8), 0);
+        candidateRow.addView(loading, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private void renderCandidateView(String code, List<Dictionary.Entry> hits,
+                                     List<Dictionary.Entry> rawSingles) {
         hits = filterRareCandidates(hits);
         // 九键里手动选过拼音组合（点胶囊切换）：按那个组合出词
         if ("pinyin9".equals(mode) && !t9Combo.isEmpty()) {
@@ -3976,7 +4056,8 @@ public class MyImeService extends InputMethodService {
         if ("pinyin".equals(mode) && code.length() >= 2) {
             cut = selectedPinyinFirstCut(code);
             if (cut > 0 && cut < code.length()) {
-                singles = filterRareCandidates(dict.singleChars(code.substring(0, cut), freqModel));
+                singles = filterRareCandidates(rawSingles == null
+                        ? java.util.Collections.emptyList() : rawSingles);
                 if (singles.isEmpty()) singles = null;
             }
         }
