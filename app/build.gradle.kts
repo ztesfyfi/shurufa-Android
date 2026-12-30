@@ -19,8 +19,7 @@ android {
         // CI supplies a fresh versionCode/versionName for every workflow run.
         // Local builds retain the checked-in fallback values.
         versionCode = providers.gradleProperty("versionCode").orElse("46").get().toInt()
-        versionName = providers.gradleProperty("versionName").orElse("2.0bate5").get()
-
+        versionName = providers.gradleProperty("versionName").orElse("2.0-beta5").get()
     }
 
     buildFeatures {
@@ -49,7 +48,6 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
     }
-
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
