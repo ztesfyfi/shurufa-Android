@@ -1712,6 +1712,7 @@ public class MyImeService extends InputMethodService {
             if (ok) {
                 // 云端数据已经写回 prefs，立刻换到内存：不用等下次弹键盘
                 loadUserFreq();
+                loadDownrankedWords();
                 loadUserWords();
                 SyncClient.reloadNeeded = false;
                 showSyncBanner("✅ " + msg, true);
