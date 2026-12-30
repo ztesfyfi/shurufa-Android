@@ -47,19 +47,19 @@ node --test cloudflare-sync/worker/index.test.js
 
 ~~~bash
 # 生成拼音词库（含 Rime Ice 41448 大字表）
-python3 gen_pinyin.py --dict-dir build/rime-ice
+python3 scripts/gen_pinyin.py --dict-dir build/rime-ice
 
 # 生成 86 五笔词库（固定 Rime Wubi commit）
 mkdir -p build/rime-wubi
 curl -fL https://raw.githubusercontent.com/rime/rime-wubi/3c3ae84262477f41dadb20aff6bc2b39fa3b38de/wubi86.dict.yaml -o build/rime-wubi/wubi86.dict.yaml
-python3 gen_wubi.py build/rime-wubi/wubi86.dict.yaml
+python3 scripts/gen_wubi.py build/rime-wubi/wubi86.dict.yaml
 
-# 从仓库内带来源说明的 stroke_source.dict.yaml 生成扩展笔画词库
-python3 gen_stroke.py
+# 从仓库内带来源说明的 scripts/stroke_source.dict.yaml 生成扩展笔画词库
+python3 scripts/gen_stroke.py
 
 # 生成 U 拆字数据（BabelStone IDS，固定提交）
 curl -fL https://raw.githubusercontent.com/mandel59/babelstone-ids/6d0989b007bdfa566a864419448b125799ef5f9f/IDS.TXT -o build/IDS.TXT
-python3 gen_u_mode.py build/IDS.TXT
+python3 scripts/gen_u_mode.py build/IDS.TXT
 
 # 生成粤拼词库时，按 CI workflow 下载固定版本源 YAML，再执行：
 python3 scripts/build_jyutping.py
