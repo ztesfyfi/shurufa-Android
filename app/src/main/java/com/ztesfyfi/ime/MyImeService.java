@@ -165,6 +165,16 @@ public class MyImeService extends InputMethodService {
     private boolean freqSavePending = false;
     private final android.os.Handler uiHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
+    private final SharedPreferences.OnSharedPreferenceChangeListener userWordsPrefListener =
+            (sharedPreferences, key) -> {
+                if (!USER_WORDS_KEY.equals(key)) return;
+                uiHandler.post(() -> {
+                    // 设置页与输入法服务处于同一进程；prefs 变化后同步替换内存词库，
+                    // 避免「设置已清空、当前 IME 仍继续给出旧自造词」。
+                    loadUserWords();
+                    if (candidateRow != null) updateCandidates();
+                });
+            };
     /** 自动学习：连续上屏内容的出现次数。 */
     private final java.util.HashMap<String, Integer> phraseCounts = new java.util.HashMap<>();
     private final java.util.LinkedHashSet<String> pinnedPhrases = new java.util.LinkedHashSet<>();
@@ -378,6 +388,9 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onDestroy() {
+        if (prefs != null) {
+            prefs.unregisterOnSharedPreferenceChangeListener(userWordsPrefListener);
+        }
         removeClipboardListener();
         if (keyToneGenerator != null) {
             try { keyToneGenerator.release(); } catch (RuntimeException ignored) {}
@@ -390,6 +403,7 @@ public class MyImeService extends InputMethodService {
     public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences(PREF, MODE_PRIVATE);
+        prefs.registerOnSharedPreferenceChangeListener(userWordsPrefListener);
         // 先把空壳放上：6.3MB / 22.5 万行的解析绝不能占着主线程
         dict = Dictionary.empty(this);
         mode = prefs.getString(KEY_MODE, "stroke");
@@ -2784,6 +2798,13 @@ public class MyImeService extends InputMethodService {
     }
 
     private void loadUserWords() {
+        // 先从当前 Dictionary 移除旧的运行期条目，再按 prefs 重建。
+        // 该方法既用于首次加载，也用于设置页清空/编辑后的热更新。
+        if (dict != null) {
+            for (UserDictionary.Entry old : userWords.values()) {
+                dict.removeWord(old.word, old.pinyin);
+            }
+        }
         userWords.clear();
         String raw = prefs.getString(USER_WORDS_KEY, "");
         if (raw.isEmpty()) return;
