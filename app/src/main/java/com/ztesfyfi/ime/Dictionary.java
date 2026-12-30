@@ -36,6 +36,12 @@ public class Dictionary {
     static final int SCORE_PREFIX_ABBR = 40000;
     static final int SCORE_MIXED_PART = 8000;
     static final int DYNAMIC_FREQ_MAX = 6000;
+    /** 模糊音替换按最长韵母优先，避免短替换提前破坏 uang/iang 等组合。 */
+    private static final String[][] FUZZY_REPLACEMENTS = {
+            {"zh", "z"}, {"ch", "c"}, {"sh", "s"},
+            {"uang", "uan"}, {"iang", "ian"},
+            {"ing", "in"}, {"eng", "en"}, {"ang", "an"}
+    };
     static final int USE_MAX = 99;
     private static final int WEIGHT_MAX = 20000;
     /** 完整候选查询的安全上限；UI 分页，不让异常输入造成无界结果集。 */
@@ -1368,10 +1374,11 @@ public class Dictionary {
     }
 
     static String fuzzy(String s) {
-        String r = s.replace("zh", "z").replace("ch", "c").replace("sh", "s");
-        r = r.replace("uang", "uan").replace("iang", "ian");
-        r = r.replace("ing", "in").replace("eng", "en").replace("ang", "an");
-        return r;
+        String result = s;
+        for (String[] replacement : FUZZY_REPLACEMENTS) {
+            result = result.replace(replacement[0], replacement[1]);
+        }
+        return result;
     }
 
     private static int editDistance(String a, String b) {
