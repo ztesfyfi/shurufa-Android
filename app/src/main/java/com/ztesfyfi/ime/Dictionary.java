@@ -36,6 +36,12 @@ public class Dictionary {
     static final int SCORE_PREFIX_ABBR = 40000;
     static final int SCORE_MIXED_PART = 8000;
     static final int DYNAMIC_FREQ_MAX = 6000;
+    /** 模糊音替换按最长韵母优先，避免短替换提前破坏 uang/iang 等组合。 */
+    private static final String[][] FUZZY_REPLACEMENTS = {
+            {"zh", "z"}, {"ch", "c"}, {"sh", "s"},
+            {"uang", "uan"}, {"iang", "ian"},
+            {"ing", "in"}, {"eng", "en"}, {"ang", "an"}
+    };
     static final int USE_MAX = 99;
     private static final int WEIGHT_MAX = 20000;
     /** 完整候选查询的安全上限；UI 分页，不让异常输入造成无界结果集。 */
@@ -147,7 +153,7 @@ public class Dictionary {
      * 用 List 不用数组：运行期加词（用户自造词）要能就地追加，
      * 数组得整份 copyOf 一遍，一千多个自造词就是几十亿次元素拷贝。
      */
-    private List<String> t9Codes;
+    private volatile List<String> t9Codes;
     /** 九键反向表：数字串 → 能拼出来的音节（用于把「33」显示成「de」）。 */
     private Map<String, List<String>> t9Syllables;
     /** 音节 → 在词库里出现的次数，用来判断哪个拼音组合更常见。 */
@@ -192,7 +198,7 @@ public class Dictionary {
     }
 
     /** 词条数，用来判断词库到底加载好没有。 */
-    public int size() {
+    public synchronized int size() {
         return pinyin.size();
     }
 
@@ -201,14 +207,14 @@ public class Dictionary {
      * 笔画/五笔/九键的索引原来是「第一次击键时才建」，那一键就会卡一下；
      * 现在挪到加载线程里做，用户察觉不到。
      */
-    public void warm(String mode) {
+    public synchronized void warm(String mode) {
         if ("stroke".equals(mode)) ensureStroke();
         else if ("wubi".equals(mode)) ensureWubi();
         else if ("pinyin9".equals(mode)) ensureT9();
     }
 
     /** 第一次用到笔画词库时才读文件。 */
-    private void ensureStroke() {
+    private synchronized void ensureStroke() {
         if (strokeBuckets != null) return;
         stroke = new ArrayList<>();
         read("stroke_words.tsv", stroke, false);
@@ -216,7 +222,7 @@ public class Dictionary {
     }
 
     /** 第一次用到五笔词库时才读文件。 */
-    private void ensureWubi() {
+    private synchronized void ensureWubi() {
         if (wubiBuckets != null) return;
         wubi = new ArrayList<>();
         read("wubi_words.tsv", wubi, false);
@@ -231,7 +237,7 @@ public class Dictionary {
      * de（以及 de 开头的所有词）。音节从词库里现取，不内置一份拼音表，
      * 所以不会出现「表里有、词库里没有」的空音节。
      */
-    private void ensureT9() {
+    private synchronized void ensureT9() {
         if (t9Codes != null) return;
         List<String> codes = new ArrayList<>(pinyin.size());
         Map<String, Integer> known = new HashMap<>();
@@ -288,7 +294,19 @@ public class Dictionary {
      * 数字串能切成的拼音组合，按常见度排序（音节在词库里出现越多越靠前）。
      * 输入 33 → de；输入 336 → fen / den 这类；空表示切不出合法音节。
      */
-    public List<String> t9Combos(String digits) {
+    /** 仅读取已在后台构建完成的九键组合；绝不在调用线程触发全量索引构建。 */
+    public synchronized List<String> t9CombosIfReady(String digits) {
+        if (t9Codes == null || digits == null || digits.isEmpty() || t9Syllables == null) {
+            return new ArrayList<>();
+        }
+        List<String> out = new ArrayList<>();
+        splitCombos(digits, 0, new StringBuilder(), out);
+        if (out.size() > 1) out.sort((a, b) -> Integer.compare(comboScore(b), comboScore(a)));
+        if (out.size() > 6) return new ArrayList<>(out.subList(0, 6));
+        return out;
+    }
+
+    public synchronized List<String> t9Combos(String digits) {
         ensureT9();
         List<String> out = new ArrayList<>();
         if (digits == null || digits.isEmpty() || t9Syllables == null) return out;
@@ -527,27 +545,47 @@ public class Dictionary {
      * 运行期加一条拼音词条：拼音逐字组词（「优」+「化」+「师」→ 优化师）时用。
      * code 要带音节空格，这样简拼和智能拼音也能命中。
      */
-    public void addWord(String word, String codeWithSpaces, int weight) {
+    public synchronized void addWord(String word, String codeWithSpaces, int weight) {
         if (word == null || word.isEmpty() || codeWithSpaces == null) return;
-        // 同一条词重复加（云同步后重新灌自造词会走到这里）直接跳过，否则桶里全是重复项
-        if (!addedKeys.add(word + '\u0000' + codeWithSpaces)) return;
+        // 以「词 + 规范化编码」作为唯一键；同词多音不能互相冒充用户词。
         Entry e = parse(codeWithSpaces, word, weight, true);
         if (e == null) return;
-        userWordTexts.add(word);
+        String userKey = word + '\u0000' + e.code;
+        if (!addedKeys.add(userKey)) return;
+        userWordTexts.add(userKey);
         pinyin.add(e);
         putInto(pinyinBuckets, e.code.charAt(0), e);
         putInto(wordBuckets, word.charAt(0), e);
-        // 九键表跟 pinyin 下标一一对应，加词后要同步补一格
-        if (t9Codes != null) t9Codes.add(toT9(e.code));
+        // 新词可能引入全新的音节，平行码表与反向音节表必须一起失效并重建。
+        if (t9Codes != null) invalidateT9();
+        charPinyin = null;
+    }
+
+    /** 在单次锁内替换整批用户词，避免逐词释放锁造成查询看到半更新状态。 */
+    public synchronized void replaceRuntimeUserWords(
+            Iterable<UserDictionary.Entry> previous,
+            Iterable<UserDictionary.Entry> replacement) {
+        if (previous != null) {
+            for (UserDictionary.Entry entry : previous) {
+                if (entry != null) removeWord(entry.word, entry.pinyin);
+            }
+        }
+        if (replacement != null) {
+            for (UserDictionary.Entry entry : replacement) {
+                if (entry != null) addWord(entry.word, entry.pinyin, entry.weight);
+            }
+        }
     }
 
     /** 删除本次运行期加入的用户词，不触碰系统词库中的同名词条。 */
-    public void removeWord(String word, String codeWithSpaces) {
+    public synchronized void removeWord(String word, String codeWithSpaces) {
         if (word == null || word.isEmpty() || codeWithSpaces == null) return;
-        String key = word + '\u0000' + codeWithSpaces;
-        if (!addedKeys.remove(key)) return;
-
         String code = codeWithSpaces.replace(" ", "");
+        String key = word + '\u0000' + code;
+        // 两个标记共同表明该条目由运行期加入；修复任一标记意外丢失时仍可清除旧候选。
+        boolean tracked = addedKeys.remove(key);
+        tracked |= userWordTexts.remove(key);
+        if (!tracked) return;
         int index = -1;
         // 运行期词追加在词库尾部，从后向前找，避免误删系统词库的同名词。
         for (int i = pinyin.size() - 1; i >= 0; i--) {
@@ -557,10 +595,13 @@ public class Dictionary {
                 break;
             }
         }
-        if (index < 0) return;
+        if (index < 0) {
+            userWordTexts.remove(word + '\u0000' + code);
+            return;
+        }
 
         Entry removed = pinyin.remove(index);
-        userWordTexts.remove(word);
+        userWordTexts.remove(word + '\u0000' + removed.code);
         List<Entry> codeBucket = pinyinBuckets.get(removed.code.charAt(0));
         if (codeBucket != null) {
             codeBucket.remove(removed);
@@ -571,11 +612,20 @@ public class Dictionary {
             wordBucket.remove(removed);
             if (wordBucket.isEmpty()) wordBuckets.remove(removed.word.charAt(0));
         }
-        if (t9Codes != null && index < t9Codes.size()) t9Codes.remove(index);
+        // 删除可能移除某个音节的最后一个来源，整套九键派生索引统一失效。
+        if (t9Codes != null) invalidateT9();
+        charPinyin = null;
+    }
+
+    /** 先发布 null 使并发读取者停止使用旧平行索引，再清空其余派生表。 */
+    private void invalidateT9() {
+        t9Codes = null;
+        t9Syllables = null;
+        syllableFreq = null;
     }
 
     /** 词库里有没有这个词（用来避免重复收录）。 */
-    public boolean hasWord(String word) {
+    public synchronized boolean hasWord(String word) {
         if (word == null || word.isEmpty()) return false;
         List<Entry> list = wordBuckets.get(word.charAt(0));
         if (list == null) return false;
@@ -589,12 +639,12 @@ public class Dictionary {
      * 单字反查拼音（取词库里权重最高的那个读音）。
      * 组词时用：简拼或九键上屏拿不到完整拼音，就靠它补。
      */
-    public String charPinyin(char c) {
+    public synchronized String charPinyin(char c) {
         return charPinyin((int) c);
     }
 
     /** Unicode code-point lookup supports BMP and supplementary CJK characters. */
-    public String charPinyin(int codePoint) {
+    public synchronized String charPinyin(int codePoint) {
         if (charPinyin == null) buildCharPinyin();
         return charPinyin.get(codePoint);
     }
@@ -603,7 +653,7 @@ public class Dictionary {
      * 有没有编码完全一样的词条。
      * 拼音「逐字选择」靠它判断：youhuashi 一个整词都没有，就该切成 you/hua/shi 一个个选。
      */
-    public boolean hasExactCode(String code) {
+    public synchronized boolean hasExactCode(String code) {
         if (code == null || code.isEmpty()) return false;
         List<Entry> bucket = pinyinBuckets.get(code.charAt(0));
         if (bucket == null) return false;
@@ -614,7 +664,7 @@ public class Dictionary {
     }
 
     /** 这个音节能出哪些单字（按权重），给「逐字选择」铺候选。 */
-    public List<Entry> singleChars(String code) {
+    public synchronized List<Entry> singleChars(String code) {
         return singleChars(code, null);
     }
 
@@ -622,7 +672,7 @@ public class Dictionary {
      * 带用户习惯的单字候选：常打的字排前面。
      * 逐字组词时这一步最关键——「shi」里「是」永远该在第一位，哪怕词库权重并列。
      */
-    public List<Entry> singleChars(String code, Freq freq) {
+    public synchronized List<Entry> singleChars(String code, Freq freq) {
         List<Entry> out = new ArrayList<>();
         if (code == null || code.isEmpty()) return out;
         List<Entry> bucket = pinyinBuckets.get(code.charAt(0));
@@ -637,7 +687,7 @@ public class Dictionary {
         return collect(hits, 300);
     }
 
-    private void buildCharPinyin() {
+    private synchronized void buildCharPinyin() {
         Map<Integer, Entry> best = new HashMap<>();
         for (Entry e : pinyin) {
             if (e.word.codePointCount(0, e.word.length()) != 1) continue;
@@ -678,7 +728,7 @@ public class Dictionary {
     }
 
     /** '?' 是任意笔画通配符；等长精确码优先，再按权重降序，最多 24 个候选。 */
-    public List<Entry> lookup(String mode, String input) {
+    public synchronized List<Entry> lookup(String mode, String input) {
         return lookup(mode, input, (Freq) null);
     }
 
@@ -686,7 +736,7 @@ public class Dictionary {
      * freq 是用户打字习惯：常打的、新近打的词自动前置。
      * 兼容老调用：直接传 Map&lt;String,Integer&gt; 也认（没有时间信息，按「刚打过」算）。
      */
-    public List<Entry> lookup(String mode, String input, Freq freq) {
+    public synchronized List<Entry> lookup(String mode, String input, Freq freq) {
         if (input == null || input.isEmpty()) return new ArrayList<>();
         if ("pinyin9".equals(mode)) return lookupT9(input, freq);
         if ("english9".equals(mode)) return lookupEnglishT9(input, freq);
@@ -1135,7 +1185,8 @@ public class Dictionary {
             if (!e.code.startsWith(digits)) continue;
             int level = e.code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
+            // 英文九键只使用英文词库，不继承拼音自造词的特殊优先级。
+            hits.add(new Hit(e, level, false, score(e, level, freq, now)));
         }
         return collect(hits, MAX_LOOKUP_CANDIDATES);
     }
@@ -1151,7 +1202,8 @@ public class Dictionary {
             if (!e.code.startsWith(input)) continue;
             int level = e.code.length() == input.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
+            // 粤拼来自独立词库，不继承拼音自造词的特殊优先级。
+            hits.add(new Hit(e, level, false, score(e, level, freq, now)));
         }
         return collect(hits, 30);
     }
@@ -1217,7 +1269,7 @@ public class Dictionary {
     }
 
     private boolean priorityUserWord(Entry entry, Freq freq) {
-        return shouldPrioritizeUserWord(userWordTexts.contains(entry.word),
+        return shouldPrioritizeUserWord(userWordTexts.contains(entry.word + '\u0000' + entry.code),
                 freq == null ? 0 : freq.penalty(entry.word));
     }
 
@@ -1347,10 +1399,11 @@ public class Dictionary {
     }
 
     static String fuzzy(String s) {
-        String r = s.replace("zh", "z").replace("ch", "c").replace("sh", "s");
-        r = r.replace("uang", "uan").replace("iang", "ian");
-        r = r.replace("ing", "in").replace("eng", "en").replace("ang", "an");
-        return r;
+        String result = s;
+        for (String[] replacement : FUZZY_REPLACEMENTS) {
+            result = result.replace(replacement[0], replacement[1]);
+        }
+        return result;
     }
 
     private static int editDistance(String a, String b) {
@@ -1393,7 +1446,7 @@ public class Dictionary {
      * 拼音九键：先把数字串切成合法拼音组合（33 → de），再按组合走拼音那套排序；
      * 组合之间按常见度排。切不出组合（打了不存在的拼音）才退回数字前缀匹配。
      */
-    private List<Entry> lookupT9(String digits, Freq freq) {
+    private synchronized List<Entry> lookupT9(String digits, Freq freq) {
         ensureT9();
         if (digits == null || digits.isEmpty() || t9Codes == null) return new ArrayList<>();
 
@@ -1445,7 +1498,7 @@ public class Dictionary {
     // ---------------- 联想 ----------------
 
     /** 上屏后的联想词：找以 word 开头的更长词条，返回剩余部分，按分数排序。 */
-    public List<String> associate(String word) {
+    public synchronized List<String> associate(String word) {
         return associate(word, (Freq) null);
     }
 
@@ -1453,7 +1506,7 @@ public class Dictionary {
      * 带用户习惯的联想：常点、新近点的联想词排前面（整词 = word + 剩余部分）。
      * 笔画输入逐字打完一个字也会走这里，所以「高」后面能接「跟鞋」。
      */
-    public List<String> associate(String word, Freq freq) {
+    public synchronized List<String> associate(String word, Freq freq) {
         List<String> result = new ArrayList<>();
         if (word == null || word.isEmpty()) return result;
         List<Entry> bucket = wordBuckets.get(word.charAt(0));

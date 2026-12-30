@@ -91,6 +91,14 @@ public final class UserDictionary {
         return result;
     }
 
+    /** Replace runtime user words atomically from the caller's perspective. */
+    public static void replaceRuntimeEntries(Dictionary dictionary,
+                                              Iterable<Entry> previous,
+                                              Iterable<Entry> replacement) {
+        if (dictionary == null) return;
+        dictionary.replaceRuntimeUserWords(previous, replacement);
+    }
+
     public static String serialize(Iterable<Entry> entries) {
         StringBuilder out = new StringBuilder();
         if (entries == null) return "";

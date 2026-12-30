@@ -4,9 +4,12 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 同步内容：一份纯文本，用来在手机和 Cloudflare 之间来回传。
@@ -33,20 +36,26 @@ final class SyncPayload {
     static final String MAGIC = "MYIME-SYNC 1";
     /** 常用语上限，跟键盘里的一致。 */
     static final int PHRASE_LIMIT = 200;
-    /** 自造词上限，跟键盘里的一致。 */
-    static final int WORD_LIMIT = 1500;
+    /** 自造词上限与本地 canonical 词库共用，避免同步阶段二次裁剪。 */
+    static final int WORD_LIMIT = UserDictionary.MAX_ENTRIES;
 
     /** 词 → 打过的次数。 */
     final Map<String, Integer> freq = new LinkedHashMap<>();
+    /** 词频最后使用时间（毫秒），用于跨设备保持衰减排序。 */
+    final Map<String, Long> freqTimes = new LinkedHashMap<>();
+    /** 用户手动降权的词；跨设备取并集。 */
+    final Set<String> downrankedWords = new LinkedHashSet<>();
     /** 常用语，按使用顺序。 */
     final List<String> phrases = new ArrayList<>();
-    /** 自造词：词 → 带音节空格的拼音。 */
+    /** 自造词：词 → 带音节空格的拼音；weight 单独存储以兼容旧两列格式。 */
     final Map<String, String> words = new LinkedHashMap<>();
+    final Map<String, Integer> wordWeights = new LinkedHashMap<>();
     /** 最后一次改动时间（秒），只用来判断哪边更新，合并时取大。 */
     long time;
 
     boolean isEmpty() {
-        return freq.isEmpty() && phrases.isEmpty() && words.isEmpty();
+        return freq.isEmpty() && freqTimes.isEmpty() && downrankedWords.isEmpty()
+                && phrases.isEmpty() && words.isEmpty();
     }
 
     // ---------------- 解析 ----------------
@@ -78,13 +87,32 @@ final class SyncPayload {
                         p.freq.put(w, (int) Math.min(99, parseLong(line.substring(t + 1))));
                         break;
                     }
+                    case "FREQ_TIME": {
+                        int t = line.lastIndexOf('\t');
+                        if (t <= 0) break;
+                        String word = line.substring(0, t);
+                        if (!word.isEmpty()) p.freqTimes.put(word, parseLong(line.substring(t + 1)));
+                        break;
+                    }
+                    case "DOWNRANK":
+                        if (!line.isEmpty()) p.downrankedWords.add(line);
+                        break;
                     case "PHRASES":
                         p.phrases.add(line);
                         break;
                     case "WORDS": {
                         int t = line.indexOf('\t');
                         if (t <= 0 || t + 1 >= line.length()) break;
-                        p.words.put(line.substring(t + 1), line.substring(0, t));
+                        String[] columns = line.split("\\t", -1);
+                        if (columns.length < 2 || columns[0].isEmpty() || columns[1].isEmpty()) break;
+                        String word = columns[1];
+                        p.words.put(word, columns[0]);
+                        int weight = UserDictionary.DEFAULT_WEIGHT;
+                        if (columns.length >= 3) {
+                            try { weight = Integer.parseInt(columns[2]); }
+                            catch (NumberFormatException ignored) { weight = UserDictionary.DEFAULT_WEIGHT; }
+                        }
+                        p.wordWeights.put(word, Math.max(1, Math.min(1000000, weight)));
                         break;
                     }
                     default:
@@ -120,6 +148,20 @@ final class SyncPayload {
                 sb.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
             }
         }
+        if (!freqTimes.isEmpty()) {
+            sb.append("[FREQ_TIME]\n");
+            List<Map.Entry<String, Long>> times = new ArrayList<>(freqTimes.entrySet());
+            times.sort(Map.Entry.comparingByKey());
+            for (Map.Entry<String, Long> e : times) {
+                sb.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+            }
+        }
+        if (!downrankedWords.isEmpty()) {
+            sb.append("[DOWNRANK]\n");
+            List<String> downranked = new ArrayList<>(downrankedWords);
+            Collections.sort(downranked);
+            for (String word : downranked) sb.append(word).append('\n');
+        }
         if (!phrases.isEmpty()) {
             sb.append("[PHRASES]\n");
             for (String s : phrases) sb.append(s).append('\n');
@@ -127,7 +169,9 @@ final class SyncPayload {
         if (!words.isEmpty()) {
             sb.append("[WORDS]\n");
             for (Map.Entry<String, String> e : words.entrySet()) {
-                sb.append(e.getValue()).append('\t').append(e.getKey()).append('\n');
+                sb.append(e.getValue()).append('\t').append(e.getKey()).append('\t')
+                        .append(wordWeights.containsKey(e.getKey()) ? wordWeights.get(e.getKey())
+                                : UserDictionary.DEFAULT_WEIGHT).append('\n');
             }
         }
         return sb.toString();
@@ -158,6 +202,14 @@ final class SyncPayload {
             Integer old = out.freq.get(e.getKey());
             if (old == null || e.getValue() > old) out.freq.put(e.getKey(), e.getValue());
         }
+        // 最后使用时间取较新值，保留衰减排序所需信息。
+        out.freqTimes.putAll(local.freqTimes);
+        for (Map.Entry<String, Long> e : remote.freqTimes.entrySet()) {
+            Long old = out.freqTimes.get(e.getKey());
+            if (old == null || e.getValue() > old) out.freqTimes.put(e.getKey(), e.getValue());
+        }
+        out.downrankedWords.addAll(local.downrankedWords);
+        out.downrankedWords.addAll(remote.downrankedWords);
         // 常用语并集，本地顺序优先
         for (String s : local.phrases) {
             if (!out.phrases.contains(s)) out.phrases.add(s);
@@ -168,12 +220,21 @@ final class SyncPayload {
         while (out.phrases.size() > PHRASE_LIMIT) out.phrases.remove(out.phrases.size() - 1);
         // 自造词并集，本地读音优先
         out.words.putAll(local.words);
+        out.wordWeights.putAll(local.wordWeights);
         for (Map.Entry<String, String> e : remote.words.entrySet()) {
-            if (!out.words.containsKey(e.getKey())) out.words.put(e.getKey(), e.getValue());
+            if (!out.words.containsKey(e.getKey())) {
+                out.words.put(e.getKey(), e.getValue());
+                out.wordWeights.put(e.getKey(), remote.wordWeights.containsKey(e.getKey())
+                        ? remote.wordWeights.get(e.getKey()) : UserDictionary.DEFAULT_WEIGHT);
+            }
         }
+        // 本地词条顺序优先；只在达到统一上限时裁剪远程追加项。
         while (out.words.size() > WORD_LIMIT) {
-            String first = out.words.keySet().iterator().next();
-            out.words.remove(first);
+            String last = null;
+            for (String word : out.words.keySet()) last = word;
+            if (last == null) break;
+            out.words.remove(last);
+            out.wordWeights.remove(last);
         }
         return out;
     }

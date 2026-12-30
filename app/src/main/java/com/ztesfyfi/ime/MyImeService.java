@@ -51,6 +51,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.json.JSONArray;
@@ -175,6 +177,15 @@ public class MyImeService extends InputMethodService {
                 thread.setPriority(Thread.NORM_PRIORITY - 1);
                 return thread;
             });
+    private volatile Future<?> activeCandidateTask;
+    private final ExecutorService dictionaryWarmExecutor = Executors.newSingleThreadExecutor(r ->
+            new Thread(r, "MyIME-DictionaryWarm"));
+    // 自造词解析独立后台执行，避免偏好变更/同步时在主线程解析数千条词。
+    private final ExecutorService userWordsLoadExecutor = Executors.newSingleThreadExecutor(r ->
+            new Thread(r, "MyIME-UserWords"));
+    private final AtomicLong userWordsLoadRequestId = new AtomicLong();
+    private volatile boolean t9WarmQueued = false;
+    private boolean resetInputStateOnStartView = true;
     private final AtomicLong candidateRequestId = new AtomicLong();
     private final AtomicLong associationRequestId = new AtomicLong();
     private void refreshUserWordsAfterPreferenceChange() {
@@ -409,7 +420,10 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onDestroy() {
         candidateRequestId.incrementAndGet();
+        userWordsLoadRequestId.incrementAndGet();
         candidateExecutor.shutdownNow();
+        dictionaryWarmExecutor.shutdownNow();
+        userWordsLoadExecutor.shutdownNow();
         if (prefs != null) {
             prefs.unregisterOnSharedPreferenceChangeListener(userWordsPrefListener);
         }
@@ -522,6 +536,7 @@ public class MyImeService extends InputMethodService {
         } catch (Throwable ignored) {
         }
         dictReady = true;
+        scheduleModeIndexWarm();
         try {
             // 键盘视图可能还没建好（服务先起、键盘后弹），这时候没有候选栏可刷
             if (candidateRow == null) return;
@@ -1063,6 +1078,14 @@ public class MyImeService extends InputMethodService {
     }
 
     @Override
+    public void onStartInput(EditorInfo info, boolean restarting) {
+        super.onStartInput(info, restarting);
+        // 输入连接是否属于新编辑器，应以 onStartInput 为准；仅重新显示键盘视图时
+        // 系统可能不会重新建立 InputConnection，不能因此清空用户正在输入的编码。
+        resetInputStateOnStartView = !restarting;
+    }
+
+    @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         boolean wasSensitiveField = sensitiveField;
@@ -1076,7 +1099,9 @@ public class MyImeService extends InputMethodService {
         updateClipboardListener();
         // 同一个编辑框因系统 restart 而重新显示输入视图时，保留当前页面和正在输入的编码。
         // 避免系统短暂重启 IME 时清空候选/编码，打断连续输入。
-        boolean preserveInputState = restarting && wasSensitiveField == sensitiveField;
+        boolean preserveInputState = !resetInputStateOnStartView
+                && wasSensitiveField == sensitiveField;
+        resetInputStateOnStartView = false;
         if (!preserveInputState) {
             page = PAGE_KEY;
             associating = false;
@@ -1142,6 +1167,7 @@ public class MyImeService extends InputMethodService {
                 buildKeyboard();
             }
         }
+        scheduleModeIndexWarm();
         updateCandidates();
         // 遥控器 / 实体键盘：进来先给键盘一个焦点，第一下方向键才有的走
         if (rootView != null) {
@@ -1339,6 +1365,16 @@ public class MyImeService extends InputMethodService {
     }
 
     @Override
+    public void onFinishInputView(boolean finishingInput) {
+        // 输入视图隐藏不等于编辑器结束：只取消过期查询，不清空 composing/page 状态。
+        candidateRequestId.incrementAndGet();
+        associationRequestId.incrementAndGet();
+        cancelActiveCandidateTask();
+        if (queryStatusView != null) queryStatusView.setVisibility(View.GONE);
+        super.onFinishInputView(finishingInput);
+    }
+
+    @Override
     public void onFinishInput() {
         candidateRequestId.incrementAndGet();
         removeClipboardListener();
@@ -1507,6 +1543,7 @@ public class MyImeService extends InputMethodService {
     }
 
     private void closeToKeyboard() {
+        scheduleModeIndexWarm();
         page = PAGE_KEY;
         associating = false;
         assocSteps = 0;
@@ -1681,6 +1718,7 @@ public class MyImeService extends InputMethodService {
             if (ok) {
                 // 云端数据已经写回 prefs，立刻换到内存：不用等下次弹键盘
                 loadUserFreq();
+                loadDownrankedWords();
                 loadUserWords();
                 SyncClient.reloadNeeded = false;
                 showSyncBanner("✅ " + msg, true);
@@ -2542,13 +2580,19 @@ public class MyImeService extends InputMethodService {
         clear.setTextColor(cText);
         clear.setTextSize(13);
         clear.setPadding(dp(6), dp(7), dp(8), dp(7));
-        clear.setOnClickListener(v -> {
-            savePhrases(new ArrayList<>());
-            pinnedPhrases.clear();
-            savePinnedPhrases();
-            buildKeyboard();
-            updateCandidates();
-        });
+        clear.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("清空全部常用语？")
+                .setMessage("将清空本机常用语、置顶项目和自动学习计数。云同步采用多设备合并，其他设备仍保留的常用语可能在下次同步时恢复。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("清空", (dialog, which) -> {
+                    savePhrases(new ArrayList<>());
+                    pinnedPhrases.clear();
+                    phraseCounts.clear();
+                    savePinnedPhrases();
+                    savePhraseCounts();
+                    buildKeyboard();
+                    updateCandidates();
+                }).show());
         head.addView(clear);
         keyboardArea.addView(head, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
@@ -2884,24 +2928,48 @@ public class MyImeService extends InputMethodService {
     }
 
     private void loadUserWords() {
-        // 先从当前 Dictionary 移除旧的运行期条目，再按 prefs 重建。
-        // 该方法既用于首次加载，也用于设置页清空/编辑后的热更新。
-        if (dict != null) {
-            for (UserDictionary.Entry old : userWords.values()) {
-                dict.removeWord(old.word, old.pinyin);
-            }
+        final String raw = prefs == null ? "" : prefs.getString(USER_WORDS_KEY, "");
+        final long requestId = userWordsLoadRequestId.incrementAndGet();
+
+        // 清空操作必须即时生效：不把「清空后旧候选」窗口交给后台线程。
+        if (raw.isEmpty()) {
+            applyLoadedUserWords(requestId, new java.util.LinkedHashMap<>(), raw);
+            return;
         }
+
+        try {
+            userWordsLoadExecutor.execute(() -> {
+                final java.util.LinkedHashMap<String, UserDictionary.Entry> parsed;
+                try {
+                    // 兼容旧两列格式；解析/校验/权重规范化全部放在后台线程。
+                    parsed = UserDictionary.parse(raw, null);
+                } catch (RuntimeException error) {
+                    android.util.Log.e("MyIME", "自造词解析失败，保留当前词库", error);
+                    return;
+                }
+                uiHandler.post(() -> applyLoadedUserWords(requestId, parsed, raw));
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // 服务销毁期间不再接受加载任务。
+        }
+    }
+
+    private void applyLoadedUserWords(long requestId,
+            java.util.LinkedHashMap<String, UserDictionary.Entry> replacement,
+            String sourceRaw) {
+        if (requestId != userWordsLoadRequestId.get()) return;
+        List<UserDictionary.Entry> previous = new ArrayList<>(userWords.values());
         userWords.clear();
-        String raw = prefs.getString(USER_WORDS_KEY, "");
-        if (raw.isEmpty()) return;
-        // 兼容旧版「拼音 TAB 词」两列格式，统一迁移为三列 TSV。
-        java.util.LinkedHashMap<String, UserDictionary.Entry> parsed =
-                UserDictionary.parse(raw, null);
-        userWords.putAll(parsed);
-        for (UserDictionary.Entry entry : userWords.values()) {
-            dict.addWord(entry.word, entry.pinyin, entry.weight);
+        userWords.putAll(replacement);
+
+        // Dictionary 在单个同步临界区内替换整批词，查询不会观察到半更新状态。
+        UserDictionary.replaceRuntimeEntries(dict, previous, userWords.values());
+
+        String canonical = UserDictionary.serialize(userWords.values());
+        if (prefs != null && !canonical.equals(sourceRaw)) {
+            prefs.edit().putString(USER_WORDS_KEY, canonical).apply();
         }
-        saveUserWords();
+        if (candidateRow != null) updateCandidates();
     }
 
     private void saveUserWords() {
@@ -4082,9 +4150,36 @@ public class MyImeService extends InputMethodService {
         return code;
     }
 
+    /** 九键索引只能在专用后台线程构建，主线程只读取已完成的索引。 */
+    private void scheduleModeIndexWarm() {
+        if (!dictReady || !"pinyin9".equals(mode) || t9WarmQueued) return;
+        final Dictionary snapshot = dict;
+        if (snapshot == null) return;
+        t9WarmQueued = true;
+        try {
+            dictionaryWarmExecutor.execute(() -> {
+                try {
+                    snapshot.warm("pinyin9");
+                } catch (RuntimeException error) {
+                    android.util.Log.e("MyIME", "九键索引预热失败", error);
+                } finally {
+                    t9WarmQueued = false;
+                    uiHandler.post(() -> {
+                        if (dictReady && snapshot == dict && "pinyin9".equals(mode)
+                                && page == PAGE_KEY && composing.length() > 0) {
+                            updateCandidates();
+                        }
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            t9WarmQueued = false;
+        }
+    }
+
     /** 九键的胶囊显示拼音而不是数字：333 → de；有多个组合时尾巴带个 ▸ 提示能点。 */
     private String t9Label(String digits) {
-        List<String> combos = dict.t9Combos(digits);
+        List<String> combos = dict.t9CombosIfReady(digits);
         if (combos.isEmpty()) return digits;
         String cur = t9Combo.isEmpty() ? combos.get(0) : t9Combo;
         return combos.size() > 1 ? cur + " ▸" : cur;
@@ -4134,6 +4229,16 @@ public class MyImeService extends InputMethodService {
         }
     }
 
+    /** 取消上一轮候选查询，并从单线程执行器队列移除尚未开始的旧任务。 */
+    private void cancelActiveCandidateTask() {
+        Future<?> task = activeCandidateTask;
+        activeCandidateTask = null;
+        if (task != null) task.cancel(true);
+        if (candidateExecutor instanceof ThreadPoolExecutor) {
+            ((ThreadPoolExecutor) candidateExecutor).purge();
+        }
+    }
+
     /** 按编码铺候选词。词库查询在后台执行，只有最新编码的结果允许回到 UI。 */
     private void candidateView(String code) {
         final long requestId = candidateRequestId.incrementAndGet();
@@ -4151,7 +4256,8 @@ public class MyImeService extends InputMethodService {
             showDictionaryStatus();
             return;
         }
-        candidateExecutor.execute(() -> {
+        cancelActiveCandidateTask();
+        activeCandidateTask = candidateExecutor.submit(() -> {
             List<Dictionary.Entry> hits;
             List<Dictionary.Entry> singles = null;
             try {

@@ -1,6 +1,7 @@
 package com.ztesfyfi.ime;
 
 import org.junit.Test;
+import java.util.List;
 import static org.junit.Assert.*;
 
 public class PinyinEngineRegressionTest {
@@ -89,6 +90,9 @@ public class PinyinEngineRegressionTest {
     @Test public void fuzzyPinyinCoversMoreCommonFinalConfusions() {
         assertEquals("suan", Dictionary.fuzzy("suang"));
         assertEquals("jian", Dictionary.fuzzy("jiang"));
+        assertEquals("zuan", Dictionary.fuzzy("zhuang"));
+        assertEquals("cuan", Dictionary.fuzzy("chuang"));
+        assertEquals("suan", Dictionary.fuzzy("shuang"));
     }
 
     @Test public void dynamicWordFrequencyGrowsWithUseButHasACap() {
@@ -152,8 +156,153 @@ public class PinyinEngineRegressionTest {
         assertFalse(Dictionary.shouldPrioritizeUserWord(false, 0));
     }
 
+    @Test public void exactPinyinMatchAlwaysRanksAbovePrefixMatch() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("你好", "ni hao", 20000);
+        dictionary.addWord("你", "ni", 1);
+
+        assertEquals("你", dictionary.lookup("pinyin", "ni").get(0).word);
+    }
+
+    @Test public void userWordPriorityDoesNotCrossMatchLevels() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("你好", "ni hao", 20000);
+        dictionary.addWord("你", "ni", 1);
+
+        List<Dictionary.Entry> hits = dictionary.lookup("pinyin", "ni");
+        assertEquals("你", hits.get(0).word);
+        assertTrue(hits.stream().anyMatch(entry -> "你好".equals(entry.word)));
+    }
+
     @Test public void pinyinConvertsToT9Digits() {
         assertEquals("64426", Dictionary.toT9("nihao"));
         assertEquals("9684", Dictionary.toT9("youi"));
+    }
+
+    @Test public void clearingRuntimeUserWordsRemovesOldCandidatesImmediately() {
+        Dictionary dictionary = Dictionary.empty(null);
+        UserDictionary.Entry oldWord = new UserDictionary.Entry("ce shi", "测试词", 8000);
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.emptyList(), java.util.Collections.singletonList(oldWord));
+
+        assertTrue(dictionary.lookup("pinyin", "ceshi").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+
+        // Mirrors loadUserWords when the persisted user_words value becomes empty.
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.singletonList(oldWord),
+                java.util.Collections.emptyList());
+
+        assertFalse(dictionary.lookup("pinyin", "ceshi").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+        assertFalse(dictionary.hasWord("测试词"));
+    }
+
+    @Test public void replacingRuntimeUserWordsLeavesOnlyTheNewSnapshot() {
+        Dictionary dictionary = Dictionary.empty(null);
+        UserDictionary.Entry oldWord = new UserDictionary.Entry("ce shi", "测试词", 8000);
+        UserDictionary.Entry newWord = new UserDictionary.Entry("xin ci", "新词", 8000);
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.emptyList(), java.util.Collections.singletonList(oldWord));
+
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.singletonList(oldWord), java.util.Collections.singletonList(newWord));
+
+        assertFalse(dictionary.lookup("pinyin", "ceshi").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+        assertTrue(dictionary.lookup("pinyin", "xinci").stream()
+                .anyMatch(entry -> "新词".equals(entry.word)));
+    }
+
+    @Test public void runtimeUserWordReplacementIsSafeBeforeDictionaryLoads() {
+        UserDictionary.Entry word = new UserDictionary.Entry("ce shi", "测试词", 8000);
+        UserDictionary.replaceRuntimeEntries(null,
+                java.util.Collections.emptyList(), java.util.Collections.singletonList(word));
+    }
+
+    @Test public void batchReplacementInvalidatesCharacterPinyinCache() {
+        Dictionary dictionary = Dictionary.empty(null);
+        UserDictionary.Entry oldWord = new UserDictionary.Entry("ce", "测", 8000);
+        UserDictionary.Entry newWord = new UserDictionary.Entry("xin", "新", 8000);
+
+        assertNull(dictionary.charPinyin("测".codePointAt(0)));
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.emptyList(), java.util.Collections.singletonList(oldWord));
+        assertEquals("ce", dictionary.charPinyin("测".codePointAt(0)));
+
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.singletonList(oldWord), java.util.Collections.singletonList(newWord));
+        assertNull(dictionary.charPinyin("测".codePointAt(0)));
+        assertEquals("xin", dictionary.charPinyin("新".codePointAt(0)));
+    }
+
+    @Test public void replacingPronunciationForSameUserWordRemovesOldCandidate() {
+        Dictionary dictionary = Dictionary.empty(null);
+        UserDictionary.Entry oldWord = new UserDictionary.Entry("zhong hang", "重行", 8000);
+        UserDictionary.Entry newWord = new UserDictionary.Entry("chong xing", "重行", 9000);
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.emptyList(), java.util.Collections.singletonList(oldWord));
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.singletonList(oldWord), java.util.Collections.singletonList(newWord));
+
+        assertFalse(dictionary.lookup("pinyin", "zhonghang").stream()
+                .anyMatch(entry -> "重行".equals(entry.word)));
+        assertTrue(dictionary.lookup("pinyin", "chongxing").stream()
+                .anyMatch(entry -> "重行".equals(entry.word)));
+    }
+
+    @Test public void removalRecoversWhenAddedKeyMarkerWasLost() throws Exception {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("测试词", "ce shi ci", 8000);
+
+        java.lang.reflect.Field field = Dictionary.class.getDeclaredField("addedKeys");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.Set<String> addedKeys = (java.util.Set<String>) field.get(dictionary);
+        addedKeys.remove("测试词\u0000ceshici");
+
+        dictionary.removeWord("测试词", "ce shi ci");
+        assertFalse(dictionary.lookup("pinyin", "ceshici").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+    }
+
+    @Test public void addingAndRemovingUserWordsKeepsWarmT9IndexAligned() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("测试词", "ce shi ci", 8000);
+        dictionary.warm("pinyin9");
+        assertTrue(dictionary.lookup("pinyin9", "23").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+
+        dictionary.removeWord("测试词", "ce shi ci");
+        assertFalse(dictionary.lookup("pinyin9", "23").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+    }
+
+    @Test public void concurrentLookupAndRuntimeWordUpdatesStayConsistent() throws Exception {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("基础词", "ji chu ci", 8000);
+
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<?> reader = pool.submit(() -> {
+                for (int i = 0; i < 300; i++) {
+                    dictionary.lookup("pinyin", "jichu");
+                    dictionary.singleChars("ji");
+                    dictionary.hasWord("动态词");
+                    dictionary.charPinyin('基');
+                }
+            });
+            java.util.concurrent.Future<?> writer = pool.submit(() -> {
+                for (int i = 0; i < 300; i++) {
+                    dictionary.addWord("动态词", "dong tai ci", 8000);
+                    dictionary.removeWord("动态词", "dong tai ci");
+                }
+            });
+            reader.get();
+            writer.get();
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }
