@@ -25,6 +25,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.GridLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
@@ -57,6 +58,7 @@ public class SettingsActivity extends Activity {
     private static final int MUTED = Color.rgb(112, 118, 128);
     private SharedPreferences prefs;
     private TextView imeStatus;
+    private TextView imeSummary;
     private TextView skinStatus;
     private TextView syncStatus;
     private Button syncButton;
@@ -73,6 +75,14 @@ public class SettingsActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("myime", MODE_PRIVATE);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.rgb(246, 247, 249));
+        imeSummary = text("● 检查输入法状态…", 14, MUTED, true);
+        imeSummary.setPadding(dp(16), dp(12), dp(16), dp(12));
+        root.addView(imeSummary, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -125,8 +135,9 @@ public class SettingsActivity extends Activity {
         imeStatus.setPadding(0, 0, 0, dp(10));
         inputCard.addView(imeStatus);
 
-        RadioGroup modes = new RadioGroup(this);
-        modes.setOrientation(RadioGroup.VERTICAL);
+        GridLayout modes = new GridLayout(this);
+        modes.setColumnCount(2);
+        modes.setUseDefaultMargins(true);
         String[][] modeOptions = {
                 {"拼音 26 键", "pinyin"},
                 {"拼音 9 键", "pinyin9"},
@@ -139,7 +150,7 @@ public class SettingsActivity extends Activity {
                 {"粤拼", "jyutping"}
         };
         String savedMode = prefs.getBoolean("default_english_mode", false)
-                ? "english" : prefs.getString("default_mode", "stroke");
+                ? "english" : prefs.getString("default_mode", "pinyin");
         int checkedId = -1;
         for (int i = 0; i < modeOptions.length; i++) {
             RadioButton option = new RadioButton(this);
@@ -147,20 +158,29 @@ public class SettingsActivity extends Activity {
             option.setText(modeOptions[i][0]);
             option.setTextColor(TEXT);
             option.setPadding(0, dp(3), 0, dp(3));
-            modes.addView(option);
+            GridLayout.LayoutParams optionLp = new GridLayout.LayoutParams();
+            optionLp.width = 0;
+            optionLp.height = dp(48);
+            optionLp.columnSpec = GridLayout.spec(i % 2, 1f);
+            optionLp.rowSpec = GridLayout.spec(i / 2);
+            modes.addView(option, optionLp);
             if (modeOptions[i][1].equals(savedMode)) checkedId = option.getId();
         }
         if (checkedId >= 0) modes.check(checkedId);
-        modes.setOnCheckedChangeListener((group, id) -> {
-            int index = id - 100;
-            if (index >= 0 && index < modeOptions.length) {
+        inputCard.addView(modes);
+        TextView modeHint = text(modeDescription(savedMode), 12, MUTED, false);
+        modeHint.setPadding(0, dp(4), 0, dp(8));
+        inputCard.addView(modeHint);
+        for (int i = 0; i < modeOptions.length; i++) {
+            final int index = i;
+            ((RadioButton) modes.getChildAt(i)).setOnClickListener(v -> {
                 String selectedMode = modeOptions[index][1];
                 prefs.edit().putString("default_mode", selectedMode)
-                        .putBoolean("default_english_mode", "english".equals(selectedMode))
-                        .apply();
-            }
-        });
-        inputCard.addView(modes);
+                        .putBoolean("default_english_mode", selectedMode.startsWith("english")).apply();
+                modeHint.setText(modeDescription(selectedMode));
+                Toast.makeText(this, "默认输入方式已保存", Toast.LENGTH_SHORT).show();
+            });
+        }
 
         CheckBox showRare = new CheckBox(this);
         showRare.setText("显示生僻字（关闭时同音候选只显示常用字）");
@@ -222,13 +242,18 @@ public class SettingsActivity extends Activity {
         userWordStatus = text("自造词  " + wordCount + " 条", 14, TEXT, false);
         userWordStatus.setPadding(0, dp(10), 0, dp(10));
         dataCard.addView(userWordStatus);
-        clearUserWordsButton = addButton(dataCard, "清空自造词", v -> {
-            prefs.edit().putString("user_words", "").apply();
-            SyncClient.reloadNeeded = true;
-            userWordStatus.setText("自造词  0 条");
-            v.setEnabled(false);
-            Toast.makeText(this, "自造词已清空", Toast.LENGTH_SHORT).show();
-        });
+        clearUserWordsButton = addButton(dataCard, "清空自造词", v ->
+                new AlertDialog.Builder(this)
+                        .setTitle("清空本机自造词？")
+                        .setMessage("仅清除这台设备上的自造词，不会同步撤销云端或其他设备已有内容。此操作无法恢复，请先导出备份。")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("清空", (dialog, which) -> {
+                            prefs.edit().putString("user_words", "").apply();
+                            SyncClient.reloadNeeded = true;
+                            userWordStatus.setText("自造词  0 条");
+                            v.setEnabled(false);
+                            Toast.makeText(this, "本机自造词已清空", Toast.LENGTH_SHORT).show();
+                        }).show());
         clearUserWordsButton.setEnabled(wordCount > 0);
         addButton(dataCard, "导入词库（TXT / TSV / Rime YAML）", v -> pickUserDictionaryFile());
         addButton(dataCard, "手动添加单字 / 词（拼音）", v -> showManualUserWordDialog());
@@ -250,6 +275,14 @@ public class SettingsActivity extends Activity {
         appearanceCard.addView(followDark);
         appearanceCard.addView(text("开启后，系统进入深色模式时自动使用护眼深色键盘配色；关闭则始终使用皮肤原色。",
                 12, MUTED, false));
+        addButton(appearanceCard, "恢复默认皮肤", v -> new AlertDialog.Builder(this)
+                .setMessage("将当前皮肤恢复为「极简白」？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("恢复默认", (dialog, which) -> {
+                    prefs.edit().remove("skin_id").apply();
+                    refreshSkinStatus();
+                    Toast.makeText(this, "已恢复默认皮肤", Toast.LENGTH_SHORT).show();
+                }).show());
         addButton(appearanceCard, "导入皮肤包（.ssf / .zip）", v -> pickSkinFile());
 
         // Cloudflare
@@ -300,6 +333,7 @@ public class SettingsActivity extends Activity {
         }
         interval.setSelection(selected);
         interval.setEnabled(autoSync.isChecked());
+        interval.setVisibility(autoSync.isChecked() ? View.VISIBLE : View.GONE);
         cloudCard.addView(interval);
 
         autoSync.setOnCheckedChangeListener((button, checked) -> {
@@ -310,6 +344,7 @@ public class SettingsActivity extends Activity {
             }
             prefs.edit().putBoolean(SyncScheduler.PREF_AUTO, checked).apply();
             interval.setEnabled(checked);
+            interval.setVisibility(checked ? View.VISIBLE : View.GONE);
             SyncScheduler.apply(this);
         });
         interval.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -342,6 +377,7 @@ public class SettingsActivity extends Activity {
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show();
             });
         });
+        syncButton.setEnabled(SyncClient.isConfigured(prefs));
 
         LinearLayout toolbarCard = card(inputPage, "键盘工具栏");
         toolbarCard.addView(text("可调整图标顺序并隐藏不常用入口；「收起」始终保留。", 13, MUTED, false));
@@ -352,7 +388,9 @@ public class SettingsActivity extends Activity {
         footer.setPadding(0, dp(18), 0, 0);
         page.addView(footer);
 
-        setContentView(scroll);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        setContentView(root);
         selectSettingsPage(0);
         SyncScheduler.apply(this);
         refreshImeStatus();
@@ -371,6 +409,7 @@ public class SettingsActivity extends Activity {
         refreshImeStatus();
         refreshSkinStatus();
         if (syncStatus != null) syncStatus.setText(SyncClient.lastSyncText(prefs));
+        if (syncButton != null) syncButton.setEnabled(SyncClient.isConfigured(prefs));
     }
 
     private void selectSettingsPage(int selected) {
@@ -418,6 +457,8 @@ public class SettingsActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
+        b.setMinHeight(dp(48));
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
         b.setOnClickListener(listener);
         parent.addView(b, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -554,6 +595,11 @@ public class SettingsActivity extends Activity {
         imeStatus.setText((enabled ? "已启用" : "尚未启用")
                 + "  ·  " + (current ? "当前正在使用" : "尚未设为当前输入法"));
         imeStatus.setTextColor(enabled && current ? ACCENT : MUTED);
+        if (imeSummary != null) {
+            imeSummary.setText((enabled ? "● 已启用" : "● 未启用")
+                    + "    " + (current ? "● 当前使用" : "● 未设为当前"));
+            imeSummary.setTextColor(enabled && current ? Color.rgb(35, 145, 85) : MUTED);
+        }
     }
 
     private void refreshSkinStatus() {
@@ -930,6 +976,19 @@ public class SettingsActivity extends Activity {
             }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
+    }
+
+    private String modeDescription(String mode) {
+        if ("pinyin".equals(mode)) return "全拼 / 简拼 / 智能拼音 · 适合大多数用户";
+        if ("pinyin9".equals(mode)) return "九宫格拼音 · 数字键输入";
+        if ("shuangpin".equals(mode)) return "双拼 · 需选择对应双拼方案";
+        if ("u".equals(mode)) return "U 拆字 · 按部件拆分输入生僻字";
+        if ("wubi".equals(mode)) return "86 五笔 · 字根编码输入";
+        if ("stroke".equals(mode)) return "笔画 · 按横竖撇捺折输入";
+        if ("english".equals(mode)) return "英文 26 键 · 字母键盘";
+        if ("english9".equals(mode)) return "英文九宫格 · 数字键输入";
+        if ("jyutping".equals(mode)) return "粤拼 · 粤语拼音输入";
+        return "选择默认输入方式";
     }
 
     private String versionText() {
