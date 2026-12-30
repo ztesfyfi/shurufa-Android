@@ -27,7 +27,7 @@ import java.util.Set;
  */
 public class Dictionary {
 
-    // ---------------- 动态词频（按搜狗公开行为说明建立的临时模型） ----------------
+    // ---------------- 动态词频（项目自定义学习模型） ----------------
     // 匹配类型优先级保持稳定；动态词频只在同一匹配档位内调整排序。
     static final int SCORE_EXACT_FULL = 100000;
     static final int SCORE_EXACT_ABBR = 86000;
@@ -1212,9 +1212,13 @@ public class Dictionary {
         return out;
     }
 
+    static boolean shouldPrioritizeUserWord(boolean isUserWord, int penalty) {
+        return isUserWord && penalty <= 0;
+    }
+
     private boolean priorityUserWord(Entry entry, Freq freq) {
-        return userWordTexts.contains(entry.word)
-                && (freq == null || freq.penalty(entry.word) <= 0);
+        return shouldPrioritizeUserWord(userWordTexts.contains(entry.word),
+                freq == null ? 0 : freq.penalty(entry.word));
     }
 
     /**
