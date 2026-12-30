@@ -32,7 +32,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Generate pinned Rime Ice pinyin dictionary
-        run: python gen_pinyin.py --dict-dir build/rime-ice
+        run: python scripts/gen_pinyin.py --dict-dir build/rime-ice
 
       - name: Generate pinned Rime Wubi dictionary
         shell: bash
@@ -44,10 +44,10 @@ jobs:
             "https://raw.githubusercontent.com/rime/rime-wubi/$ref/wubi86.dict.yaml" \
             -o build/rime-wubi/wubi86.dict.yaml
           test "$(wc -c < build/rime-wubi/wubi86.dict.yaml)" -gt 1000000
-          python gen_wubi.py build/rime-wubi/wubi86.dict.yaml
+          python scripts/gen_wubi.py build/rime-wubi/wubi86.dict.yaml
 
       - name: Generate expanded stroke dictionary
-        run: python gen_stroke.py
+        run: python scripts/gen_stroke.py
 
       - name: Generate U-mode decomposition dictionary
         shell: bash
@@ -57,7 +57,7 @@ jobs:
             "https://raw.githubusercontent.com/mandel59/babelstone-ids/6d0989b007bdfa566a864419448b125799ef5f9f/IDS.TXT" \
             -o build/IDS.TXT
           test "$(wc -c < build/IDS.TXT)" -gt 2000000
-          python gen_u_mode.py build/IDS.TXT
+          python scripts/gen_u_mode.py build/IDS.TXT
 
       - name: Commit generated TSV assets once
         shell: bash
