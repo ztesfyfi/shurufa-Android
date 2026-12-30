@@ -2574,13 +2574,19 @@ public class MyImeService extends InputMethodService {
         clear.setTextColor(cText);
         clear.setTextSize(13);
         clear.setPadding(dp(6), dp(7), dp(8), dp(7));
-        clear.setOnClickListener(v -> {
-            savePhrases(new ArrayList<>());
-            pinnedPhrases.clear();
-            savePinnedPhrases();
-            buildKeyboard();
-            updateCandidates();
-        });
+        clear.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("清空全部常用语？")
+                .setMessage("将清空本机常用语、置顶项目和自动学习计数。云同步采用多设备合并，其他设备仍保留的常用语可能在下次同步时恢复。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("清空", (dialog, which) -> {
+                    savePhrases(new ArrayList<>());
+                    pinnedPhrases.clear();
+                    phraseCounts.clear();
+                    savePinnedPhrases();
+                    savePhraseCounts();
+                    buildKeyboard();
+                    updateCandidates();
+                }).show());
         head.addView(clear);
         keyboardArea.addView(head, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
