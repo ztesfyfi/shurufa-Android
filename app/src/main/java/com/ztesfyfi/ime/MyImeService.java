@@ -3711,25 +3711,63 @@ public class MyImeService extends InputMethodService {
         return true;
     }
 
-    /** 上屏汉字后，候选栏继续给可接续的联想词（如「一」→ 个/些/定/起）。 */
+    /** 上屏汉字后的联想查询放到后台；过期结果不能覆盖后续输入状态。 */
     private void showAssociation(String base) {
         assocSteps = 0;
-        // 先看上下文：连着打的几个字比一个字更好猜。笔画输入「高」「跟」之后，
-        // 光看「跟」联想不出什么，看「高跟」就能直接给「鞋」。
-        List<String> words = new ArrayList<>();
+        final long requestId = associationRequestId.incrementAndGet();
+        final Dictionary dictionarySnapshot = dict;
         int ctxLen = Math.min(4, wordLearnChars.length());
-        if (ctxLen >= 2) {
-            String ctx = wordLearnChars.substring(wordLearnChars.length() - ctxLen);
-            words = dict.associate(ctx, freqModel);
-        }
-        if (words.isEmpty()) words = dict.associate(base, freqModel);
-        if (words.isEmpty()) {
-            associating = false;
-            assocBase = "";
-            updateCandidates();
-            return;
-        }
-        renderAssociation(base, words);
+        final String context = ctxLen >= 2
+                ? wordLearnChars.substring(wordLearnChars.length() - ctxLen) : "";
+        final Dictionary.Freq queryFreq = snapshotFreqModel();
+        candidateRow.removeAllViews();
+        TextView loading = new TextView(this);
+        loading.setText("联想中…");
+        loading.setTextSize(12);
+        loading.setTextColor(adjustAlpha(cText, 0.55f));
+        loading.setGravity(Gravity.CENTER_VERTICAL);
+        loading.setPadding(dp(10), 0, dp(8), 0);
+        candidateRow.addView(loading, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        candidateExecutor.execute(() -> {
+            List<String> words = new ArrayList<>();
+            if (dictionarySnapshot != null) {
+                if (!context.isEmpty()) words = dictionarySnapshot.associate(context, queryFreq);
+                if (words.isEmpty()) words = dictionarySnapshot.associate(base, queryFreq);
+            }
+            final List<String> result = words;
+            uiHandler.post(() -> {
+                if (requestId != associationRequestId.get() || page != PAGE_KEY
+                        || !composing.toString().isEmpty() || !base.equals(assocChain)
+                        || sensitiveField) return;
+                if (result.isEmpty()) {
+                    associating = false;
+                    assocBase = "";
+                    updateCandidates();
+                } else {
+                    renderAssociation(base, result);
+                }
+            });
+        });
+    }
+
+    private Dictionary.Freq snapshotFreqModel() {
+        final java.util.HashMap<String, Integer> counts = new java.util.HashMap<>(userFreq);
+        final java.util.HashMap<String, Long> times = new java.util.HashMap<>(freqTime);
+        final java.util.HashSet<String> penalties = new java.util.HashSet<>(downrankedWords);
+        return new Dictionary.Freq() {
+            @Override public int count(String word) {
+                Integer value = counts.get(word);
+                return value == null ? 0 : value;
+            }
+            @Override public long lastUsed(String word) {
+                Long value = times.get(word);
+                return value == null ? 0L : value;
+            }
+            @Override public int penalty(String word) {
+                return penalties.contains(word) ? WORD_DOWNRANK_PENALTY : 0;
+            }
+        };
     }
 
     private void renderAssociation(String base, List<String> words) {
@@ -3779,16 +3817,39 @@ public class MyImeService extends InputMethodService {
             updateCandidates();
             return;
         }
-        // 以刚上屏的词继续联想，这样能一路点下去（一 → 个 → 人 → ...）
-        List<String> next = dict.associate(assocChain, freqModel);
-        if (next.isEmpty()) next = dict.associate(w, freqModel);
-        if (next.isEmpty()) {
-            associating = false;
-            assocBase = "";
-            updateCandidates();
-            return;
-        }
-        renderAssociation(w, next);
+        // 下一轮联想在后台执行，过期结果不覆盖后续输入。
+        final long requestId = associationRequestId.incrementAndGet();
+        final String chain = assocChain;
+        final Dictionary dictionarySnapshot = dict;
+        final Dictionary.Freq queryFreq = snapshotFreqModel();
+        candidateRow.removeAllViews();
+        TextView loading = new TextView(this);
+        loading.setText("联想中…");
+        loading.setTextSize(12);
+        loading.setTextColor(adjustAlpha(cText, 0.55f));
+        loading.setGravity(Gravity.CENTER_VERTICAL);
+        loading.setPadding(dp(10), 0, dp(8), 0);
+        candidateRow.addView(loading, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        candidateExecutor.execute(() -> {
+            List<String> next = dictionarySnapshot == null
+                    ? new ArrayList<>() : dictionarySnapshot.associate(chain, queryFreq);
+            if (next.isEmpty() && dictionarySnapshot != null) {
+                next = dictionarySnapshot.associate(w, queryFreq);
+            }
+            final List<String> result = next;
+            uiHandler.post(() -> {
+                if (requestId != associationRequestId.get() || !associating
+                        || !chain.equals(assocChain) || page != PAGE_KEY || sensitiveField) return;
+                if (result.isEmpty()) {
+                    associating = false;
+                    assocBase = "";
+                    updateCandidates();
+                } else {
+                    renderAssociation(w, result);
+                }
+            });
+        });
     }
 
     private void enter() {
