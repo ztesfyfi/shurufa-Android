@@ -85,7 +85,7 @@ final class SyncPayload {
                     case "WORDS": {
                         int t = line.indexOf('\t');
                         if (t <= 0 || t + 1 >= line.length()) break;
-                        String[] columns = line.split("\\\\t", -1);
+                        String[] columns = line.split("\\t", -1);
                         if (columns.length < 2 || columns[0].isEmpty() || columns[1].isEmpty()) break;
                         String word = columns[1];
                         p.words.put(word, columns[0]);
