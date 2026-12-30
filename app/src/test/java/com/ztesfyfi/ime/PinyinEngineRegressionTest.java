@@ -89,6 +89,9 @@ public class PinyinEngineRegressionTest {
     @Test public void fuzzyPinyinCoversMoreCommonFinalConfusions() {
         assertEquals("suan", Dictionary.fuzzy("suang"));
         assertEquals("jian", Dictionary.fuzzy("jiang"));
+        assertEquals("zuan", Dictionary.fuzzy("zhuang"));
+        assertEquals("zuan", Dictionary.fuzzy("zhu ang".replace(" ", "")));
+        assertEquals("suan", Dictionary.fuzzy("shuang"));
     }
 
     @Test public void dynamicWordFrequencyGrowsWithUseButHasACap() {
