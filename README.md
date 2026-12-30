@@ -74,4 +74,6 @@ APK 输出位置：app/build/outputs/apk/debug/app-debug.apk。
 
 ## 许可与第三方资源
 
+对搜狗输入法等产品的参考仅限通用交互体验，不复制专有资源或实现，详见 [搜狗体验参考与合规边界](docs/SOGOU_MIGRATION_BOUNDARY.md)。
+
 本仓库的代码、词库、皮肤及其他资源可能适用不同许可。第三方资源审计台账见 [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)。尚未核实来源或再分发权限的资源均标记为待审计；项目尚未通过该台账宣称所有资源均已获得再分发授权。
