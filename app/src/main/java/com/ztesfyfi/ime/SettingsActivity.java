@@ -166,7 +166,12 @@ public class SettingsActivity extends Activity {
             modes.addView(option, optionLp);
             if (modeOptions[i][1].equals(savedMode)) checkedId = option.getId();
         }
-        if (checkedId >= 0) modes.check(checkedId);
+        if (checkedId >= 100) {
+            int selectedIndex = checkedId - 100;
+            for (int i = 0; i < modes.getChildCount(); i++) {
+                ((RadioButton) modes.getChildAt(i)).setChecked(i == selectedIndex);
+            }
+        }
         inputCard.addView(modes);
         TextView modeHint = text(modeDescription(savedMode), 12, MUTED, false);
         modeHint.setPadding(0, dp(4), 0, dp(8));
@@ -174,6 +179,9 @@ public class SettingsActivity extends Activity {
         for (int i = 0; i < modeOptions.length; i++) {
             final int index = i;
             ((RadioButton) modes.getChildAt(i)).setOnClickListener(v -> {
+                for (int j = 0; j < modes.getChildCount(); j++) {
+                    ((RadioButton) modes.getChildAt(j)).setChecked(j == index);
+                }
                 String selectedMode = modeOptions[index][1];
                 prefs.edit().putString("default_mode", selectedMode)
                         .putBoolean("default_english_mode", selectedMode.startsWith("english")).apply();
