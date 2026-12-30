@@ -178,6 +178,9 @@ public class MyImeService extends InputMethodService {
                 return thread;
             });
     private volatile Future<?> activeCandidateTask;
+    private final ExecutorService dictionaryWarmExecutor = Executors.newSingleThreadExecutor(r ->
+            new Thread(r, "MyIME-DictionaryWarm"));
+    private volatile boolean t9WarmQueued = false;
     private boolean resetInputStateOnStartView = true;
     private final AtomicLong candidateRequestId = new AtomicLong();
     private final AtomicLong associationRequestId = new AtomicLong();
@@ -414,6 +417,7 @@ public class MyImeService extends InputMethodService {
     public void onDestroy() {
         candidateRequestId.incrementAndGet();
         candidateExecutor.shutdownNow();
+        dictionaryWarmExecutor.shutdownNow();
         if (prefs != null) {
             prefs.unregisterOnSharedPreferenceChangeListener(userWordsPrefListener);
         }
@@ -526,6 +530,7 @@ public class MyImeService extends InputMethodService {
         } catch (Throwable ignored) {
         }
         dictReady = true;
+        scheduleModeIndexWarm();
         try {
             // 键盘视图可能还没建好（服务先起、键盘后弹），这时候没有候选栏可刷
             if (candidateRow == null) return;
@@ -1531,6 +1536,7 @@ public class MyImeService extends InputMethodService {
     }
 
     private void closeToKeyboard() {
+        scheduleModeIndexWarm();
         page = PAGE_KEY;
         associating = false;
         assocSteps = 0;
@@ -4106,9 +4112,36 @@ public class MyImeService extends InputMethodService {
         return code;
     }
 
+    /** 九键索引只能在专用后台线程构建，主线程只读取已完成的索引。 */
+    private void scheduleModeIndexWarm() {
+        if (!dictReady || !"pinyin9".equals(mode) || t9WarmQueued) return;
+        final Dictionary snapshot = dict;
+        if (snapshot == null) return;
+        t9WarmQueued = true;
+        try {
+            dictionaryWarmExecutor.execute(() -> {
+                try {
+                    snapshot.warm("pinyin9");
+                } catch (RuntimeException error) {
+                    android.util.Log.e("MyIME", "九键索引预热失败", error);
+                } finally {
+                    t9WarmQueued = false;
+                    uiHandler.post(() -> {
+                        if (dictReady && snapshot == dict && "pinyin9".equals(mode)
+                                && page == PAGE_KEY && composing.length() > 0) {
+                            updateCandidates();
+                        }
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            t9WarmQueued = false;
+        }
+    }
+
     /** 九键的胶囊显示拼音而不是数字：333 → de；有多个组合时尾巴带个 ▸ 提示能点。 */
     private String t9Label(String digits) {
-        List<String> combos = dict.t9Combos(digits);
+        List<String> combos = dict.t9CombosIfReady(digits);
         if (combos.isEmpty()) return digits;
         String cur = t9Combo.isEmpty() ? combos.get(0) : t9Combo;
         return combos.size() > 1 ? cur + " ▸" : cur;
