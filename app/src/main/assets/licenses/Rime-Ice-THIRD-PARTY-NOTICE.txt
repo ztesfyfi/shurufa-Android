@@ -1,0 +1,40 @@
+Rime Ice 拼音词库的第三方数据来源说明
+
+本项目从 iDvel/rime-ice 固定提交
+1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9
+提取 cn_dicts/8105.dict.yaml、base.dict.yaml、ext.dict.yaml、
+tencent.dict.yaml、41448.dict.yaml 和 others.dict.yaml，
+并通过 scripts/gen_pinyin.py 规范化、合并、筛选和重新赋权，
+生成 app/src/main/assets/pinyin_words.tsv。
+
+Rime Ice 上游仓库包含 GPL-3.0 许可文件；但其固定版本的
+others/docs/Credits.md 明确列出若干词表数据具有各自来源和许可。
+本项目不将 Rime Ice 仓库的 GPL-3.0 简化解释为所有嵌入数据的
+唯一许可，也不将这些数据归入本项目 Apache-2.0 许可。
+
+已识别的组成来源：
+
+- Unihan 字库：Unicode, Inc.；Unicode License v3。
+  本 APK 附带 Unicode-3.0.txt。
+  https://www.unicode.org/license.txt
+- 华宇野风词库：野风；Rime Ice Credits 标注 Public Domain。
+  https://bbs.pinyin.thunisoft.com/forum.php?mod=viewthread&tid=30049
+- 简化字八股文：Rime；LGPL-3.0。
+  本 APK 附带 Rime-Wubi-LGPL-3.0.txt（同版本 LGPL-3.0 正文）。
+  https://github.com/rime/rime-essay-simp
+- 清华大学开源词库 THUOCL：THUNLP；MIT。
+  本 APK 附带 THUOCL-MIT.txt，保留其版权及许可声明。
+  https://github.com/thunlp/THUOCL
+- 腾讯词向量：Tencent AI Lab；CC BY 3.0；由 @Huandeep 整理。
+  本项目对数据作了筛选、规范化和权重处理。许可文本及署名要求：
+  https://creativecommons.org/licenses/by/3.0/
+  https://ai.tencent.com/ailab/nlp/en/download.html
+- 现代汉语常用词表及通用规范汉字表：Rime Ice Credits 列为来源，
+  但该 Credits 文件没有为这两项分别给出明确许可证文本或可复核的
+  再分发授权链。相关条目仍标记为待进一步核实，不因 Rime Ice
+  仓库的 GPL-3.0 LICENSE 自动推定其原始数据许可。
+
+注意：上述列表是上游 Credits 对数据来源的说明，不代表已经逐条
+证明生成后 TSV 的每一行均可归属到唯一来源。生成器会将多表合并、
+去重、筛选并调整权重；本项目保留上游来源、版本和各项许可证信息，
+并将未核实的来源缺口明确记录。发布前仍需继续审查复合词库的权利链。
