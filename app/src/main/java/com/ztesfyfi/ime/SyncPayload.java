@@ -88,7 +88,7 @@ final class SyncPayload {
                         break;
                     }
                     case "FREQ_TIME": {
-                        int t = line.lastIndexOf('\\t');
+                        int t = line.lastIndexOf('\t');
                         if (t <= 0) break;
                         String word = line.substring(0, t);
                         if (!word.isEmpty()) p.freqTimes.put(word, parseLong(line.substring(t + 1)));
@@ -149,18 +149,18 @@ final class SyncPayload {
             }
         }
         if (!freqTimes.isEmpty()) {
-            sb.append("[FREQ_TIME]\\n");
+            sb.append("[FREQ_TIME]\n");
             List<Map.Entry<String, Long>> times = new ArrayList<>(freqTimes.entrySet());
             times.sort(Map.Entry.comparingByKey());
             for (Map.Entry<String, Long> e : times) {
-                sb.append(e.getKey()).append('\\t').append(e.getValue()).append('\\n');
+                sb.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
             }
         }
         if (!downrankedWords.isEmpty()) {
-            sb.append("[DOWNRANK]\\n");
+            sb.append("[DOWNRANK]\n");
             List<String> downranked = new ArrayList<>(downrankedWords);
             Collections.sort(downranked);
-            for (String word : downranked) sb.append(word).append('\\n');
+            for (String word : downranked) sb.append(word).append('\n');
         }
         if (!phrases.isEmpty()) {
             sb.append("[PHRASES]\n");
