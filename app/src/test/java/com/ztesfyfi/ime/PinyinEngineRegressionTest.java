@@ -156,4 +156,16 @@ public class PinyinEngineRegressionTest {
         assertEquals("64426", Dictionary.toT9("nihao"));
         assertEquals("9684", Dictionary.toT9("youi"));
     }
+
+    @Test public void addingAndRemovingUserWordsKeepsWarmT9IndexAligned() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("测试词", "ce shi ci", 8000);
+        dictionary.warm("pinyin9");
+        assertTrue(dictionary.lookup("pinyin9", "23").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+
+        dictionary.removeWord("测试词", "ce shi ci");
+        assertFalse(dictionary.lookup("pinyin9", "23").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+    }
 }
