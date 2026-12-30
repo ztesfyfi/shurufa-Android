@@ -60,13 +60,20 @@
 
 ## 从源码构建
 
-需要 JDK 17、Gradle 8.9、Android SDK Platform 35 和 Build-Tools 35.0.0。完整的构建、测试、正式签名 Release 和贡献说明见 [docs/BUILDING.md](docs/BUILDING.md)。
+需要 JDK 17、Gradle 8.9、Android SDK Platform 35 和 Build-Tools 35.0.0。构建与发布说明见 [docs/BUILDING.md](docs/BUILDING.md)，架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，贡献指南见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ```bash
 gradle assembleDebug
 ```
 
 APK 输出位置：app/build/outputs/apk/debug/app-debug.apk。
+
+## 开发与贡献
+
+- [架构说明](docs/ARCHITECTURE.md)
+- [构建与发布指南](docs/BUILDING.md)
+- [贡献指南](CONTRIBUTING.md)
+- [第三方资源与许可台账](docs/THIRD_PARTY_NOTICES.md)
 
 ## 反馈
 
