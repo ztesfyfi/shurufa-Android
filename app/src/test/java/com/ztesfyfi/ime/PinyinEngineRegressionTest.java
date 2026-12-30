@@ -243,7 +243,7 @@ public class PinyinEngineRegressionTest {
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
         java.util.Set<String> addedKeys = (java.util.Set<String>) field.get(dictionary);
-        addedKeys.remove("测试词\\u0000ceshici");
+        addedKeys.remove("测试词\u0000ceshici");
 
         dictionary.removeWord("测试词", "ce shi ci");
         assertFalse(dictionary.lookup("pinyin", "ceshici").stream()
