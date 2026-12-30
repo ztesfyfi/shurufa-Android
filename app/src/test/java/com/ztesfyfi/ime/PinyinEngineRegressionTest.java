@@ -222,8 +222,8 @@ public class PinyinEngineRegressionTest {
 
     @Test public void batchReplacementInvalidatesCharacterPinyinCache() {
         Dictionary dictionary = Dictionary.empty(null);
-        UserDictionary.Entry oldWord = new UserDictionary.Entry("ce shi", "测试词", 8000);
-        UserDictionary.Entry newWord = new UserDictionary.Entry("xin ci", "新词", 8000);
+        UserDictionary.Entry oldWord = new UserDictionary.Entry("ce", "测", 8000);
+        UserDictionary.Entry newWord = new UserDictionary.Entry("xin", "新", 8000);
 
         assertNull(dictionary.charPinyin("测".codePointAt(0)));
         UserDictionary.replaceRuntimeEntries(dictionary,
