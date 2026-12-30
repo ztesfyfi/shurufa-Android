@@ -147,7 +147,7 @@ public class Dictionary {
      * 用 List 不用数组：运行期加词（用户自造词）要能就地追加，
      * 数组得整份 copyOf 一遍，一千多个自造词就是几十亿次元素拷贝。
      */
-    private List<String> t9Codes;
+    private volatile List<String> t9Codes;
     /** 九键反向表：数字串 → 能拼出来的音节（用于把「33」显示成「de」）。 */
     private Map<String, List<String>> t9Syllables;
     /** 音节 → 在词库里出现的次数，用来判断哪个拼音组合更常见。 */
