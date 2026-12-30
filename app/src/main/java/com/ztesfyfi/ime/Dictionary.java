@@ -563,10 +563,12 @@ public class Dictionary {
     /** 删除本次运行期加入的用户词，不触碰系统词库中的同名词条。 */
     public synchronized void removeWord(String word, String codeWithSpaces) {
         if (word == null || word.isEmpty() || codeWithSpaces == null) return;
-        String key = word + '\u0000' + codeWithSpaces.replace(" ", "");
-        if (!addedKeys.remove(key)) return;
-
         String code = codeWithSpaces.replace(" ", "");
+        String key = word + '\u0000' + code;
+        // 两个标记共同表明该条目由运行期加入；修复任一标记意外丢失时仍可清除旧候选。
+        boolean tracked = addedKeys.remove(key);
+        tracked |= userWordTexts.remove(key);
+        if (!tracked) return;
         int index = -1;
         // 运行期词追加在词库尾部，从后向前找，避免误删系统词库的同名词。
         for (int i = pinyin.size() - 1; i >= 0; i--) {
