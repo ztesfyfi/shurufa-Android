@@ -3479,37 +3479,69 @@ public class MyImeService extends InputMethodService {
 
     /** 更多候选：当前编码的全部候选铺成 4 列网格，点一个上屏并回到键盘。 */
     private void buildMorePage() {
-        List<Dictionary.Entry> hits = "u".equals(mode)
-                ? uDict.lookup(composing.toString())
-                : dict.lookup(mode, queryCode(composing.toString()), freqModel);
-        hits = new ArrayList<>(filterRareCandidates(hits));
-        // 手动选择了多音节边界时，把首音节单字也纳入完整候选页。
-        int firstCut = "pinyin".equals(mode) ? selectedPinyinFirstCut(composing.toString()) : 0;
-        java.util.Map<String, Integer> candidateCuts = new java.util.HashMap<>();
-        if (firstCut > 0 && firstCut < composing.length()) {
-            List<Dictionary.Entry> singles = filterRareCandidates(
-                    dict.singleChars(composing.substring(0, firstCut), freqModel));
-            java.util.LinkedHashMap<String, Dictionary.Entry> merged = new java.util.LinkedHashMap<>();
-            boolean chaining = wordLearnChars.length() > 0;
-            if (chaining) {
-                for (Dictionary.Entry e : singles) {
-                    if (!merged.containsKey(e.word)) {
-                        merged.put(e.word, e);
-                        candidateCuts.put(e.word, firstCut);
+        final long requestId = candidateRequestId.incrementAndGet();
+        final String code = composing.toString();
+        final String requestedMode = mode;
+        final String lookupCode = queryCode(code);
+        final int firstCut = "pinyin".equals(requestedMode) ? selectedPinyinFirstCut(code) : 0;
+        final boolean chaining = wordLearnChars.length() > 0;
+        final Dictionary dictionarySnapshot = dict;
+        final UModeDictionary userDictionarySnapshot = uDict;
+        final Dictionary.Freq queryFreq = snapshotFreqModel();
+        TextView loading = new TextView(this);
+        loading.setText("正在整理候选…");
+        loading.setTextSize(14);
+        loading.setTextColor(cText);
+        loading.setGravity(Gravity.CENTER);
+        keyboardArea.addView(loading, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 4)));
+        candidateExecutor.execute(() -> {
+            List<Dictionary.Entry> found = "u".equals(requestedMode)
+                    ? userDictionarySnapshot.lookup(code)
+                    : dictionarySnapshot == null ? new ArrayList<>()
+                    : dictionarySnapshot.lookup(requestedMode, lookupCode, queryFreq);
+            List<Dictionary.Entry> singles = firstCut > 0 && firstCut < code.length()
+                    && dictionarySnapshot != null
+                    ? dictionarySnapshot.singleChars(code.substring(0, firstCut), queryFreq)
+                    : new ArrayList<>();
+            final List<Dictionary.Entry> hits = found;
+            final List<Dictionary.Entry> rawSingles = singles;
+            uiHandler.post(() -> {
+                if (requestId != candidateRequestId.get() || page != PAGE_MORE
+                        || !code.equals(composing.toString()) || !requestedMode.equals(mode)
+                        || sensitiveField) return;
+                List<Dictionary.Entry> filteredHits = new ArrayList<>(filterRareCandidates(hits));
+                java.util.Map<String, Integer> candidateCuts = new java.util.HashMap<>();
+                if (firstCut > 0 && firstCut < code.length()) {
+                    List<Dictionary.Entry> filteredSingles = filterRareCandidates(rawSingles);
+                    java.util.LinkedHashMap<String, Dictionary.Entry> merged = new java.util.LinkedHashMap<>();
+                    if (chaining) {
+                        for (Dictionary.Entry e : filteredSingles) {
+                            if (!merged.containsKey(e.word)) {
+                                merged.put(e.word, e);
+                                candidateCuts.put(e.word, firstCut);
+                            }
+                        }
                     }
-                }
-            }
-            for (Dictionary.Entry e : hits) merged.putIfAbsent(e.word, e);
-            if (!chaining) {
-                for (Dictionary.Entry e : singles) {
-                    if (!merged.containsKey(e.word)) {
-                        merged.put(e.word, e);
-                        candidateCuts.put(e.word, firstCut);
+                    for (Dictionary.Entry e : filteredHits) merged.putIfAbsent(e.word, e);
+                    if (!chaining) {
+                        for (Dictionary.Entry e : filteredSingles) {
+                            if (!merged.containsKey(e.word)) {
+                                merged.put(e.word, e);
+                                candidateCuts.put(e.word, firstCut);
+                            }
+                        }
                     }
+                    filteredHits = new ArrayList<>(merged.values());
                 }
-            }
-            hits = new ArrayList<>(merged.values());
-        }
+                renderMorePage(filteredHits, candidateCuts);
+            });
+        });
+    }
+
+    private void renderMorePage(List<Dictionary.Entry> hits,
+                                java.util.Map<String, Integer> candidateCuts) {
+        keyboardArea.removeAllViews();
         final int pageSize = 16;
         int pageCount = Math.max(1, (hits.size() + pageSize - 1) / pageSize);
         morePageIndex = Math.max(0, Math.min(morePageIndex, pageCount - 1));
