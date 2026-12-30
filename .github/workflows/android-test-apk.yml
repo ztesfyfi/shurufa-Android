@@ -13,7 +13,6 @@ on:
       - ".github/workflows/android-test-apk.yml"
       - "scripts/**"
       - "tests/**"
-      - "scripts/**"
       - "docs/**"
       - "cloudflare-sync/**"
   pull_request:
