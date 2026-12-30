@@ -1,0 +1,19 @@
+Rime Stroke 笔画字典来源说明
+
+数据来源：rime/rime-stroke
+固定上游提交：1e8fff9b9494ddec23b0cbc526bcfd8171a6fd48
+使用文件：stroke.dict.yaml（本项目保存为 scripts/stroke_source.dict.yaml）
+转换脚本：scripts/gen_stroke.py
+
+依据固定上游 AUTHORS 与源文件头：
+- Rime 输入方案作者：四季的風、雪齋、Kunki Chou；
+- CNS11643 主码表：由 Kunki Chou 整理，来源为 CNS11643 中文标准交换码全字库；
+- 附码表：源自北大中文论坛，由孙海峰、徐孟罗、唐捺之、谢振斌整理；
+- Ext J 超集扩充数据：宋天（Soong Tian）。
+
+固定上游仓库 LICENSE 为 GNU LGPL-3.0，许可文本随 APK 提供于
+Rime-Stroke-LGPL-3.0.txt。CNS11643 来源另有政府资料开放授权条款第 1 版署名要求，
+详见 CNS11643-Open-Government-Data-License-1.0-NOTICE.txt。
+
+北大中文论坛附码表的原始帖子及独立授权文本尚未单独核实；本 notice 保留上游
+源文件所列归属，不构成对原始论坛权利链的独立法律意见。
