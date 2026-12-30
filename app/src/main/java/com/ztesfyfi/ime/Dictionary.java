@@ -121,7 +121,7 @@ public class Dictionary {
             this.weight = weight;
             this.abbr = abbr;
             this.sylBits = sylBits;
-            this.rare = isRareWord(word);
+            this.rare = isRareWord(word, weight);
         }
 
         /** 第 i 个音节的长度，0 表示没有这个音节。 */
@@ -652,8 +652,13 @@ public class Dictionary {
         charPinyin = out;
     }
 
-    private static boolean isRareWord(String word) {
-        if (word == null || word.isEmpty()) return false;
+    /**
+     * 生僻字不再只按「超出基本区」一刀切：
+     * 扩展区中词库权重达到 500 的条目视为有一定使用依据，不强制标记生僻；
+     * 低权重扩展字仍保留标记，避免把低频字与常用字混在首屏。
+     */
+    private static boolean isRareWord(String word, int weight) {
+        if (word == null || word.isEmpty() || weight >= 500) return false;
         for (int i = 0; i < word.length();) {
             int cp = word.codePointAt(i);
             if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN
@@ -1152,12 +1157,10 @@ public class Dictionary {
     }
 
     /**
-     * 拼音：全拼前缀 + 简拼前缀 + 混合（智能拼音）+ 纠错，全部丢进一个分数里排。
+     * 拼音：精确、前缀、智能拼音按匹配档位排序；模糊音和编辑距离只在无普通命中时兜底。
      *
-     * 分档只差几万，用户的「用过」加成最高到十万多，所以：
-     *   打过 1 次 → 同类第一；
-     *   打过 2 次 → 连更长的词也能排到精确词前面（你老打「时候」，打 shi 就先给时候）；
-     *   三个月没碰过 → 加成按衰减掉一大半，让位给最近常用的。
+     * 动态词频只在同一匹配档位内调整次序，不能跨档压过更准确的匹配；
+     * 三十天半衰期让长期不用的学习加成逐渐降低。
      */
     private List<Entry> lookupPinyin(String input, Freq freq) {
         return lookupPinyin(input, freq, true);
