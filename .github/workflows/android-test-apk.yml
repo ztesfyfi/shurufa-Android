@@ -92,6 +92,17 @@ jobs:
           test "$(wc -c < build/jyutping/jyut6ping3.words.dict.yaml)" -gt 2000000
           python3 scripts/build_jyutping.py
 
+      - name: Verify and regenerate Unicode Emoji 17.0 data
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/emoji
+          curl --fail --location --retry 3 \
+            "https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt" \
+            -o build/emoji/emoji-test.txt
+          python3 scripts/gen_emoji.py build/emoji/emoji-test.txt build/emoji/emoji.tsv
+          cmp build/emoji/emoji.tsv app/src/main/assets/emoji.tsv
+
       - name: Regenerate expanded offline dictionaries
         shell: bash
         run: |
