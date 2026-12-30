@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.json.JSONArray;
@@ -175,6 +176,8 @@ public class MyImeService extends InputMethodService {
                 thread.setPriority(Thread.NORM_PRIORITY - 1);
                 return thread;
             });
+    private volatile Future<?> activeCandidateTask;
+    private boolean resetInputStateOnStartView = true;
     private final AtomicLong candidateRequestId = new AtomicLong();
     private final AtomicLong associationRequestId = new AtomicLong();
     private void refreshUserWordsAfterPreferenceChange() {
@@ -1063,6 +1066,14 @@ public class MyImeService extends InputMethodService {
     }
 
     @Override
+    public void onStartInput(EditorInfo info, boolean restarting) {
+        super.onStartInput(info, restarting);
+        // 输入连接是否属于新编辑器，应以 onStartInput 为准；仅重新显示键盘视图时
+        // 系统可能不会重新建立 InputConnection，不能因此清空用户正在输入的编码。
+        resetInputStateOnStartView = !restarting;
+    }
+
+    @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         boolean wasSensitiveField = sensitiveField;
@@ -1076,7 +1087,9 @@ public class MyImeService extends InputMethodService {
         updateClipboardListener();
         // 同一个编辑框因系统 restart 而重新显示输入视图时，保留当前页面和正在输入的编码。
         // 避免系统短暂重启 IME 时清空候选/编码，打断连续输入。
-        boolean preserveInputState = restarting && wasSensitiveField == sensitiveField;
+        boolean preserveInputState = !resetInputStateOnStartView
+                && wasSensitiveField == sensitiveField;
+        resetInputStateOnStartView = false;
         if (!preserveInputState) {
             page = PAGE_KEY;
             associating = false;
@@ -1336,6 +1349,17 @@ public class MyImeService extends InputMethodService {
             return true;
         }
         return false;
+    }
+
+    @Override
+    public void onFinishInputView(boolean finishingInput) {
+        // 输入视图隐藏不等于编辑器结束：只取消过期查询，不清空 composing/page 状态。
+        candidateRequestId.incrementAndGet();
+        associationRequestId.incrementAndGet();
+        Future<?> task = activeCandidateTask;
+        if (task != null) task.cancel(true);
+        if (queryStatusView != null) queryStatusView.setVisibility(View.GONE);
+        super.onFinishInputView(finishingInput);
     }
 
     @Override
@@ -4151,7 +4175,9 @@ public class MyImeService extends InputMethodService {
             showDictionaryStatus();
             return;
         }
-        candidateExecutor.execute(() -> {
+        Future<?> previousTask = activeCandidateTask;
+        if (previousTask != null) previousTask.cancel(true);
+        activeCandidateTask = candidateExecutor.submit(() -> {
             List<Dictionary.Entry> hits;
             List<Dictionary.Entry> singles = null;
             try {
