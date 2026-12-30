@@ -1,0 +1,15 @@
+Rime Wubi 86 字典来源说明
+
+数据来源：rime/rime-wubi
+固定上游提交：3c3ae84262477f41dadb20aff6bc2b39fa3b38de
+使用文件：wubi86.dict.yaml
+上游文件：wubi86.dict.yaml
+转换脚本：scripts/gen_wubi.py
+
+依据该固定提交中的 AUTHORS：
+- wubi86.dict.yaml 由 acevery（Yu Yuwei）从 ibus-table 派生，标注 LGPL；
+- 该工作基于王永民（Wang Yongmin）的原始作品，标注 Public Domain。
+- rime-wubi 上游仓库 LICENSE 为 GNU LGPL-3.0；对应许可文本随 APK 提供于 Rime-Wubi-LGPL-3.0.txt。
+
+本项目从固定提交下载词表，筛选字符和词组、规范化并重新赋权，生成离线 TSV。
+此 notice 仅记录上游所列来源与许可，不将本项目原创代码或其他资源纳入该许可。
