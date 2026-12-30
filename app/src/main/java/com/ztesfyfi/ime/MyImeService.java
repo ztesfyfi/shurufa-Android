@@ -598,8 +598,11 @@ public class MyImeService extends InputMethodService {
 
         // 顶部只占一行：工具栏 / 候选栏 / 面板标题，三者叠放互相覆盖
         headerBox = new FrameLayout(this);
+        // 键盘页始终预留编码胶囊的高度；输入开始/结束只切换内容可见性，
+        // 不再改变 headerBox 总高度，避免键盘主体和宿主输入框产生上下跳动。
         panel.addView(headerBox, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(headerHeightDp() * heightBoost / 100)));
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp((headerHeightDp() + codeCapsuleHeightDp()) * heightBoost / 100)));
 
         // ① 首行工具栏：设置(APP图标) / 表情 / 输入方式 / 语音 / 收起
         toolbarBar = new LinearLayout(this);
@@ -4148,8 +4151,9 @@ public class MyImeService extends InputMethodService {
                 candidateMoreButton.setContentDescription(showCandidates ? "打开更多候选" : "收起键盘");
             }
         }
-        // 输入时增加独立编码行：上方轻量胶囊、下方候选；空闲时恢复工具栏。
-        int headerDp = headerHeightDp() + (showCodeCapsule ? codeCapsuleHeightDp() : 0);
+        // 键盘页固定保留「胶囊 + 候选/工具栏」两行高度。
+        // 输入时仅切换上层内容，不增减 headerBox 高度，保证键盘位置稳定。
+        int headerDp = headerHeightDp() + (keyPage ? codeCapsuleHeightDp() : 0);
         LinearLayout.LayoutParams headerLp =
                 (LinearLayout.LayoutParams) headerBox.getLayoutParams();
         int wantedHeight = dp(headerDp * heightBoost / 100);
@@ -4160,7 +4164,8 @@ public class MyImeService extends InputMethodService {
 
         toolbarBar.setVisibility(showCandidates ? View.GONE : (keyPage ? View.VISIBLE : View.GONE));
         candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE : View.GONE);
-        composingView.setVisibility(showCodeCapsule ? View.VISIBLE : View.GONE);
+        composingView.setVisibility(showCodeCapsule ? View.VISIBLE
+                : (keyPage ? View.INVISIBLE : View.GONE));
         titleBar.setVisibility(keyPage ? View.GONE : View.VISIBLE);
     }
 
