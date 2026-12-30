@@ -72,6 +72,9 @@ final class SyncClient {
                 String m = t.getMessage();
                 msg = (m == null || m.isEmpty()) ? t.toString() : m;
                 ok = false;
+                app.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                        .putLong(KEY_LAST_AT, System.currentTimeMillis())
+                        .putString(KEY_LAST_MSG, "失败：" + msg).apply();
             }
             final boolean fOk = ok;
             final String fMsg = msg;
