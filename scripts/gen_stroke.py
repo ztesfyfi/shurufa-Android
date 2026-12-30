@@ -15,7 +15,10 @@ def cjk_ideograph(ch):
         return False
     cp = ord(ch)
     return (0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF
-            or 0x20000 <= cp <= 0x323AF or 0x2EBF0 <= cp <= 0x2EE5D
+            or 0x20000 <= cp <= 0x2A6DF or 0x2A700 <= cp <= 0x2B73F
+            or 0x2B740 <= cp <= 0x2B81F or 0x2B820 <= cp <= 0x2CEAF
+            or 0x2CEB0 <= cp <= 0x2EBEF or 0x2EBF0 <= cp <= 0x2EE5D
+            or 0x30000 <= cp <= 0x3134A or 0x31350 <= cp <= 0x323AF
             or 0x30000 <= cp <= 0x3134A or 0x31350 <= cp <= 0x3347F)
 
 
