@@ -5,7 +5,7 @@ name: Android Test APK
 
 on:
   push:
-    branches: [main, "work/ime-offline-inputs-2.0bate4"]
+    branches: [main, "work/ime-offline-inputs-2.0-beta4"]
     paths:
       - "app/**"
       - "*.gradle.kts"
@@ -71,12 +71,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The repository currently ends at 2.0bate5 / versionCode 46.
+          # The repository currently ends at 2.0-beta5 / versionCode 46.
           # Each new workflow run advances both values, so test APKs can
           # be installed as updates instead of colliding with an older build.
           beta_number=$((5 + GITHUB_RUN_NUMBER))
           version_code=$((46 + GITHUB_RUN_NUMBER))
-          version_name="2.0bate${beta_number}"
+          version_name="2.0-beta${beta_number}"
           echo "version_name=${version_name}" >> "$GITHUB_OUTPUT"
           echo "version_code=${version_code}" >> "$GITHUB_OUTPUT"
           echo "Building ${version_name} (versionCode ${version_code})"
