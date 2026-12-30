@@ -134,6 +134,12 @@ public class SettingsActivity extends Activity {
         imeStatus = text("", 13, MUTED, false);
         imeStatus.setPadding(0, 0, 0, dp(10));
         inputCard.addView(imeStatus);
+        Button enableImeButton = addButton(inputCard, "启用输入法", v ->
+                startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
+        Button chooseImeButton = addButton(inputCard, "选择当前输入法", v -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showInputMethodPicker();
+        });
 
         GridLayout modes = new GridLayout(this);
         modes.setColumnCount(2);
@@ -235,12 +241,7 @@ public class SettingsActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
         feedbackCard.addView(text("按键音和振动默认关闭；强度仅影响振动。", 12, MUTED, false));
 
-        addButton(inputCard, "启用输入法", v ->
-                startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
-        addButton(inputCard, "选择当前输入法", v -> {
-            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (imm != null) imm.showInputMethodPicker();
-        });
+
 
         // 词库和个人数据
         LinearLayout dataCard = card(dataPage, "个人词库");
@@ -512,6 +513,7 @@ public class SettingsActivity extends Activity {
         prefs.edit().putString("cf_url", address)
                 .putString("cf_token", secret).apply();
         SyncScheduler.apply(this);
+        if (syncButton != null) syncButton.setEnabled(SyncClient.isConfigured(prefs));
         Toast.makeText(this, "同步设置已保存", Toast.LENGTH_SHORT).show();
         return true;
     }
