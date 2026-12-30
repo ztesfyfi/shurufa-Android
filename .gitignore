@@ -16,3 +16,8 @@ Thumbs.db
 secrets.properties
 *.jks
 *.keystore
+
+# 本地/发布构建产物（通过 GitHub Actions Artifacts 或 Releases 分发）
+/dist/
+*.apk
+*.aab
