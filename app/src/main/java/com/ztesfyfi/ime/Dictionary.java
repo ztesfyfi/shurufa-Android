@@ -289,7 +289,7 @@ public class Dictionary {
      * 输入 33 → de；输入 336 → fen / den 这类；空表示切不出合法音节。
      */
     /** 仅读取已在后台构建完成的九键组合；绝不在调用线程触发全量索引构建。 */
-    public List<String> t9CombosIfReady(String digits) {
+    public synchronized List<String> t9CombosIfReady(String digits) {
         if (t9Codes == null || digits == null || digits.isEmpty() || t9Syllables == null) {
             return new ArrayList<>();
         }
@@ -539,7 +539,7 @@ public class Dictionary {
      * 运行期加一条拼音词条：拼音逐字组词（「优」+「化」+「师」→ 优化师）时用。
      * code 要带音节空格，这样简拼和智能拼音也能命中。
      */
-    public void addWord(String word, String codeWithSpaces, int weight) {
+    public synchronized void addWord(String word, String codeWithSpaces, int weight) {
         if (word == null || word.isEmpty() || codeWithSpaces == null) return;
         // 同一条词重复加（云同步后重新灌自造词会走到这里）直接跳过，否则桶里全是重复项
         if (!addedKeys.add(word + '\u0000' + codeWithSpaces)) return;
@@ -549,12 +549,15 @@ public class Dictionary {
         pinyin.add(e);
         putInto(pinyinBuckets, e.code.charAt(0), e);
         putInto(wordBuckets, word.charAt(0), e);
-        // 九键表跟 pinyin 下标一一对应，加词后要同步补一格
-        if (t9Codes != null) t9Codes.add(toT9(e.code));
+        // 九键表跟 pinyin 下标一一对应；发现旧索引长度异常时直接失效，交由后台重建。
+        if (t9Codes != null) {
+            if (t9Codes.size() == pinyin.size() - 1) t9Codes.add(toT9(e.code));
+            else invalidateT9();
+        }
     }
 
     /** 删除本次运行期加入的用户词，不触碰系统词库中的同名词条。 */
-    public void removeWord(String word, String codeWithSpaces) {
+    public synchronized void removeWord(String word, String codeWithSpaces) {
         if (word == null || word.isEmpty() || codeWithSpaces == null) return;
         String key = word + '\u0000' + codeWithSpaces;
         if (!addedKeys.remove(key)) return;
@@ -583,7 +586,21 @@ public class Dictionary {
             wordBucket.remove(removed);
             if (wordBucket.isEmpty()) wordBuckets.remove(removed.word.charAt(0));
         }
-        if (t9Codes != null && index < t9Codes.size()) t9Codes.remove(index);
+        if (t9Codes != null) {
+            // 删除前索引必须与删除前的 pinyin 长度完全一致，否则不能按下标继续使用。
+            if (t9Codes.size() == pinyin.size() + 1 && index < t9Codes.size()) {
+                t9Codes.remove(index);
+            } else {
+                invalidateT9();
+            }
+        }
+    }
+
+    /** 先发布 null 使并发读取者停止使用旧平行索引，再清空其余派生表。 */
+    private void invalidateT9() {
+        t9Codes = null;
+        t9Syllables = null;
+        syllableFreq = null;
     }
 
     /** 词库里有没有这个词（用来避免重复收录）。 */
