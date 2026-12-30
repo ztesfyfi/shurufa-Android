@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.json.JSONArray;
@@ -1356,8 +1357,7 @@ public class MyImeService extends InputMethodService {
         // 输入视图隐藏不等于编辑器结束：只取消过期查询，不清空 composing/page 状态。
         candidateRequestId.incrementAndGet();
         associationRequestId.incrementAndGet();
-        Future<?> task = activeCandidateTask;
-        if (task != null) task.cancel(true);
+        cancelActiveCandidateTask();
         if (queryStatusView != null) queryStatusView.setVisibility(View.GONE);
         super.onFinishInputView(finishingInput);
     }
@@ -4158,6 +4158,16 @@ public class MyImeService extends InputMethodService {
         }
     }
 
+    /** 取消上一轮候选查询，并从单线程执行器队列移除尚未开始的旧任务。 */
+    private void cancelActiveCandidateTask() {
+        Future<?> task = activeCandidateTask;
+        activeCandidateTask = null;
+        if (task != null) task.cancel(true);
+        if (candidateExecutor instanceof ThreadPoolExecutor) {
+            ((ThreadPoolExecutor) candidateExecutor).purge();
+        }
+    }
+
     /** 按编码铺候选词。词库查询在后台执行，只有最新编码的结果允许回到 UI。 */
     private void candidateView(String code) {
         final long requestId = candidateRequestId.incrementAndGet();
@@ -4175,8 +4185,7 @@ public class MyImeService extends InputMethodService {
             showDictionaryStatus();
             return;
         }
-        Future<?> previousTask = activeCandidateTask;
-        if (previousTask != null) previousTask.cancel(true);
+        cancelActiveCandidateTask();
         activeCandidateTask = candidateExecutor.submit(() -> {
             List<Dictionary.Entry> hits;
             List<Dictionary.Entry> singles = null;
