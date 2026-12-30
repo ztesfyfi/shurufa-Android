@@ -1422,7 +1422,7 @@ public class Dictionary {
      * 拼音九键：先把数字串切成合法拼音组合（33 → de），再按组合走拼音那套排序；
      * 组合之间按常见度排。切不出组合（打了不存在的拼音）才退回数字前缀匹配。
      */
-    private List<Entry> lookupT9(String digits, Freq freq) {
+    private synchronized List<Entry> lookupT9(String digits, Freq freq) {
         ensureT9();
         if (digits == null || digits.isEmpty() || t9Codes == null) return new ArrayList<>();
 
