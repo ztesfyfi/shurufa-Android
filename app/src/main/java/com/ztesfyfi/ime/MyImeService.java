@@ -1161,6 +1161,7 @@ public class MyImeService extends InputMethodService {
                 buildKeyboard();
             }
         }
+        scheduleModeIndexWarm();
         updateCandidates();
         // 遥控器 / 实体键盘：进来先给键盘一个焦点，第一下方向键才有的走
         if (rootView != null) {
