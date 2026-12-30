@@ -2922,24 +2922,20 @@ public class MyImeService extends InputMethodService {
     }
 
     private void loadUserWords() {
-        // 先从当前 Dictionary 移除旧的运行期条目，再按 prefs 重建。
-        // 该方法既用于首次加载，也用于设置页清空/编辑后的热更新。
-        if (dict != null) {
-            for (UserDictionary.Entry old : userWords.values()) {
-                dict.removeWord(old.word, old.pinyin);
-            }
-        }
+        // 先快照旧词，再按 prefs 重建；即使词库尚未加载，也先保留本地词数据。
+        List<UserDictionary.Entry> previous = new ArrayList<>(userWords.values());
         userWords.clear();
-        String raw = prefs.getString(USER_WORDS_KEY, "");
-        if (raw.isEmpty()) return;
-        // 兼容旧版「拼音 TAB 词」两列格式，统一迁移为三列 TSV。
-        java.util.LinkedHashMap<String, UserDictionary.Entry> parsed =
-                UserDictionary.parse(raw, null);
-        userWords.putAll(parsed);
-        for (UserDictionary.Entry entry : userWords.values()) {
-            dict.addWord(entry.word, entry.pinyin, entry.weight);
+        String raw = prefs == null ? "" : prefs.getString(USER_WORDS_KEY, "");
+        if (!raw.isEmpty()) {
+            // 兼容旧版「拼音 TAB 词」两列格式，统一迁移为三列 TSV。
+            java.util.LinkedHashMap<String, UserDictionary.Entry> parsed =
+                    UserDictionary.parse(raw, null);
+            userWords.putAll(parsed);
         }
-        saveUserWords();
+
+        // 词库为空时安全跳过；正式词库加载完成后 onDictLoaded 会再次调用本方法灌入。
+        UserDictionary.replaceRuntimeEntries(dict, previous, userWords.values());
+        if (prefs != null) saveUserWords();
     }
 
     private void saveUserWords() {
