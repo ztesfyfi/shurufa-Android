@@ -55,9 +55,22 @@ KAOMOJI = [
 
 
 def parse(path):
-    cats = OrderedDict((name, []) for name in GROUPS.values())
-    cats["爱心"] = []
+    cats = OrderedDict((name, []) for name in [
+        "表情", "手势", "人物", "人物动作", "职业", "奇幻人物",
+        "人物活动", "运动", "休息", "家庭", "身体",
+        "动物", "食物", "活动", "旅行", "物件", "符号", "旗帜",
+        "爱心", "颜文字",
+    ])
     cats["颜文字"] = list(KAOMOJI)
+    PEOPLE_SUBGROUPS = {
+        "hand-fingers-open": "手势", "hand-fingers-partial": "手势",
+        "hand-single-finger": "手势", "hand-fingers-closed": "手势",
+        "hands": "手势", "hand-prop": "手势", "person": "人物",
+        "person-gesture": "人物动作", "person-role": "职业",
+        "person-fantasy": "奇幻人物", "person-activity": "人物活动",
+        "person-sport": "运动", "person-resting": "休息",
+        "family": "家庭", "body-parts": "身体", "person-symbol": "人物",
+    }
     group = sub = None
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -80,6 +93,8 @@ def parse(path):
                 continue
             if sub in HEART_SUBS or "heart" in name:
                 cats["爱心"].append(chars)
+            elif group == "People & Body":
+                cats[PEOPLE_SUBGROUPS.get(sub, "人物")].append(chars)
             elif group in GROUPS:
                 cats[GROUPS[group]].append(chars)
     return cats

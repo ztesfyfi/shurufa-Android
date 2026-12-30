@@ -1058,14 +1058,18 @@ public class MyImeService extends InputMethodService {
             english = englishBeforeSensitive;
         }
         updateClipboardListener();
-        page = PAGE_KEY;
-        associating = false;
-        assocSteps = 0;
-        assocBase = "";
-        // 上次没上屏的编码不留到这次，重新进入键盘一律从干净状态开始
-        composing.setLength(0);
-        assocChain = "";
-        clearWordLearn();
+        // 同一个编辑框因系统 restart 而重新显示输入视图时，保留当前页面和正在输入的编码。
+        // 避免系统短暂重启 IME 时清空候选/编码，打断连续输入。
+        boolean preserveInputState = restarting && wasSensitiveField == sensitiveField;
+        if (!preserveInputState) {
+            page = PAGE_KEY;
+            associating = false;
+            assocSteps = 0;
+            assocBase = "";
+            composing.setLength(0);
+            assocChain = "";
+            clearWordLearn();
+        }
         if (sensitiveField) {
             // 密码框不保留上一个输入框的编码/联想状态，也不触碰剪贴板内容。
             composing.setLength(0);
