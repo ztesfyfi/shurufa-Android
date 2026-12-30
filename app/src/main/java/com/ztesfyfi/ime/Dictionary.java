@@ -708,11 +708,16 @@ public class Dictionary {
      * 低权重扩展字仍保留标记，避免把低频字与常用字混在首屏。
      */
     private static boolean isRareWord(String word, int weight) {
-        if (word == null || word.isEmpty() || weight >= 500) return false;
+        if (word == null || word.isEmpty()) return false;
         for (int i = 0; i < word.length();) {
             int cp = word.codePointAt(i);
-            if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN
-                    && (cp > 0x9FA5 || cp < 0x4E00)) return true;
+            if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN) {
+                // Supplementary-plane CJK characters are outside ordinary keyboard
+                // coverage; keep them out of the first page even when imported with
+                // a high personal-dictionary weight (e.g. 𬻿).
+                if (cp > 0xFFFF) return true;
+                if (weight < 500 && (cp > 0x9FA5 || cp < 0x4E00)) return true;
+            }
             i += Character.charCount(cp);
         }
         return false;
