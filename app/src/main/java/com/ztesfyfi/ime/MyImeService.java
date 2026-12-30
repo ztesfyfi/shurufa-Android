@@ -642,7 +642,7 @@ public class MyImeService extends InputMethodService {
         toolbarBar.setPadding(dp(4), dp(1), dp(4), dp(1));
         buildToolbarItems();
         headerBox.addView(toolbarBar, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(headerHeightDp()), Gravity.TOP));
 
         // 编码胶囊独立放在候选栏上方，不再挤占候选字的第一个位置。
         FrameLayout.LayoutParams codeLp = new FrameLayout.LayoutParams(
