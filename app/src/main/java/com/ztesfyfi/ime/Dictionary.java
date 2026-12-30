@@ -561,6 +561,22 @@ public class Dictionary {
         charPinyin = null;
     }
 
+    /** 在单次锁内替换整批用户词，避免逐词释放锁造成查询看到半更新状态。 */
+    public synchronized void replaceRuntimeUserWords(
+            Iterable<UserDictionary.Entry> previous,
+            Iterable<UserDictionary.Entry> replacement) {
+        if (previous != null) {
+            for (UserDictionary.Entry entry : previous) {
+                if (entry != null) removeWord(entry.word, entry.pinyin);
+            }
+        }
+        if (replacement != null) {
+            for (UserDictionary.Entry entry : replacement) {
+                if (entry != null) addWord(entry.word, entry.pinyin, entry.weight);
+            }
+        }
+    }
+
     /** 删除本次运行期加入的用户词，不触碰系统词库中的同名词条。 */
     public synchronized void removeWord(String word, String codeWithSpaces) {
         if (word == null || word.isEmpty() || codeWithSpaces == null) return;
