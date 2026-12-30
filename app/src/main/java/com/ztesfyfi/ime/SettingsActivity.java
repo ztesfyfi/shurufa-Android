@@ -25,6 +25,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.GridLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -63,6 +64,7 @@ public class SettingsActivity extends Activity {
     private TextView syncStatus;
     private Button syncButton;
     private TextView userWordStatus;
+    private TextView phraseStatus;
     private Button clearUserWordsButton;
     private final java.util.List<LinearLayout> settingsPageViews = new java.util.ArrayList<>();
     private final java.util.List<TextView> settingsTabViews = new java.util.ArrayList<>();
@@ -247,7 +249,12 @@ public class SettingsActivity extends Activity {
         LinearLayout dataCard = card(dataPage, "个人词库");
         int phraseCount = countLines(prefs.getString("phrases", ""));
         int wordCount = countLines(prefs.getString("user_words", ""));
-        dataCard.addView(text("常用语  " + phraseCount + " 条", 14, TEXT, false));
+        phraseStatus = text("常用语  " + phraseCount + " 条  ›", 14, ACCENT, true);
+        phraseStatus.setPadding(0, dp(8), 0, dp(8));
+        phraseStatus.setMinHeight(dp(48));
+        phraseStatus.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        phraseStatus.setOnClickListener(v -> showPhraseManager());
+        dataCard.addView(phraseStatus);
         userWordStatus = text("自造词  " + wordCount + " 条", 14, TEXT, false);
         userWordStatus.setPadding(0, dp(10), 0, dp(10));
         dataCard.addView(userWordStatus);
@@ -816,6 +823,62 @@ public class SettingsActivity extends Activity {
                                 Toast.makeText(this, "已删除：" + selected, Toast.LENGTH_SHORT).show();
                             }).show();
                 }).setPositiveButton("关闭", null).show();
+    }
+
+    private void showPhraseManager() {
+        final java.util.ArrayList<String> phrases = new java.util.ArrayList<>();
+        for (String line : prefs.getString("phrases", "").split("\\r?\\n")) {
+            String value = line.trim();
+            if (!value.isEmpty()) phrases.add(value);
+        }
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(8), dp(16), 0);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("搜索常用语");
+        content.addView(search);
+        ListView list = new ListView(this);
+        java.util.ArrayList<String> filtered = new java.util.ArrayList<>(phrases);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_list_item_1, filtered);
+        list.setAdapter(adapter);
+        content.addView(list, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(320)));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                adapter.getFilter().filter(s);
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("常用语（" + phrases.size() + "）")
+                .setView(content)
+                .setNegativeButton("关闭", null)
+                .create();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            String selected = adapter.getItem(position);
+            if (selected == null) return;
+            new AlertDialog.Builder(this).setTitle("删除常用语")
+                    .setMessage("确定从本机删除「" + selected + "」？")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("删除", (confirm, which) -> {
+                        java.util.ArrayList<String> latest = new java.util.ArrayList<>();
+                        for (String line : prefs.getString("phrases", "").split("\\r?\\n")) {
+                            String value = line.trim();
+                            if (!value.isEmpty() && !value.equals(selected)) latest.add(value);
+                        }
+                        prefs.edit().putString("phrases",
+                                android.text.TextUtils.join("\\n", latest)).apply();
+                        SyncClient.reloadNeeded = true;
+                        phraseStatus.setText("常用语  " + latest.size() + " 条  ›");
+                        Toast.makeText(this, "已删除常用语", Toast.LENGTH_SHORT).show();
+                        dialog.dismiss();
+                        showPhraseManager();
+                    }).show();
+        });
+        dialog.show();
     }
 
     private void showMissingCharacterDialog() {
