@@ -220,6 +220,36 @@ public class PinyinEngineRegressionTest {
                 java.util.Collections.emptyList(), java.util.Collections.singletonList(word));
     }
 
+    @Test public void replacingPronunciationForSameUserWordRemovesOldCandidate() {
+        Dictionary dictionary = Dictionary.empty(null);
+        UserDictionary.Entry oldWord = new UserDictionary.Entry("zhong hang", "重行", 8000);
+        UserDictionary.Entry newWord = new UserDictionary.Entry("chong xing", "重行", 9000);
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.emptyList(), java.util.Collections.singletonList(oldWord));
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.singletonList(oldWord), java.util.Collections.singletonList(newWord));
+
+        assertFalse(dictionary.lookup("pinyin", "zhonghang").stream()
+                .anyMatch(entry -> "重行".equals(entry.word)));
+        assertTrue(dictionary.lookup("pinyin", "chongxing").stream()
+                .anyMatch(entry -> "重行".equals(entry.word)));
+    }
+
+    @Test public void removalRecoversWhenAddedKeyMarkerWasLost() throws Exception {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("测试词", "ce shi ci", 8000);
+
+        java.lang.reflect.Field field = Dictionary.class.getDeclaredField("addedKeys");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.Set<String> addedKeys = (java.util.Set<String>) field.get(dictionary);
+        addedKeys.remove("测试词\\u0000ceshici");
+
+        dictionary.removeWord("测试词", "ce shi ci");
+        assertFalse(dictionary.lookup("pinyin", "ceshici").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+    }
+
     @Test public void addingAndRemovingUserWordsKeepsWarmT9IndexAligned() {
         Dictionary dictionary = Dictionary.empty(null);
         dictionary.addWord("测试词", "ce shi ci", 8000);
