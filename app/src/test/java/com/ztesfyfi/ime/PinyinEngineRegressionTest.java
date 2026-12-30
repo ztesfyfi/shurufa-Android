@@ -261,4 +261,32 @@ public class PinyinEngineRegressionTest {
         assertFalse(dictionary.lookup("pinyin9", "23").stream()
                 .anyMatch(entry -> "测试词".equals(entry.word)));
     }
+
+    @Test public void concurrentLookupAndRuntimeWordUpdatesStayConsistent() throws Exception {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("基础词", "ji chu ci", 8000);
+
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<?> reader = pool.submit(() -> {
+                for (int i = 0; i < 300; i++) {
+                    dictionary.lookup("pinyin", "jichu");
+                    dictionary.singleChars("ji");
+                    dictionary.hasWord("动态词");
+                    dictionary.charPinyin('基');
+                }
+            });
+            java.util.concurrent.Future<?> writer = pool.submit(() -> {
+                for (int i = 0; i < 300; i++) {
+                    dictionary.addWord("动态词", "dong tai ci", 8000);
+                    dictionary.removeWord("动态词", "dong tai ci");
+                }
+            });
+            reader.get();
+            writer.get();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }
