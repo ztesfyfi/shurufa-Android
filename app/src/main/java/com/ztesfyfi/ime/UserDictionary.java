@@ -39,6 +39,8 @@ public final class UserDictionary {
         boolean yamlHeader = false;
         boolean yamlBody = false;
         for (String raw : text.split("\\r?\\n")) {
+            // Allow superseded background loads to stop promptly on large dictionaries.
+            if (Thread.currentThread().isInterrupted()) return result;
             String line = raw.trim();
             if (line.isEmpty() || line.startsWith("#")) continue;
             if ("---".equals(line)) { yamlHeader = true; yamlBody = false; continue; }
