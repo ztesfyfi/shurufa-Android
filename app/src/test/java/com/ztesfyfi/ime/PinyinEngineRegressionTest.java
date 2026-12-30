@@ -1,6 +1,7 @@
 package com.ztesfyfi.ime;
 
 import org.junit.Test;
+import java.util.List;
 import static org.junit.Assert.*;
 
 public class PinyinEngineRegressionTest {
@@ -153,6 +154,24 @@ public class PinyinEngineRegressionTest {
         assertTrue(Dictionary.shouldPrioritizeUserWord(true, 0));
         assertFalse(Dictionary.shouldPrioritizeUserWord(true, 12000));
         assertFalse(Dictionary.shouldPrioritizeUserWord(false, 0));
+    }
+
+    @Test public void exactPinyinMatchAlwaysRanksAbovePrefixMatch() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("你好", "ni hao", 20000);
+        dictionary.addWord("你", "ni", 1);
+
+        assertEquals("你", dictionary.lookup("pinyin", "ni").get(0).word);
+    }
+
+    @Test public void userWordPriorityDoesNotCrossMatchLevels() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("你好", "ni hao", 20000);
+        dictionary.addWord("你", "ni", 1);
+
+        List<Dictionary.Entry> hits = dictionary.lookup("pinyin", "ni");
+        assertEquals("你", hits.get(0).word);
+        assertTrue(hits.stream().anyMatch(entry -> "你好".equals(entry.word)));
     }
 
     @Test public void pinyinConvertsToT9Digits() {
