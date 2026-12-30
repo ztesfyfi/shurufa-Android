@@ -870,7 +870,7 @@ public class SettingsActivity extends Activity {
                             if (!value.isEmpty() && !value.equals(selected)) latest.add(value);
                         }
                         prefs.edit().putString("phrases",
-                                android.text.TextUtils.join("\\n", latest)).apply();
+                                android.text.TextUtils.join("\n", latest)).apply();
                         SyncClient.reloadNeeded = true;
                         phraseStatus.setText("常用语  " + latest.size() + " 条  ›");
                         Toast.makeText(this, "已删除常用语", Toast.LENGTH_SHORT).show();
