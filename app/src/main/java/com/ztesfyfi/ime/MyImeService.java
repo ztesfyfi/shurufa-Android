@@ -2995,8 +2995,9 @@ public class MyImeService extends InputMethodService {
     }
 
     private void saveUserWords() {
-        prefs.edit().putString(USER_WORDS_KEY,
-                UserDictionary.serialize(userWords.values())).apply();
+        String canonical = UserDictionary.serialize(userWords.values());
+        lastAppliedUserWordsRaw = canonical;
+        prefs.edit().putString(USER_WORDS_KEY, canonical).apply();
     }
 
     /** 值得收藏的：一句中文，或者像邮箱/地址/号码这种带 @ 和长数字的。 */
