@@ -198,7 +198,7 @@ public class Dictionary {
     }
 
     /** 词条数，用来判断词库到底加载好没有。 */
-    public int size() {
+    public synchronized int size() {
         return pinyin.size();
     }
 
@@ -207,14 +207,14 @@ public class Dictionary {
      * 笔画/五笔/九键的索引原来是「第一次击键时才建」，那一键就会卡一下；
      * 现在挪到加载线程里做，用户察觉不到。
      */
-    public void warm(String mode) {
+    public synchronized void warm(String mode) {
         if ("stroke".equals(mode)) ensureStroke();
         else if ("wubi".equals(mode)) ensureWubi();
         else if ("pinyin9".equals(mode)) ensureT9();
     }
 
     /** 第一次用到笔画词库时才读文件。 */
-    private void ensureStroke() {
+    private synchronized void ensureStroke() {
         if (strokeBuckets != null) return;
         stroke = new ArrayList<>();
         read("stroke_words.tsv", stroke, false);
@@ -222,7 +222,7 @@ public class Dictionary {
     }
 
     /** 第一次用到五笔词库时才读文件。 */
-    private void ensureWubi() {
+    private synchronized void ensureWubi() {
         if (wubiBuckets != null) return;
         wubi = new ArrayList<>();
         read("wubi_words.tsv", wubi, false);
@@ -558,6 +558,7 @@ public class Dictionary {
         putInto(wordBuckets, word.charAt(0), e);
         // 新词可能引入全新的音节，平行码表与反向音节表必须一起失效并重建。
         if (t9Codes != null) invalidateT9();
+        charPinyin = null;
     }
 
     /** 删除本次运行期加入的用户词，不触碰系统词库中的同名词条。 */
@@ -597,6 +598,7 @@ public class Dictionary {
         }
         // 删除可能移除某个音节的最后一个来源，整套九键派生索引统一失效。
         if (t9Codes != null) invalidateT9();
+        charPinyin = null;
     }
 
     /** 先发布 null 使并发读取者停止使用旧平行索引，再清空其余派生表。 */
@@ -607,7 +609,7 @@ public class Dictionary {
     }
 
     /** 词库里有没有这个词（用来避免重复收录）。 */
-    public boolean hasWord(String word) {
+    public synchronized boolean hasWord(String word) {
         if (word == null || word.isEmpty()) return false;
         List<Entry> list = wordBuckets.get(word.charAt(0));
         if (list == null) return false;
@@ -621,12 +623,12 @@ public class Dictionary {
      * 单字反查拼音（取词库里权重最高的那个读音）。
      * 组词时用：简拼或九键上屏拿不到完整拼音，就靠它补。
      */
-    public String charPinyin(char c) {
+    public synchronized String charPinyin(char c) {
         return charPinyin((int) c);
     }
 
     /** Unicode code-point lookup supports BMP and supplementary CJK characters. */
-    public String charPinyin(int codePoint) {
+    public synchronized String charPinyin(int codePoint) {
         if (charPinyin == null) buildCharPinyin();
         return charPinyin.get(codePoint);
     }
@@ -635,7 +637,7 @@ public class Dictionary {
      * 有没有编码完全一样的词条。
      * 拼音「逐字选择」靠它判断：youhuashi 一个整词都没有，就该切成 you/hua/shi 一个个选。
      */
-    public boolean hasExactCode(String code) {
+    public synchronized boolean hasExactCode(String code) {
         if (code == null || code.isEmpty()) return false;
         List<Entry> bucket = pinyinBuckets.get(code.charAt(0));
         if (bucket == null) return false;
@@ -646,7 +648,7 @@ public class Dictionary {
     }
 
     /** 这个音节能出哪些单字（按权重），给「逐字选择」铺候选。 */
-    public List<Entry> singleChars(String code) {
+    public synchronized List<Entry> singleChars(String code) {
         return singleChars(code, null);
     }
 
@@ -654,7 +656,7 @@ public class Dictionary {
      * 带用户习惯的单字候选：常打的字排前面。
      * 逐字组词时这一步最关键——「shi」里「是」永远该在第一位，哪怕词库权重并列。
      */
-    public List<Entry> singleChars(String code, Freq freq) {
+    public synchronized List<Entry> singleChars(String code, Freq freq) {
         List<Entry> out = new ArrayList<>();
         if (code == null || code.isEmpty()) return out;
         List<Entry> bucket = pinyinBuckets.get(code.charAt(0));
@@ -669,7 +671,7 @@ public class Dictionary {
         return collect(hits, 300);
     }
 
-    private void buildCharPinyin() {
+    private synchronized void buildCharPinyin() {
         Map<Integer, Entry> best = new HashMap<>();
         for (Entry e : pinyin) {
             if (e.word.codePointCount(0, e.word.length()) != 1) continue;
@@ -710,7 +712,7 @@ public class Dictionary {
     }
 
     /** '?' 是任意笔画通配符；等长精确码优先，再按权重降序，最多 24 个候选。 */
-    public List<Entry> lookup(String mode, String input) {
+    public synchronized List<Entry> lookup(String mode, String input) {
         return lookup(mode, input, (Freq) null);
     }
 
@@ -718,7 +720,7 @@ public class Dictionary {
      * freq 是用户打字习惯：常打的、新近打的词自动前置。
      * 兼容老调用：直接传 Map&lt;String,Integer&gt; 也认（没有时间信息，按「刚打过」算）。
      */
-    public List<Entry> lookup(String mode, String input, Freq freq) {
+    public synchronized List<Entry> lookup(String mode, String input, Freq freq) {
         if (input == null || input.isEmpty()) return new ArrayList<>();
         if ("pinyin9".equals(mode)) return lookupT9(input, freq);
         if ("english9".equals(mode)) return lookupEnglishT9(input, freq);
