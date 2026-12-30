@@ -1482,7 +1482,7 @@ public class Dictionary {
     // ---------------- 联想 ----------------
 
     /** 上屏后的联想词：找以 word 开头的更长词条，返回剩余部分，按分数排序。 */
-    public List<String> associate(String word) {
+    public synchronized List<String> associate(String word) {
         return associate(word, (Freq) null);
     }
 
@@ -1490,7 +1490,7 @@ public class Dictionary {
      * 带用户习惯的联想：常点、新近点的联想词排前面（整词 = word + 剩余部分）。
      * 笔画输入逐字打完一个字也会走这里，所以「高」后面能接「跟鞋」。
      */
-    public List<String> associate(String word, Freq freq) {
+    public synchronized List<String> associate(String word, Freq freq) {
         List<String> result = new ArrayList<>();
         if (word == null || word.isEmpty()) return result;
         List<Entry> bucket = wordBuckets.get(word.charAt(0));
