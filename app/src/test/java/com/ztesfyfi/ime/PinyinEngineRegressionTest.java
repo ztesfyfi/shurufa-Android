@@ -147,6 +147,7 @@ public class PinyinEngineRegressionTest {
     @Test public void extensionCharactersUseDictionaryWeightForRareClassification() {
         assertTrue(new Dictionary.Entry("qiu", "㐀", 1, "q", 0).rare);
         assertFalse(new Dictionary.Entry("qiu", "㐀", 500, "q", 0).rare);
+        assertTrue(new Dictionary.Entry("yi", "𬻿", 8000, "y", 0).rare);
         assertFalse(new Dictionary.Entry("ni", "你", 1, "n", 0).rare);
     }
 
