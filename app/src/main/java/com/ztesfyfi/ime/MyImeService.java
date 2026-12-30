@@ -176,14 +176,18 @@ public class MyImeService extends InputMethodService {
                 return thread;
             });
     private final AtomicLong candidateRequestId = new AtomicLong();
+    private void refreshUserWordsAfterPreferenceChange() {
+        loadUserWords();
+        if (candidateRow != null) updateCandidates();
+    }
+
     private final SharedPreferences.OnSharedPreferenceChangeListener userWordsPrefListener =
             (sharedPreferences, key) -> {
                 if (!USER_WORDS_KEY.equals(key)) return;
                 uiHandler.post(() -> {
                     // 设置页与输入法服务处于同一进程；prefs 变化后同步替换内存词库，
                     // 避免「设置已清空、当前 IME 仍继续给出旧自造词」。
-                    loadUserWords();
-                    if (candidateRow != null) updateCandidates();
+                    refreshUserWordsAfterPreferenceChange();
                 });
             };
     /** 自动学习：连续上屏内容的出现次数。 */
