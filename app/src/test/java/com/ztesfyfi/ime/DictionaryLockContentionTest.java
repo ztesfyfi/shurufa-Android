@@ -22,6 +22,7 @@ public class DictionaryLockContentionTest {
 
         CountDownLatch frequencyCallbackEntered = new CountDownLatch(1);
         CountDownLatch releaseFrequencyCallback = new CountDownLatch(1);
+        CountDownLatch writerStarted = new CountDownLatch(1);
         CountDownLatch writerFinished = new CountDownLatch(1);
         AtomicBoolean lookupFinished = new AtomicBoolean(false);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -52,11 +53,13 @@ public class DictionaryLockContentionTest {
                     frequencyCallbackEntered.await(2, TimeUnit.SECONDS));
 
             pool.submit(() -> {
+                writerStarted.countDown();
                 dictionary.addWord("并发新词", "bing fa xin ci", 8000);
                 writerFinished.countDown();
             });
 
             // addWord is synchronized on the same Dictionary instance.
+            assertTrue("writer did not start", writerStarted.await(2, TimeUnit.SECONDS));
             assertFalse("writer unexpectedly bypassed the lookup monitor",
                     writerFinished.await(150, TimeUnit.MILLISECONDS));
 
