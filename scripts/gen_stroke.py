@@ -5,7 +5,7 @@ from pathlib import Path
 from collections import Counter
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "stroke_source.dict.yaml"
+SOURCE = ROOT / "scripts" / "stroke_source.dict.yaml"
 PINYIN = ROOT / "app/src/main/assets/pinyin_words.tsv"
 OUTPUT = ROOT / "app/src/main/assets/stroke_words.tsv"
 
