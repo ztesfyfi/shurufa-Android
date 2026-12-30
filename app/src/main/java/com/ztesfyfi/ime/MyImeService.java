@@ -3586,6 +3586,7 @@ public class MyImeService extends InputMethodService {
         if ("wubi".equals(mode) && composing.length() >= 4) return;
         if ("pinyin9".equals(mode) && composing.length() >= 16) return;
         if ("english9".equals(mode) && composing.length() >= 24) return;
+        associationRequestId.incrementAndGet();
         associating = false;
         assocBase = "";
         assocSteps = 0;
@@ -3615,6 +3616,7 @@ public class MyImeService extends InputMethodService {
     private void backspace() {
         InputConnection ic = getCurrentInputConnection();
         if (associating) {
+            associationRequestId.incrementAndGet();
             associating = false;
             assocBase = "";
             assocSteps = 0;
@@ -4044,18 +4046,7 @@ public class MyImeService extends InputMethodService {
         final Dictionary dictionarySnapshot = dict;
         final UModeDictionary userDictionarySnapshot = uDict;
         // 词频模型从主线程 HashMap 复制成只读快照，后台查询不直接访问可变 UI 状态。
-        final java.util.HashMap<String, Integer> freqSnapshot = new java.util.HashMap<>(userFreq);
-        final java.util.HashMap<String, Long> timeSnapshot = new java.util.HashMap<>(freqTime);
-        final Dictionary.Freq queryFreq = new Dictionary.Freq() {
-            @Override public int count(String word) {
-                Integer value = freqSnapshot.get(word);
-                return value == null ? 0 : value;
-            }
-            @Override public long lastUsed(String word) {
-                Long value = timeSnapshot.get(word);
-                return value == null ? 0L : value;
-            }
-        };
+        final Dictionary.Freq queryFreq = snapshotFreqModel();
         final boolean needSingles = firstCut > 0 && firstCut < code.length();
         if (dictionarySnapshot == null || (!useUserDictionary && !dictReady)) {
             showDictionaryStatus();
