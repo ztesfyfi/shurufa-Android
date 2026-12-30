@@ -5,16 +5,30 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "scripts/**"
+      - "tests/**"
+      - "cloudflare-sync/**"
+      - "docs/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
       - "*.gradle.kts"
       - "gradle.properties"
-      - ".github/workflows/android-ci.yml"
+      - ".gitignore"
+      - ".github/workflows/**"
   push:
     branches: [main]
     paths:
       - "app/**"
+      - "scripts/**"
+      - "tests/**"
+      - "cloudflare-sync/**"
+      - "docs/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
       - "*.gradle.kts"
       - "gradle.properties"
-      - ".github/workflows/android-ci.yml"
+      - ".gitignore"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
@@ -29,6 +43,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run dictionary generator tests
+        run: python -m unittest discover -s tests -v
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Cloudflare Worker tests
+        run: node --test cloudflare-sync/worker/index.test.js
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -46,5 +72,7 @@ jobs:
           gradle-version: "8.9"
       - name: Run JVM unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Run Android lint
+        run: gradle --no-daemon :app:lintDebug
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
