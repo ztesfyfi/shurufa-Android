@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -38,6 +39,8 @@ final class SyncClient {
     private static final String KEY_URL = "cf_url";
     private static final String KEY_TOKEN = "cf_token";
     private static final String KEY_FREQ = "user_freq";
+    private static final String KEY_FREQ_TIME = "user_freq_time";
+    private static final String KEY_DOWNRANK = "downranked_words";
     private static final String KEY_PHRASES = "phrases";
     private static final String KEY_WORDS = "user_words";
     private static final String KEY_LAST_AT = "cf_last_at";
@@ -184,6 +187,27 @@ final class SyncClient {
             } catch (JSONException ignored) {
             }
         }
+        String timesRaw = sp.getString(KEY_FREQ_TIME, "");
+        if (!timesRaw.isEmpty()) {
+            try {
+                JSONObject times = new JSONObject(timesRaw);
+                Iterator<String> keys = times.keys();
+                while (keys.hasNext()) {
+                    String word = keys.next();
+                    p.freqTimes.put(word, times.optLong(word, 0L));
+                }
+            } catch (JSONException ignored) { }
+        }
+        String downrankRaw = sp.getString(KEY_DOWNRANK, "");
+        if (!downrankRaw.isEmpty()) {
+            try {
+                JSONArray values = new JSONArray(downrankRaw);
+                for (int i = 0; i < values.length(); i++) {
+                    String word = values.optString(i, "");
+                    if (!word.isEmpty()) p.downrankedWords.add(word);
+                }
+            } catch (JSONException ignored) { }
+        }
         for (String line : sp.getString(KEY_PHRASES, "").split("\n")) {
             String s = trim(line);
             if (!s.isEmpty() && !p.phrases.contains(s)) p.phrases.add(s);
@@ -205,6 +229,13 @@ final class SyncClient {
             } catch (JSONException ignored) {
             }
         }
+        JSONObject times = new JSONObject();
+        for (Map.Entry<String, Long> e : p.freqTimes.entrySet()) {
+            try { times.put(e.getKey(), e.getValue()); }
+            catch (JSONException ignored) { }
+        }
+        JSONArray downranked = new JSONArray();
+        for (String word : p.downrankedWords) downranked.put(word);
         StringBuilder phrases = new StringBuilder();
         for (String s : p.phrases) {
             if (phrases.length() > 0) phrases.append('\n');
@@ -219,6 +250,8 @@ final class SyncClient {
         String words = UserDictionary.serialize(wordEntries);
         sp.edit()
                 .putString(KEY_FREQ, freq.toString())
+                .putString(KEY_FREQ_TIME, times.toString())
+                .putString(KEY_DOWNRANK, downranked.toString())
                 .putString(KEY_PHRASES, phrases.toString())
                 .putString(KEY_WORDS, words)
                 .apply();
