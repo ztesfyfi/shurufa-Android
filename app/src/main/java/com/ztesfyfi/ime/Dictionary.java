@@ -1135,7 +1135,7 @@ public class Dictionary {
             if (!e.code.startsWith(digits)) continue;
             int level = e.code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
+            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
         }
         return collect(hits, MAX_LOOKUP_CANDIDATES);
     }
@@ -1151,7 +1151,7 @@ public class Dictionary {
             if (!e.code.startsWith(input)) continue;
             int level = e.code.length() == input.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
+            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
         }
         return collect(hits, 30);
     }
@@ -1199,7 +1199,7 @@ public class Dictionary {
                 if (m == 0) continue;
                 level = m == 2 ? SCORE_MIXED_EXACT : SCORE_MIXED_PART;
             }
-            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
+            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
         }
 
         List<Entry> out = collect(hits, MAX_LOOKUP_CANDIDATES);
@@ -1321,7 +1321,7 @@ public class Dictionary {
             if (e.code.startsWith(fz) || fuzzy(e.code).startsWith(fz)
                     || (input.length() >= 2 && e.abbr.startsWith(input))) {
                 int level = SCORE_MIXED_PART;
-                hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
+                hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
             }
         }
         return collect(hits, 300);
@@ -1334,7 +1334,7 @@ public class Dictionary {
         for (Entry e : bucket) {
             if (Math.abs(e.code.length() - input.length()) > 1) continue;
             if (editDistance(e.code, input) <= 1) {
-                hits.add(new Hit(e, SCORE_MIXED_PART, userWordTexts.contains(e.word), score(e, SCORE_MIXED_PART, freq, now)));
+                hits.add(new Hit(e, SCORE_MIXED_PART, priorityUserWord(e, freq), score(e, SCORE_MIXED_PART, freq, now)));
             }
             // 最多暂存 1000 个近似命中，避免模糊输入扩大内存占用。
             if (hits.size() >= MAX_LOOKUP_CANDIDATES) break;
@@ -1380,7 +1380,7 @@ public class Dictionary {
             if (!matches(e.code, input, wildcard)) continue;
             int level = e.code.length() == input.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
+            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
         }
         return collect(hits, MAX_LOOKUP_CANDIDATES);
     }
@@ -1415,7 +1415,7 @@ public class Dictionary {
             Entry e = pinyin.get(i);
             int level = code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, level, userWordTexts.contains(e.word), score(e, level, freq, now)));
+            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
         }
         return collect(hits, MAX_LOOKUP_CANDIDATES);
     }
@@ -1460,7 +1460,7 @@ public class Dictionary {
             String w = e.word;
             if (w.length() > word.length() && w.length() <= word.length() + 6
                     && w.startsWith(word)) {
-                hits.add(new Hit(e, SCORE_PREFIX_FULL, userWordTexts.contains(e.word), score(e, SCORE_PREFIX_FULL, freq, now)));
+                hits.add(new Hit(e, SCORE_PREFIX_FULL, priorityUserWord(e, freq), score(e, SCORE_PREFIX_FULL, freq, now)));
             }
         }
         hits.sort(BY_SCORE);
