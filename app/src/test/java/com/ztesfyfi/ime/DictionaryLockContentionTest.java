@@ -6,7 +6,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.*;
 
@@ -24,7 +23,7 @@ public class DictionaryLockContentionTest {
         CountDownLatch releaseFrequencyCallback = new CountDownLatch(1);
         CountDownLatch writerStarted = new CountDownLatch(1);
         CountDownLatch writerFinished = new CountDownLatch(1);
-        AtomicBoolean lookupFinished = new AtomicBoolean(false);
+        CountDownLatch lookupFinished = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
 
         try {
@@ -46,7 +45,7 @@ public class DictionaryLockContentionTest {
                         return 0;
                     }
                 });
-                lookupFinished.set(true);
+                lookupFinished.countDown();
             });
 
             assertTrue("lookup did not reach Freq callback",
@@ -66,7 +65,8 @@ public class DictionaryLockContentionTest {
             releaseFrequencyCallback.countDown();
             assertTrue("writer remained blocked after lookup returned",
                     writerFinished.await(2, TimeUnit.SECONDS));
-            assertTrue(lookupFinished.get());
+            assertTrue("lookup did not finish after releasing callback",
+                    lookupFinished.await(2, TimeUnit.SECONDS));
         } finally {
             releaseFrequencyCallback.countDown();
             pool.shutdownNow();
