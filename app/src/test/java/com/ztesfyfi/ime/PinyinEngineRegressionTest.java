@@ -179,6 +179,47 @@ public class PinyinEngineRegressionTest {
         assertEquals("9684", Dictionary.toT9("youi"));
     }
 
+    @Test public void clearingRuntimeUserWordsRemovesOldCandidatesImmediately() {
+        Dictionary dictionary = Dictionary.empty(null);
+        UserDictionary.Entry oldWord = new UserDictionary.Entry("ce shi", "测试词", 8000);
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.emptyList(), java.util.Collections.singletonList(oldWord));
+
+        assertTrue(dictionary.lookup("pinyin", "ceshi").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+
+        // Mirrors loadUserWords when the persisted user_words value becomes empty.
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.singletonList(oldWord),
+                java.util.Collections.emptyList());
+
+        assertFalse(dictionary.lookup("pinyin", "ceshi").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+        assertFalse(dictionary.hasWord("测试词"));
+    }
+
+    @Test public void replacingRuntimeUserWordsLeavesOnlyTheNewSnapshot() {
+        Dictionary dictionary = Dictionary.empty(null);
+        UserDictionary.Entry oldWord = new UserDictionary.Entry("ce shi", "测试词", 8000);
+        UserDictionary.Entry newWord = new UserDictionary.Entry("xin ci", "新词", 8000);
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.emptyList(), java.util.Collections.singletonList(oldWord));
+
+        UserDictionary.replaceRuntimeEntries(dictionary,
+                java.util.Collections.singletonList(oldWord), java.util.Collections.singletonList(newWord));
+
+        assertFalse(dictionary.lookup("pinyin", "ceshi").stream()
+                .anyMatch(entry -> "测试词".equals(entry.word)));
+        assertTrue(dictionary.lookup("pinyin", "xinci").stream()
+                .anyMatch(entry -> "新词".equals(entry.word)));
+    }
+
+    @Test public void runtimeUserWordReplacementIsSafeBeforeDictionaryLoads() {
+        UserDictionary.Entry word = new UserDictionary.Entry("ce shi", "测试词", 8000);
+        UserDictionary.replaceRuntimeEntries(null,
+                java.util.Collections.emptyList(), java.util.Collections.singletonList(word));
+    }
+
     @Test public void addingAndRemovingUserWordsKeepsWarmT9IndexAligned() {
         Dictionary dictionary = Dictionary.empty(null);
         dictionary.addWord("测试词", "ce shi ci", 8000);
