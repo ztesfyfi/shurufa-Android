@@ -11,12 +11,15 @@
 - 重新归到 10 个中文分类，爱心单独成一类
 - 最后一类「颜文字」是手写清单，不来自 Unicode
 """
+import hashlib
 import os
 import sys
 from collections import OrderedDict
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_OUT = os.path.join(HERE, "app", "src", "main", "assets", "emoji.tsv")
+SOURCE_VERSION = "17.0"
+SOURCE_SHA256 = "1d8a944f88d7952f7ef7c5167fef3c67995bcae24543949710231b03a201acda"
 
 GROUPS = OrderedDict([
     ("Smileys & Emotion", "表情"),
@@ -87,6 +90,26 @@ def main():
     if not src or not os.path.isfile(src):
         raise SystemExit("用法: python gen_emoji.py path/to/emoji-test.txt")
     out = sys.argv[2] if len(sys.argv) > 2 else DEFAULT_OUT
+    digest = hashlib.sha256()
+    with open(src, "rb") as source_file:
+        for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    actual_sha256 = digest.hexdigest()
+    if actual_sha256 != SOURCE_SHA256:
+        raise SystemExit(
+            "Emoji source SHA-256 mismatch: expected %s, got %s"
+            % (SOURCE_SHA256, actual_sha256)
+        )
+    with open(src, encoding="utf-8") as source_file:
+        version_line = next(
+            (line.strip() for line in source_file if line.startswith("# Version:")),
+            None,
+        )
+    if version_line != "# Version: " + SOURCE_VERSION:
+        raise SystemExit(
+            "Expected Unicode Emoji %s source, got %r"
+            % (SOURCE_VERSION, version_line)
+        )
     cats = parse(src)
     lines = []
     total = 0
