@@ -541,11 +541,12 @@ public class Dictionary {
      */
     public synchronized void addWord(String word, String codeWithSpaces, int weight) {
         if (word == null || word.isEmpty() || codeWithSpaces == null) return;
-        // 同一条词重复加（云同步后重新灌自造词会走到这里）直接跳过，否则桶里全是重复项
-        if (!addedKeys.add(word + '\u0000' + codeWithSpaces)) return;
+        // 以「词 + 规范化编码」作为唯一键；同词多音不能互相冒充用户词。
         Entry e = parse(codeWithSpaces, word, weight, true);
         if (e == null) return;
-        userWordTexts.add(word);
+        String userKey = word + '\u0000' + e.code;
+        if (!addedKeys.add(userKey)) return;
+        userWordTexts.add(userKey);
         pinyin.add(e);
         putInto(pinyinBuckets, e.code.charAt(0), e);
         putInto(wordBuckets, word.charAt(0), e);
@@ -559,7 +560,7 @@ public class Dictionary {
     /** 删除本次运行期加入的用户词，不触碰系统词库中的同名词条。 */
     public synchronized void removeWord(String word, String codeWithSpaces) {
         if (word == null || word.isEmpty() || codeWithSpaces == null) return;
-        String key = word + '\u0000' + codeWithSpaces;
+        String key = word + '\u0000' + codeWithSpaces.replace(" ", "");
         if (!addedKeys.remove(key)) return;
 
         String code = codeWithSpaces.replace(" ", "");
@@ -575,7 +576,7 @@ public class Dictionary {
         if (index < 0) return;
 
         Entry removed = pinyin.remove(index);
-        userWordTexts.remove(word);
+        userWordTexts.remove(word + '\u0000' + removed.code);
         List<Entry> codeBucket = pinyinBuckets.get(removed.code.charAt(0));
         if (codeBucket != null) {
             codeBucket.remove(removed);
@@ -1246,7 +1247,7 @@ public class Dictionary {
     }
 
     private boolean priorityUserWord(Entry entry, Freq freq) {
-        return shouldPrioritizeUserWord(userWordTexts.contains(entry.word),
+        return shouldPrioritizeUserWord(userWordTexts.contains(entry.word + '\u0000' + entry.code),
                 freq == null ? 0 : freq.penalty(entry.word));
     }
 
