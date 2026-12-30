@@ -38,6 +38,10 @@ final class SyncPayload {
 
     /** 词 → 打过的次数。 */
     final Map<String, Integer> freq = new LinkedHashMap<>();
+    /** 词频最后使用时间（毫秒），用于跨设备保持衰减排序。 */
+    final Map<String, Long> freqTimes = new LinkedHashMap<>();
+    /** 用户手动降权的词；跨设备取并集。 */
+    final Set<String> downrankedWords = new LinkedHashSet<>();
     /** 常用语，按使用顺序。 */
     final List<String> phrases = new ArrayList<>();
     /** 自造词：词 → 带音节空格的拼音；weight 单独存储以兼容旧两列格式。 */
@@ -47,7 +51,8 @@ final class SyncPayload {
     long time;
 
     boolean isEmpty() {
-        return freq.isEmpty() && phrases.isEmpty() && words.isEmpty();
+        return freq.isEmpty() && freqTimes.isEmpty() && downrankedWords.isEmpty()
+                && phrases.isEmpty() && words.isEmpty();
     }
 
     // ---------------- 解析 ----------------
@@ -79,6 +84,16 @@ final class SyncPayload {
                         p.freq.put(w, (int) Math.min(99, parseLong(line.substring(t + 1))));
                         break;
                     }
+                    case "FREQ_TIME": {
+                        int t = line.lastIndexOf('\\t');
+                        if (t <= 0) break;
+                        String word = line.substring(0, t);
+                        if (!word.isEmpty()) p.freqTimes.put(word, parseLong(line.substring(t + 1)));
+                        break;
+                    }
+                    case "DOWNRANK":
+                        if (!line.isEmpty()) p.downrankedWords.add(line);
+                        break;
                     case "PHRASES":
                         p.phrases.add(line);
                         break;
@@ -130,6 +145,20 @@ final class SyncPayload {
                 sb.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
             }
         }
+        if (!freqTimes.isEmpty()) {
+            sb.append("[FREQ_TIME]\\n");
+            List<Map.Entry<String, Long>> times = new ArrayList<>(freqTimes.entrySet());
+            times.sort(Map.Entry.comparingByKey());
+            for (Map.Entry<String, Long> e : times) {
+                sb.append(e.getKey()).append('\\t').append(e.getValue()).append('\\n');
+            }
+        }
+        if (!downrankedWords.isEmpty()) {
+            sb.append("[DOWNRANK]\\n");
+            List<String> downranked = new ArrayList<>(downrankedWords);
+            Collections.sort(downranked);
+            for (String word : downranked) sb.append(word).append('\\n');
+        }
         if (!phrases.isEmpty()) {
             sb.append("[PHRASES]\n");
             for (String s : phrases) sb.append(s).append('\n');
@@ -170,6 +199,14 @@ final class SyncPayload {
             Integer old = out.freq.get(e.getKey());
             if (old == null || e.getValue() > old) out.freq.put(e.getKey(), e.getValue());
         }
+        // 最后使用时间取较新值，保留衰减排序所需信息。
+        out.freqTimes.putAll(local.freqTimes);
+        for (Map.Entry<String, Long> e : remote.freqTimes.entrySet()) {
+            Long old = out.freqTimes.get(e.getKey());
+            if (old == null || e.getValue() > old) out.freqTimes.put(e.getKey(), e.getValue());
+        }
+        out.downrankedWords.addAll(local.downrankedWords);
+        out.downrankedWords.addAll(remote.downrankedWords);
         // 常用语并集，本地顺序优先
         for (String s : local.phrases) {
             if (!out.phrases.contains(s)) out.phrases.add(s);
