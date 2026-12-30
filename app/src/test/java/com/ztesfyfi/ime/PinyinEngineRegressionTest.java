@@ -90,7 +90,7 @@ public class PinyinEngineRegressionTest {
         assertEquals("suan", Dictionary.fuzzy("suang"));
         assertEquals("jian", Dictionary.fuzzy("jiang"));
         assertEquals("zuan", Dictionary.fuzzy("zhuang"));
-        assertEquals("zuan", Dictionary.fuzzy("zhu ang".replace(" ", "")));
+        assertEquals("cuan", Dictionary.fuzzy("chuang"));
         assertEquals("suan", Dictionary.fuzzy("shuang"));
     }
 
