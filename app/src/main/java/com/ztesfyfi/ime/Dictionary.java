@@ -306,7 +306,7 @@ public class Dictionary {
         return out;
     }
 
-    public List<String> t9Combos(String digits) {
+    public synchronized List<String> t9Combos(String digits) {
         ensureT9();
         List<String> out = new ArrayList<>();
         if (digits == null || digits.isEmpty() || t9Syllables == null) return out;
