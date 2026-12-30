@@ -106,20 +106,20 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s tests -v
-          python3 gen_pinyin.py --dict-dir build/rime-ice
+          python3 scripts/gen_pinyin.py --dict-dir build/rime-ice
           mkdir -p build/rime-wubi
           wubi_ref="3c3ae84262477f41dadb20aff6bc2b39fa3b38de"
           curl --fail --location --retry 3 \
             "https://raw.githubusercontent.com/rime/rime-wubi/$wubi_ref/wubi86.dict.yaml" \
             -o build/rime-wubi/wubi86.dict.yaml
           test "$(wc -c < build/rime-wubi/wubi86.dict.yaml)" -gt 1000000
-          python3 gen_wubi.py build/rime-wubi/wubi86.dict.yaml
-          python3 gen_stroke.py
+          python3 scripts/gen_wubi.py build/rime-wubi/wubi86.dict.yaml
+          python3 scripts/gen_stroke.py
           curl --fail --location --retry 3 \
             "https://raw.githubusercontent.com/mandel59/babelstone-ids/6d0989b007bdfa566a864419448b125799ef5f9f/IDS.TXT" \
             -o build/IDS.TXT
           test "$(wc -c < build/IDS.TXT)" -gt 2000000
-          python3 gen_u_mode.py build/IDS.TXT
+          python3 scripts/gen_u_mode.py build/IDS.TXT
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
