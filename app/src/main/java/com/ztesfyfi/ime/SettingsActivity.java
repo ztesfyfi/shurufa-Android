@@ -251,7 +251,29 @@ public class SettingsActivity extends Activity {
         userWordStatus = text("自造词  " + wordCount + " 条", 14, TEXT, false);
         userWordStatus.setPadding(0, dp(10), 0, dp(10));
         dataCard.addView(userWordStatus);
-        clearUserWordsButton = addButton(dataCard, "清空自造词", v ->
+        LinearLayout transferRow = new LinearLayout(this);
+        transferRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button importButton = addButton(transferRow, "导入 TXT / TSV", v -> pickUserDictionaryFile());
+        Button exportButton = addButton(transferRow, "导出 TSV", v -> createUserDictionaryExport());
+        LinearLayout.LayoutParams transferLp = (LinearLayout.LayoutParams) importButton.getLayoutParams();
+        transferLp.width = 0;
+        transferLp.weight = 1;
+        transferLp.rightMargin = dp(6);
+        importButton.setLayoutParams(transferLp);
+        LinearLayout.LayoutParams exportLp = (LinearLayout.LayoutParams) exportButton.getLayoutParams();
+        exportLp.width = 0;
+        exportLp.weight = 1;
+        exportLp.leftMargin = dp(6);
+        exportButton.setLayoutParams(exportLp);
+        dataCard.addView(transferRow);
+        addButton(dataCard, "手动添加单字 / 词（拼音）", v -> showManualUserWordDialog());
+        addButton(dataCard, "查看 / 删除自造词", v -> showUserWordManager());
+        addButton(dataCard, "反馈打不出的字（仅本机收集）", v -> showMissingCharacterDialog());
+        addButton(dataCard, "导出缺失字列表（TXT）", v -> createMissingCharactersExport());
+
+        LinearLayout dangerCard = card(dataPage, "危险操作");
+        dangerCard.addView(text("清空操作仅影响本机数据，且不能自动撤销云端内容。", 12, MUTED, false));
+        clearUserWordsButton = addButton(dangerCard, "清空自造词", v ->
                 new AlertDialog.Builder(this)
                         .setTitle("清空本机自造词？")
                         .setMessage("仅清除这台设备上的自造词，不会同步撤销云端或其他设备已有内容。此操作无法恢复，请先导出备份。")
@@ -264,12 +286,6 @@ public class SettingsActivity extends Activity {
                             Toast.makeText(this, "本机自造词已清空", Toast.LENGTH_SHORT).show();
                         }).show());
         clearUserWordsButton.setEnabled(wordCount > 0);
-        addButton(dataCard, "导入词库（TXT / TSV / Rime YAML）", v -> pickUserDictionaryFile());
-        addButton(dataCard, "手动添加单字 / 词（拼音）", v -> showManualUserWordDialog());
-        addButton(dataCard, "查看 / 删除自造词", v -> showUserWordManager());
-        addButton(dataCard, "反馈打不出的字（仅本机收集）", v -> showMissingCharacterDialog());
-        addButton(dataCard, "导出缺失字列表", v -> createMissingCharactersExport());
-        addButton(dataCard, "导出用户词库（TSV，含拼音和权重）", v -> createUserDictionaryExport());
 
         // 外观
         LinearLayout appearanceCard = card(appearancePage, "外观");
