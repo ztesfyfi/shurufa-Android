@@ -55,8 +55,16 @@ public class SettingsActivity extends Activity {
     private static final String MISSING_CHARS_KEY = "missing_char_feedback";
     private static final int MAX_IMPORT_BYTES = 8 * 1024 * 1024;
     private static final int ACCENT = Color.rgb(45, 105, 220);
-    private static final int TEXT = Color.rgb(32, 35, 40);
-    private static final int MUTED = Color.rgb(112, 118, 128);
+    private int TEXT = Color.rgb(32, 35, 40);
+    private int MUTED = Color.rgb(112, 118, 128);
+    private int PAGE_BG = Color.rgb(246, 247, 249);
+    private int CARD_BG = Color.WHITE;
+    private int FIELD_BG = Color.rgb(248, 249, 251);
+    private int BORDER = Color.rgb(226, 229, 234);
+    private int activePage = -1;
+    private ScrollView settingsScroll;
+    private final int[] pageScrollPositions = new int[4];
+    private boolean appliedDarkMode;
     private SharedPreferences prefs;
     private TextView imeStatus;
     private TextView imeSummary;
@@ -74,21 +82,44 @@ public class SettingsActivity extends Activity {
     }
 
     @Override
+    private boolean isDarkModeEnabled() {
+        boolean follow = getSharedPreferences("myime", MODE_PRIVATE)
+                .getBoolean("follow_system_dark", true);
+        return follow && (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void applyPalette(boolean dark) {
+        appliedDarkMode = dark;
+        TEXT = dark ? Color.rgb(238, 240, 244) : Color.rgb(32, 35, 40);
+        MUTED = dark ? Color.rgb(165, 172, 184) : Color.rgb(112, 118, 128);
+        PAGE_BG = dark ? Color.rgb(18, 20, 24) : Color.rgb(246, 247, 249);
+        CARD_BG = dark ? Color.rgb(30, 33, 39) : Color.WHITE;
+        FIELD_BG = dark ? Color.rgb(39, 43, 51) : Color.rgb(248, 249, 251);
+        BORDER = dark ? Color.rgb(65, 71, 82) : Color.rgb(226, 229, 234);
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
+        applyPalette(isDarkModeEnabled());
+        setTheme(appliedDarkMode ? android.R.style.Theme_Material_NoActionBar
+                : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
         prefs = getSharedPreferences("myime", MODE_PRIVATE);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(246, 247, 249));
+        root.setBackgroundColor(PAGE_BG);
         imeSummary = text("● 检查输入法状态…", 14, MUTED, true);
         imeSummary.setPadding(dp(16), dp(12), dp(16), dp(12));
         root.addView(imeSummary, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
 
         ScrollView scroll = new ScrollView(this);
+        settingsScroll = scroll;
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(Color.rgb(246, 247, 249));
+        scroll.setBackgroundColor(PAGE_BG);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -103,7 +134,7 @@ public class SettingsActivity extends Activity {
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setBackgroundColor(Color.WHITE);
+        tabs.setBackgroundColor(CARD_BG);
         tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
         page.addView(tabs, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
@@ -423,7 +454,9 @@ public class SettingsActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
-        selectSettingsPage(0);
+        selectSettingsPage(getIntent() == null ? 0
+                : Math.max(0, Math.min(3, getIntent().getIntExtra("settings_section",
+                        getIntent().getBooleanExtra("import_skin", false) ? 2 : 0))));
         SyncScheduler.apply(this);
         refreshImeStatus();
         refreshSkinStatus();
@@ -438,6 +471,10 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (isDarkModeEnabled() != appliedDarkMode) {
+            recreate();
+            return;
+        }
         refreshImeStatus();
         refreshSkinStatus();
         if (syncStatus != null) syncStatus.setText(SyncClient.lastSyncText(prefs));
@@ -445,15 +482,25 @@ public class SettingsActivity extends Activity {
     }
 
     private void selectSettingsPage(int selected) {
+        selected = Math.max(0, Math.min(settingsPageViews.size() - 1, selected));
+        if (activePage >= 0 && settingsScroll != null) {
+            pageScrollPositions[activePage] = settingsScroll.getScrollY();
+        }
+        activePage = selected;
         for (int i = 0; i < settingsPageViews.size(); i++) {
             boolean active = i == selected;
             settingsPageViews.get(i).setVisibility(active ? View.VISIBLE : View.GONE);
             TextView tab = settingsTabViews.get(i);
-            tab.setTextColor(active ? ACCENT : MUTED);
+            tab.setTextColor(active ? (appliedDarkMode ? Color.rgb(133, 177, 255) : ACCENT) : MUTED);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(active ? Color.rgb(235, 242, 255) : Color.TRANSPARENT);
+            bg.setColor(active ? (appliedDarkMode ? Color.rgb(42, 59, 83)
+                    : Color.rgb(235, 242, 255)) : Color.TRANSPARENT);
             bg.setCornerRadius(dp(10));
             tab.setBackground(bg);
+        }
+        if (settingsScroll != null) {
+            final int target = pageScrollPositions[selected];
+            settingsScroll.post(() -> settingsScroll.scrollTo(0, target));
         }
     }
 
@@ -462,7 +509,7 @@ public class SettingsActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.WHITE);
+        bg.setColor(CARD_BG);
         bg.setCornerRadius(dp(14));
         card.setBackground(bg);
         if (BuildVersion.sdk() >= 21) card.setElevation(dp(1));
@@ -508,9 +555,9 @@ public class SettingsActivity extends Activity {
                 ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
                 : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(248, 249, 251));
+        bg.setColor(FIELD_BG);
         bg.setCornerRadius(dp(9));
-        bg.setStroke(dp(1), Color.rgb(226, 229, 234));
+        bg.setStroke(dp(1), BORDER);
         e.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -793,36 +840,63 @@ public class SettingsActivity extends Activity {
     private void showUserWordManager() {
         LinkedHashMap<String, UserDictionary.Entry> entries =
                 UserDictionary.parse(prefs.getString("user_words", ""), null);
-        if (entries.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("自造词管理")
-                    .setMessage("目前没有自造词。可通过逐字输入自动学习，或手动添加词条。")
-                    .setPositiveButton("知道了", null).show();
-            return;
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(8), dp(16), 0);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("搜索自造词或拼音");
+        content.addView(search);
+        ListView list = new ListView(this);
+        java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+        for (UserDictionary.Entry entry : entries.values()) {
+            labels.add(entry.word + "   ·   " + entry.pinyin);
         }
-        String[] words = entries.keySet().toArray(new String[0]);
-        String[] labels = new String[words.length];
-        for (int i = 0; i < words.length; i++) {
-            UserDictionary.Entry entry = entries.get(words[i]);
-            labels[i] = words[i] + "   ·   " + entry.pinyin;
-        }
-        new AlertDialog.Builder(this).setTitle("自造词（" + words.length + "）")
-                .setItems(labels, (dialog, which) -> {
-                    String selected = words[which];
-                    new AlertDialog.Builder(this).setTitle("删除自造词")
-                            .setMessage("确定删除「" + selected + "」？")
-                            .setNegativeButton("取消", null)
-                            .setPositiveButton("删除", (confirm, choice) -> {
-                                LinkedHashMap<String, UserDictionary.Entry> latest =
-                                        UserDictionary.parse(prefs.getString("user_words", ""), null);
-                                latest.remove(selected);
-                                prefs.edit().putString("user_words",
-                                        UserDictionary.serialize(latest.values())).apply();
-                                SyncClient.reloadNeeded = true;
-                                userWordStatus.setText("自造词  " + latest.size() + " 条");
-                                clearUserWordsButton.setEnabled(!latest.isEmpty());
-                                Toast.makeText(this, "已删除：" + selected, Toast.LENGTH_SHORT).show();
-                            }).show();
-                }).setPositiveButton("关闭", null).show();
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_list_item_1, labels);
+        list.setAdapter(adapter);
+        content.addView(list, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(340)));
+        TextView empty = text(entries.isEmpty()
+                ? "目前没有自造词，可通过逐字输入自动学习或手动添加词条。"
+                : "点选词条可单独删除。", 12, MUTED, false);
+        empty.setPadding(dp(4), dp(6), dp(4), dp(6));
+        content.addView(empty);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                adapter.getFilter().filter(s);
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("自造词（" + entries.size() + "）")
+                .setView(content)
+                .setNegativeButton("关闭", null)
+                .create();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            String label = adapter.getItem(position);
+            if (label == null) return;
+            int separator = label.indexOf("   ·   ");
+            String selected = separator < 0 ? label : label.substring(0, separator);
+            new AlertDialog.Builder(this).setTitle("删除自造词")
+                    .setMessage("确定删除「" + selected + "」？")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("删除", (confirm, choice) -> {
+                        LinkedHashMap<String, UserDictionary.Entry> latest =
+                                UserDictionary.parse(prefs.getString("user_words", ""), null);
+                        latest.remove(selected);
+                        prefs.edit().putString("user_words",
+                                UserDictionary.serialize(latest.values())).apply();
+                        SyncClient.reloadNeeded = true;
+                        userWordStatus.setText("自造词  " + latest.size() + " 条");
+                        clearUserWordsButton.setEnabled(!latest.isEmpty());
+                        Toast.makeText(this, "已删除：" + selected, Toast.LENGTH_SHORT).show();
+                        dialog.dismiss();
+                        showUserWordManager();
+                    }).show();
+        });
+        dialog.show();
     }
 
     private void showPhraseManager() {
