@@ -593,7 +593,9 @@ public class MyImeService extends InputMethodService {
         } catch (Throwable ignored) {
         }
         try {
-            return buildInputView();
+            View inputView = buildInputView();
+            logImeLifecycle("onCreateInputView", false);
+            return inputView;
         } catch (Throwable t) {
             TextView err = new TextView(this);
             err.setText("键盘初始化失败，请把这行字发给我：\n" + t);
@@ -3365,6 +3367,7 @@ public class MyImeService extends InputMethodService {
     // ---------------- 键盘绘制 ----------------
 
     private void buildKeyboard() {
+        logImeLifecycle("buildKeyboard", false);
         keyboardArea.removeAllViews();
         switch (page) {
             case PAGE_SYMBOL: buildSymbolKeyboard(); break;
