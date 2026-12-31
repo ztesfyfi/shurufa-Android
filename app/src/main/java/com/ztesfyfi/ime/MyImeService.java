@@ -4280,15 +4280,16 @@ public class MyImeService extends InputMethodService {
                 } catch (RuntimeException | OutOfMemoryError error) {
                     android.util.Log.e("MyIME", "九键索引预热失败", error);
                 } finally {
-                    if (requestId != dictionaryWarmRequestId.get()) return;
-                    t9WarmQueued = false;
-                    uiHandler.post(() -> {
-                        if (requestId != dictionaryWarmRequestId.get()) return;
-                        if (dictReady && snapshot == dict && "pinyin9".equals(mode)
-                                && page == PAGE_KEY && composing.length() > 0) {
-                            updateCandidates();
-                        }
-                    });
+                    if (requestId == dictionaryWarmRequestId.get()) {
+                        t9WarmQueued = false;
+                        uiHandler.post(() -> {
+                            if (requestId != dictionaryWarmRequestId.get()) return;
+                            if (dictReady && snapshot == dict && "pinyin9".equals(mode)
+                                    && page == PAGE_KEY && composing.length() > 0) {
+                                updateCandidates();
+                            }
+                        });
+                    }
                 }
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
