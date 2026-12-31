@@ -69,7 +69,7 @@ public class UserDictionaryTest {
     }
 
     @Test public void streamingLineScannerPreservesCrLfAndBomCompatibility() {
-        String source = "\uFEFFbei jing\\t北京\\t7000\\r\\nni hao\\t你好\\t8000\\r\\n";
+        String source = "\uFEFFbei jing\t北京\t7000\r\nni hao\t你好\t8000\r\n";
         LinkedHashMap<String, UserDictionary.Entry> rows =
                 UserDictionary.parse(source, null);
         assertEquals(2, rows.size());
