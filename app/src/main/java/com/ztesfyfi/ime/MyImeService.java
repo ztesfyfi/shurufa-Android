@@ -1143,20 +1143,24 @@ public class MyImeService extends InputMethodService {
             startDictLoad();
         }
         if (!sensitiveField) captureClip();
-        // 每次弹出键盘都重读皮肤清单：设置页刚导入的搜狗皮肤立刻能看到
+        // 启动阶段可能同时发生皮肤、模式、英文状态和输入框类型变化。
+        // 先统一更新状态，最后只重建一次键盘，避免 removeAllViews() 连续触发布局闪动。
+        boolean rebuildKeyboard = false;
+        // 每次弹出键盘都重读皮肤清单：设置页刚导入的皮肤立刻能看到
         String beforeSkin = skinId;
         loadSkins();
         if (!beforeSkin.equals(skinId)) {
             refreshChromeColors();
-            buildKeyboard();
+            rebuildKeyboard = true;
         }
         String saved = prefs.getString(KEY_MODE, "stroke");
         if (!saved.equals(mode)) {
             mode = saved;
             composing.setLength(0);
-            buildKeyboard();
-        } else if (wasSensitiveField != sensitiveField) {
-            buildKeyboard();
+            rebuildKeyboard = true;
+        }
+        if (wasSensitiveField != sensitiveField) {
+            rebuildKeyboard = true;
         }
         // 默认英文模式单独保存，避免把英文26键伪装成词库模式写入 KEY_MODE。
         if (!sensitiveField) {
@@ -1164,7 +1168,7 @@ public class MyImeService extends InputMethodService {
             if (english != defaultEnglish) {
                 english = defaultEnglish;
                 enUpper = false;
-                buildKeyboard();
+                rebuildKeyboard = true;
             }
         }
         // 数字 / 电话类输入框直接弹九宫格
@@ -1174,8 +1178,11 @@ public class MyImeService extends InputMethodService {
                     || cls == InputType.TYPE_CLASS_PHONE;
             if (numeric && page != PAGE_NUM) {
                 page = PAGE_NUM;
-                buildKeyboard();
+                rebuildKeyboard = true;
             }
+        }
+        if (rebuildKeyboard) {
+            buildKeyboard();
         }
         scheduleModeIndexWarm();
         updateCandidates();
