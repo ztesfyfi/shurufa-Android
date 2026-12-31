@@ -551,8 +551,7 @@ public class MyImeService extends InputMethodService {
                 } catch (Exception | OutOfMemoryError error) {
                     if (Thread.currentThread().isInterrupted()
                             || requestId != dictionaryLoadRequestId.get()) return;
-                    CrashDiagnostics.log("dictionary", "main_load_failed",
-                            "errorType=" + error.getClass().getName());
+                    CrashDiagnostics.logException("dictionary", "main_load_failed", error);
                     android.util.Log.e("MyIME", "主词库加载失败", error);
                     uiHandler.post(() -> {
                         if (requestId != dictionaryLoadRequestId.get()) return;
@@ -571,8 +570,7 @@ public class MyImeService extends InputMethodService {
                 try {
                     loadedU = UModeDictionary.load(getApplicationContext());
                 } catch (Exception | OutOfMemoryError error) {
-                    CrashDiagnostics.log("dictionary", "u_dictionary_load_failed",
-                            "errorType=" + error.getClass().getName());
+                    CrashDiagnostics.logException("dictionary", "u_dictionary_load_failed", error);
                     android.util.Log.w("MyIME", "U 拆字词库加载失败", error);
                     loadedU = new UModeDictionary();
                 }
@@ -581,8 +579,7 @@ public class MyImeService extends InputMethodService {
                 try {
                     loaded.warm(warmMode);
                 } catch (RuntimeException | OutOfMemoryError error) {
-                    CrashDiagnostics.log("dictionary", "index_warm_failed",
-                            "errorType=" + error.getClass().getName());
+                    CrashDiagnostics.logException("dictionary", "index_warm_failed", error);
                     android.util.Log.w("MyIME", "词库索引预热失败", error);
                 }
                 if (Thread.currentThread().isInterrupted()
@@ -641,8 +638,7 @@ public class MyImeService extends InputMethodService {
             return inputView;
         } catch (Throwable t) {
             // Keep the fallback UI, but retain the complete stack trace for crash diagnosis.
-            CrashDiagnostics.log("ime", "input_view_init_failed",
-                    "errorType=" + t.getClass().getName());
+            CrashDiagnostics.logException("ime", "input_view_init_failed", t);
             android.util.Log.e("MyIME", "输入视图初始化失败", t);
             TextView err = new TextView(this);
             err.setText("键盘初始化失败，请把这行字发给我：\n" + t);
