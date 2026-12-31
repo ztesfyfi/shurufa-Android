@@ -35,13 +35,24 @@ public final class UserDictionary {
     public static LinkedHashMap<String, Entry> parse(String source, PinyinResolver resolver) {
         LinkedHashMap<String, Entry> result = new LinkedHashMap<>();
         if (source == null || source.isEmpty()) return result;
-        String text = source.replace("\uFEFF", "");
+        String text = source;
         boolean yamlHeader = false;
         boolean yamlBody = false;
-        for (String raw : text.split("\\r?\\n")) {
-            // Allow superseded background loads to stop promptly on large dictionaries.
+        // Scan one line at a time instead of String.split(): split allocates an
+        // array for the entire input before the first cancellation check.
+        int lineStart = 0;
+        while (lineStart <= text.length()) {
+            // Allow superseded background loads to stop before allocating/parsing
+            // another line, including dictionaries with thousands of entries.
             if (Thread.currentThread().isInterrupted()) return result;
+            int lineEnd = text.indexOf('\\n', lineStart);
+            if (lineEnd < 0) lineEnd = text.length();
+            String raw = text.substring(lineStart, lineEnd);
+            if (raw.endsWith("\\r")) raw = raw.substring(0, raw.length() - 1);
+            raw = raw.replace("\\uFEFF", "");
             String line = raw.trim();
+            lineStart = lineEnd + 1;
+            if (lineEnd == text.length()) lineStart = text.length() + 1;
             if (line.isEmpty() || line.startsWith("#")) continue;
             if ("---".equals(line)) { yamlHeader = true; yamlBody = false; continue; }
             if (yamlHeader && "...".equals(line)) { yamlBody = true; continue; }
