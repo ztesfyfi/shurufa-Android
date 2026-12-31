@@ -219,6 +219,8 @@ public class MyImeService extends InputMethodService {
     /** Avoid reparsing our own canonical SharedPreferences write-back. */
     private volatile String lastAppliedUserWordsRaw;
     private volatile boolean t9WarmQueued = false;
+    // Invalidate queued/running T9 warm callbacks when this IME service is destroyed.
+    private final AtomicLong dictionaryWarmRequestId = new AtomicLong();
     private boolean resetInputStateOnStartView = true;
     private final AtomicLong candidateRequestId = new AtomicLong();
     private final AtomicLong associationRequestId = new AtomicLong();
@@ -458,6 +460,7 @@ public class MyImeService extends InputMethodService {
         candidateRequestId.incrementAndGet();
         userWordsLoadRequestId.incrementAndGet();
         dictionaryLoadRequestId.incrementAndGet();
+        dictionaryWarmRequestId.incrementAndGet();
         Future<?> pendingDictionaryTask = activeDictionaryLoadTask;
         if (pendingDictionaryTask != null) pendingDictionaryTask.cancel(true);
         activeDictionaryLoadTask = null;
@@ -4269,15 +4272,18 @@ public class MyImeService extends InputMethodService {
         final Dictionary snapshot = dict;
         if (snapshot == null) return;
         t9WarmQueued = true;
+        final long requestId = dictionaryWarmRequestId.incrementAndGet();
         try {
             dictionaryWarmExecutor.execute(() -> {
                 try {
                     snapshot.warm("pinyin9");
-                } catch (RuntimeException error) {
+                } catch (RuntimeException | OutOfMemoryError error) {
                     android.util.Log.e("MyIME", "九键索引预热失败", error);
                 } finally {
+                    if (requestId != dictionaryWarmRequestId.get()) return;
                     t9WarmQueued = false;
                     uiHandler.post(() -> {
+                        if (requestId != dictionaryWarmRequestId.get()) return;
                         if (dictReady && snapshot == dict && "pinyin9".equals(mode)
                                 && page == PAGE_KEY && composing.length() > 0) {
                             updateCandidates();
@@ -4286,7 +4292,7 @@ public class MyImeService extends InputMethodService {
                 }
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
-            t9WarmQueued = false;
+            if (requestId == dictionaryWarmRequestId.get()) t9WarmQueued = false;
         }
     }
 
