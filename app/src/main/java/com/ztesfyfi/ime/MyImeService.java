@@ -210,6 +210,11 @@ public class MyImeService extends InputMethodService {
             new java.util.concurrent.LinkedBlockingQueue<>(),
             r -> new Thread(r, "MyIME-UserWords"));
     private final AtomicLong userWordsLoadRequestId = new AtomicLong();
+    // 主词库加载也纳入服务生命周期，避免裸线程在 IME 销毁后继续回调。
+    private final ExecutorService dictionaryLoadExecutor = Executors.newSingleThreadExecutor(r ->
+            new Thread(r, "MyIME-DictionaryLoad"));
+    private final AtomicLong dictionaryLoadRequestId = new AtomicLong();
+    private volatile Future<?> activeDictionaryLoadTask;
     private volatile Future<?> activeUserWordsLoadTask;
     /** Avoid reparsing our own canonical SharedPreferences write-back. */
     private volatile String lastAppliedUserWordsRaw;
@@ -452,12 +457,17 @@ public class MyImeService extends InputMethodService {
     public void onDestroy() {
         candidateRequestId.incrementAndGet();
         userWordsLoadRequestId.incrementAndGet();
+        dictionaryLoadRequestId.incrementAndGet();
+        Future<?> pendingDictionaryTask = activeDictionaryLoadTask;
+        if (pendingDictionaryTask != null) pendingDictionaryTask.cancel(true);
+        activeDictionaryLoadTask = null;
         Future<?> pendingUserWordsTask = activeUserWordsLoadTask;
         if (pendingUserWordsTask != null) pendingUserWordsTask.cancel(true);
         activeUserWordsLoadTask = null;
         logImeLifecycle("onDestroy", false);
         candidateExecutor.shutdownNow();
         dictionaryWarmExecutor.shutdownNow();
+        dictionaryLoadExecutor.shutdownNow();
         userWordsLoadExecutor.shutdownNow();
         if (prefs != null) {
             prefs.unregisterOnSharedPreferenceChangeListener(userWordsPrefListener);
@@ -522,44 +532,64 @@ public class MyImeService extends InputMethodService {
         dictLoading = true;
         dictFailed = false;
         final String warmMode = mode;
-        new Thread(() -> {
-            Dictionary loaded;
-            try {
-                loaded = Dictionary.load(getApplicationContext());
-                if (loaded.size() == 0) {
-                    throw new IllegalStateException("词库为空");
+        final long requestId = dictionaryLoadRequestId.incrementAndGet();
+        try {
+            activeDictionaryLoadTask = dictionaryLoadExecutor.submit(() -> {
+                Dictionary loaded;
+                try {
+                    loaded = Dictionary.load(getApplicationContext());
+                    if (loaded.size() == 0) {
+                        throw new IllegalStateException("词库为空");
+                    }
+                } catch (Exception error) {
+                    if (Thread.currentThread().isInterrupted()
+                            || requestId != dictionaryLoadRequestId.get()) return;
+                    android.util.Log.e("MyIME", "主词库加载失败", error);
+                    uiHandler.post(() -> {
+                        if (requestId != dictionaryLoadRequestId.get()) return;
+                        activeDictionaryLoadTask = null;
+                        dictLoading = false;
+                        dictFailed = true;
+                        if (candidateRow != null) updateCandidates();
+                    });
+                    return;
                 }
-            } catch (Throwable t) {
-                // 词库解析失败也要能打字：保持空词库（还能输英文、数字、符号），
-                // 但要让用户看得出来是失败了，而不是以为键盘坏了
-                dictLoading = false;
-                dictFailed = true;
+                if (Thread.currentThread().isInterrupted()
+                        || requestId != dictionaryLoadRequestId.get()) return;
+
+                // U 拆字词库独立加载；失败不影响主词库可用性。
+                UModeDictionary loadedU;
+                try {
+                    loadedU = UModeDictionary.load(getApplicationContext());
+                } catch (Exception error) {
+                    android.util.Log.w("MyIME", "U 拆字词库加载失败", error);
+                    loadedU = new UModeDictionary();
+                }
+                if (Thread.currentThread().isInterrupted()
+                        || requestId != dictionaryLoadRequestId.get()) return;
+                try {
+                    loaded.warm(warmMode);
+                } catch (RuntimeException error) {
+                    android.util.Log.w("MyIME", "词库索引预热失败", error);
+                }
+                if (Thread.currentThread().isInterrupted()
+                        || requestId != dictionaryLoadRequestId.get()) return;
+                final UModeDictionary readyUserDictionary = loadedU;
                 uiHandler.post(() -> {
-                    if (candidateRow != null) updateCandidates();
+                    if (requestId != dictionaryLoadRequestId.get()) return;
+                    activeDictionaryLoadTask = null;
+                    dictLoading = false;
+                    dictFailed = false;
+                    uDict = readyUserDictionary;
+                    onDictLoaded(loaded);
                 });
-                return;
-            }
-            // U 拆字词库独立加载；它失败不应让主拼音/五笔词库永久卡在 loading。
-            UModeDictionary loadedU;
-            try {
-                loadedU = UModeDictionary.load(getApplicationContext());
-            } catch (Throwable ignored) {
-                loadedU = new UModeDictionary();
-            }
-            // 当前输入方式的索引（笔画/五笔/九键）顺手建好，别留到第一次击键才卡
-            try {
-                loaded.warm(warmMode);
-            } catch (Throwable ignored) {
-            }
-            // try/catch 两个分支都会给 loadedU 赋值；复制到 final 引用供主线程回调用。
-            final UModeDictionary readyUserDictionary = loadedU;
-            uiHandler.post(() -> {
-                dictLoading = false;
-                dictFailed = false;
-                uDict = readyUserDictionary;
-                onDictLoaded(loaded);
             });
-        }, "myime-dict").start();
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            activeDictionaryLoadTask = null;
+            dictLoading = false;
+            dictFailed = !dictReady;
+            android.util.Log.w("MyIME", "词库加载任务未提交：执行器已关闭", error);
+        }
     }
 
     /** 词库到手：换上去，把自造词补进来，再把正在打的编码重算一遍候选。 */
