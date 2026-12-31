@@ -1345,10 +1345,16 @@ public class MyImeService extends InputMethodService {
             }
             return false;
         }
-        if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER
-                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+        if (keyCode == KeyEvent.KEYCODE_SPACE) {
             if (typing) {
                 commitFirstOrSpace();
+                return true;
+            }
+            return false;
+        }
+        if (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (typing) {
+                enter();
                 return true;
             }
             return false;
@@ -3398,7 +3404,7 @@ public class MyImeService extends InputMethodService {
         LinearLayout row4 = newRow();
         row4.addView(grayKey("符", 2, v -> openSymbols()));
         row4.addView(grayKey("123", 3, v -> openNumberPad()));
-        row4.addView(grayKey("空格", 3, v -> commit(" ")));
+        row4.addView(grayKey("空格", 3, v -> commitFirstOrSpace()));
         row4.addView(grayKey("中/英", 3, v -> toggleEnglish()));
         row4.addView(blueKey("发送", 2, v -> enter()));
     }
@@ -3536,7 +3542,7 @@ public class MyImeService extends InputMethodService {
         row4.addView(grayKey("符", 2, v -> openSymbols()));
         row4.addView(grayKey("123", 2, v -> openNumberPad()));
         row4.addView(grayKey("，", 2, v -> commit("，")));
-        row4.addView(key("空格", null, 7, v -> commit(" ")));
+        row4.addView(key("空格", null, 7, v -> commitFirstOrSpace()));
         row4.addView(grayKey("中/英", 2, v -> toggleEnglish()));
         row4.addView(blueKey("发送", 3, v -> enter()));
     }
@@ -3788,18 +3794,21 @@ public class MyImeService extends InputMethodService {
         updateCandidates();
     }
 
-    /** 五笔、九键下空格上屏首选词（和搜狗一致），没有候选才当空格用。 */
+    /** 中文输入时空格优先提交首候选；无码或无候选时插入空格。 */
     private void commitFirstOrSpace() {
-        if (composing.length() > 0) {
-            List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(composing.toString())
+        List<Dictionary.Entry> hits = new ArrayList<>();
+        if (composing.length() > 0 && !english) {
+            hits = "u".equals(mode) ? uDict.lookup(composing.toString())
                     : dict.lookup(mode, queryCode(composing.toString()), freqModel);
             hits = filterRareCandidates(hits);
-            if (!hits.isEmpty()) {
-                commit(hits.get(0).word);
-                return;
-            }
         }
-        commit(" ");
+        InputCommitPolicy.Action action = InputCommitPolicy.forSpace(
+                english, composing.length() > 0, !hits.isEmpty());
+        if (action == InputCommitPolicy.Action.COMMIT_FIRST_CANDIDATE) {
+            commit(hits.get(0).word);
+        } else {
+            commit(" ");
+        }
     }
 
     private void backspace() {
@@ -4045,7 +4054,8 @@ public class MyImeService extends InputMethodService {
 
     private void enter() {
         InputConnection ic = getCurrentInputConnection();
-        if (composing.length() > 0) {
+        InputCommitPolicy.Action action = InputCommitPolicy.forEnter(composing.length() > 0);
+        if (action == InputCommitPolicy.Action.COMMIT_RAW_COMPOSING) {
             commit(composing.toString());
         } else if (ic != null) {
             ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
