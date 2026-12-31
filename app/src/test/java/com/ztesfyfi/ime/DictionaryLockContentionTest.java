@@ -9,13 +9,9 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 
-/**
- * Diagnostic regression: the current instance monitor spans Freq callbacks.
- * This does not assert a device latency budget; it makes lock coupling visible
- * so a future lock-scope refactor can safely change the expected behavior.
- */
+/** Regression: pinyin scoring must not hold the Dictionary monitor across Freq callbacks. */
 public class DictionaryLockContentionTest {
-    @Test public void lookupHoldsDictionaryMonitorWhileFrequencyProviderRuns() throws Exception {
+    @Test public void lookupDoesNotHoldDictionaryMonitorWhileFrequencyProviderRuns() throws Exception {
         Dictionary dictionary = Dictionary.empty(null);
         dictionary.addWord("基础词", "ji chu ci", 8000);
 
@@ -37,13 +33,12 @@ public class DictionaryLockContentionTest {
                             }
                         } catch (InterruptedException e) {
                             Thread.currentThread().interrupt();
+                            throw new AssertionError(e);
                         }
                         return 0;
                     }
 
-                    @Override public long lastUsed(String word) {
-                        return 0;
-                    }
+                    @Override public long lastUsed(String word) { return 0; }
                 });
                 lookupFinished.countDown();
             });
@@ -57,14 +52,13 @@ public class DictionaryLockContentionTest {
                 writerFinished.countDown();
             });
 
-            // addWord is synchronized on the same Dictionary instance.
             assertTrue("writer did not start", writerStarted.await(2, TimeUnit.SECONDS));
-            assertFalse("writer unexpectedly bypassed the lookup monitor",
-                    writerFinished.await(150, TimeUnit.MILLISECONDS));
+            assertTrue("writer remained blocked by a frequency callback",
+                    writerFinished.await(1, TimeUnit.SECONDS));
+            assertTrue("runtime word should be visible after the writer finishes",
+                    dictionary.hasWord("并发新词"));
 
             releaseFrequencyCallback.countDown();
-            assertTrue("writer remained blocked after lookup returned",
-                    writerFinished.await(2, TimeUnit.SECONDS));
             assertTrue("lookup did not finish after releasing callback",
                     lookupFinished.await(2, TimeUnit.SECONDS));
         } finally {
