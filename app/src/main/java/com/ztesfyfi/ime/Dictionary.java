@@ -723,6 +723,16 @@ public class Dictionary {
         return false;
     }
 
+    /** Default candidate filtering shared by phrase and single-character paths. */
+    static List<Entry> filterRareCandidates(List<Entry> source, boolean showRare) {
+        if (source == null || showRare) return source;
+        List<Entry> filtered = new ArrayList<>();
+        for (Entry entry : source) {
+            if (entry != null && !entry.rare) filtered.add(entry);
+        }
+        return filtered;
+    }
+
     private static void putInto(Map<Character, List<Entry>> map, char key, Entry e) {
         List<Entry> list = map.get(key);
         if (list == null) {
