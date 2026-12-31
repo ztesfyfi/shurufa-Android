@@ -171,8 +171,8 @@ public class MyImeService extends InputMethodService {
     private final android.os.Handler uiHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     // 候选查询串行执行：避免快速连续按键时多个词库查询同时占用 CPU。
-    private final ExecutorService candidateExecutor =
-            Executors.newSingleThreadExecutor(r -> {
+    private final java.util.concurrent.ThreadPoolExecutor candidateExecutor =
+            CandidateTaskExecutor.create(r -> {
                 Thread thread = new Thread(r, "MyIME-Candidates");
                 thread.setPriority(Thread.NORM_PRIORITY - 1);
                 return thread;
@@ -4267,10 +4267,7 @@ public class MyImeService extends InputMethodService {
     private void cancelActiveCandidateTask() {
         Future<?> task = activeCandidateTask;
         activeCandidateTask = null;
-        if (task != null) task.cancel(true);
-        if (candidateExecutor instanceof ThreadPoolExecutor) {
-            ((ThreadPoolExecutor) candidateExecutor).purge();
-        }
+        CandidateTaskExecutor.cancelAndPurge(candidateExecutor, task);
     }
 
     /** 按编码铺候选词。词库查询在后台执行，只有最新编码的结果允许回到 UI。 */
