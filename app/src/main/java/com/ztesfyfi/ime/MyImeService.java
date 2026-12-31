@@ -63,6 +63,30 @@ import org.json.JSONObject;
 public class MyImeService extends InputMethodService {
 
     private static final String PREF = "myime";
+    private static final String LIFECYCLE_LOG_TAG = "MyIME-Lifecycle";
+
+    /**
+     * Debug-only IME lifecycle diagnostics. Never log editor metadata, app identity,
+     * composing text, candidates, or any other user-entered content.
+     */
+    private void logImeLifecycle(String event, boolean restarting) {
+        if (!BuildConfig.DEBUG) return;
+        boolean inputViewShown;
+        try {
+            inputViewShown = isInputViewShown();
+        } catch (RuntimeException ignored) {
+            inputViewShown = false;
+        }
+        android.util.Log.d(LIFECYCLE_LOG_TAG,
+                "event=" + event
+                        + " elapsedMs=" + SystemClock.elapsedRealtime()
+                        + " inputViewShown=" + inputViewShown
+                        + " rootPresent=" + (rootView != null)
+                        + " rootHasWindowToken=" + (rootView != null
+                                && rootView.getWindowToken() != null)
+                        + " page=" + page
+                        + " restarting=" + restarting);
+    }
     private static final String KEY_MODE = "default_mode";
     private static final String KEY_SKIN = "skin";
     private static final String KEY_SKIN_ID = "skin_id";
@@ -431,6 +455,7 @@ public class MyImeService extends InputMethodService {
         Future<?> pendingUserWordsTask = activeUserWordsLoadTask;
         if (pendingUserWordsTask != null) pendingUserWordsTask.cancel(true);
         activeUserWordsLoadTask = null;
+        logImeLifecycle("onDestroy", false);
         candidateExecutor.shutdownNow();
         dictionaryWarmExecutor.shutdownNow();
         userWordsLoadExecutor.shutdownNow();
@@ -1090,6 +1115,7 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
+        logImeLifecycle("onStartInput", restarting);
         // 输入连接是否属于新编辑器，应以 onStartInput 为准；仅重新显示键盘视图时
         // 系统可能不会重新建立 InputConnection，不能因此清空用户正在输入的编码。
         resetInputStateOnStartView = !restarting;
@@ -1098,6 +1124,7 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        logImeLifecycle("onStartInputView:enter", restarting);
         boolean wasSensitiveField = sensitiveField;
         sensitiveField = isSensitiveField(info);
         if (sensitiveField && !wasSensitiveField) {
@@ -1228,6 +1255,7 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        logImeLifecycle("onConfigurationChanged", false);
         if (prefs != null) applySkin();
         if (rootView != null && keyboardArea != null) {
             buildKeyboard();
@@ -1243,7 +1271,14 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onWindowShown() {
         super.onWindowShown();
+        logImeLifecycle("onWindowShown", false);
         grabKeyFocus();
+    }
+
+    @Override
+    public void onWindowHidden() {
+        logImeLifecycle("onWindowHidden", false);
+        super.onWindowHidden();
     }
 
     @Override
@@ -1388,6 +1423,7 @@ public class MyImeService extends InputMethodService {
         associationRequestId.incrementAndGet();
         cancelActiveCandidateTask();
         if (queryStatusView != null) queryStatusView.setVisibility(View.GONE);
+        logImeLifecycle("onFinishInputView", finishingInput);
         super.onFinishInputView(finishingInput);
     }
 
@@ -1398,6 +1434,7 @@ public class MyImeService extends InputMethodService {
         savePhraseCounts();
         // 收键盘时把攒着的词频落盘，避免进程被回收时丢数据
         if (freqDirty) saveUserFreq();
+        logImeLifecycle("onFinishInput", false);
         super.onFinishInput();
     }
 
