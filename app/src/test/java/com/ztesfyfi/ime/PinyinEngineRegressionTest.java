@@ -305,4 +305,24 @@ public class PinyinEngineRegressionTest {
             pool.shutdownNow();
         }
     }
+
+    @Test public void spaceCommitPolicyCoversChineseAndEnglishStates() {
+        assertEquals(InputCommitPolicy.Action.INSERT_SPACE,
+                InputCommitPolicy.forSpace(false, false, false));
+        assertEquals(InputCommitPolicy.Action.INSERT_SPACE,
+                InputCommitPolicy.forSpace(false, true, false));
+        assertEquals(InputCommitPolicy.Action.COMMIT_FIRST_CANDIDATE,
+                InputCommitPolicy.forSpace(false, true, true));
+        assertEquals(InputCommitPolicy.Action.INSERT_SPACE,
+                InputCommitPolicy.forSpace(true, false, false));
+        assertEquals(InputCommitPolicy.Action.INSERT_SPACE,
+                InputCommitPolicy.forSpace(true, true, true));
+    }
+
+    @Test public void enterCommitPolicyCommitsRawCodeOrForwardsEditorEnter() {
+        assertEquals(InputCommitPolicy.Action.SEND_EDITOR_ENTER,
+                InputCommitPolicy.forEnter(false));
+        assertEquals(InputCommitPolicy.Action.COMMIT_RAW_COMPOSING,
+                InputCommitPolicy.forEnter(true));
+    }
 }
