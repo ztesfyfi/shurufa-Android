@@ -45,11 +45,11 @@ public final class UserDictionary {
             // Allow superseded background loads to stop before allocating/parsing
             // another line, including dictionaries with thousands of entries.
             if (Thread.currentThread().isInterrupted()) return result;
-            int lineEnd = text.indexOf('\\n', lineStart);
+            int lineEnd = text.indexOf('\n', lineStart);
             if (lineEnd < 0) lineEnd = text.length();
             String raw = text.substring(lineStart, lineEnd);
-            if (raw.endsWith("\\r")) raw = raw.substring(0, raw.length() - 1);
-            raw = raw.replace("\\uFEFF", "");
+            if (raw.endsWith("\r")) raw = raw.substring(0, raw.length() - 1);
+            raw = raw.replace("\uFEFF", "");
             String line = raw.trim();
             lineStart = lineEnd + 1;
             if (lineEnd == text.length()) lineStart = text.length() + 1;
