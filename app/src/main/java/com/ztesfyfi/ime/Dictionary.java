@@ -684,24 +684,32 @@ public class Dictionary {
     }
 
     /** 这个音节能出哪些单字（按权重），给「逐字选择」铺候选。 */
-    public synchronized List<Entry> singleChars(String code) {
+    public List<Entry> singleChars(String code) {
         return singleChars(code, null);
     }
 
     /**
      * 带用户习惯的单字候选：常打的字排前面。
-     * 逐字组词时这一步最关键——「shi」里「是」永远该在第一位，哪怕词库权重并列。
+     * 只在锁内复制单字桶和用户词标记；词频回调、评分和排序在锁外执行。
      */
-    public synchronized List<Entry> singleChars(String code, Freq freq) {
+    public List<Entry> singleChars(String code, Freq freq) {
         List<Entry> out = new ArrayList<>();
         if (code == null || code.isEmpty()) return out;
-        List<Entry> bucket = pinyinBuckets.get(code.charAt(0));
-        if (bucket == null) return out;
+        List<Entry> bucket;
+        Set<String> userWords;
+        synchronized (this) {
+            List<Entry> source = pinyinBuckets.get(code.charAt(0));
+            bucket = source == null ? new ArrayList<>() : new ArrayList<>(source);
+            userWords = new HashSet<>(userWordTexts);
+        }
+        if (bucket.isEmpty()) return out;
         long now = System.currentTimeMillis();
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             if (e.word.codePointCount(0, e.word.length()) == 1 && e.code.equals(code)) {
-                hits.add(new Hit(e, SCORE_EXACT_FULL, priorityUserWord(e, freq), score(e, SCORE_EXACT_FULL, freq, now)));
+                hits.add(new Hit(e, SCORE_EXACT_FULL,
+                        priorityUserWord(e, freq, userWords),
+                        score(e, SCORE_EXACT_FULL, freq, now)));
             }
         }
         return collect(hits, 300);
@@ -1570,26 +1578,34 @@ public class Dictionary {
     // ---------------- 联想 ----------------
 
     /** 上屏后的联想词：找以 word 开头的更长词条，返回剩余部分，按分数排序。 */
-    public synchronized List<String> associate(String word) {
+    public List<String> associate(String word) {
         return associate(word, (Freq) null);
     }
 
     /**
      * 带用户习惯的联想：常点、新近点的联想词排前面（整词 = word + 剩余部分）。
-     * 笔画输入逐字打完一个字也会走这里，所以「高」后面能接「跟鞋」。
+     * 只在锁内复制首字桶和用户词标记；词频回调、评分和排序在锁外执行。
      */
-    public synchronized List<String> associate(String word, Freq freq) {
+    public List<String> associate(String word, Freq freq) {
         List<String> result = new ArrayList<>();
         if (word == null || word.isEmpty()) return result;
-        List<Entry> bucket = wordBuckets.get(word.charAt(0));
-        if (bucket == null) return result;
+        List<Entry> bucket;
+        Set<String> userWords;
+        synchronized (this) {
+            List<Entry> source = wordBuckets.get(word.charAt(0));
+            bucket = source == null ? new ArrayList<>() : new ArrayList<>(source);
+            userWords = new HashSet<>(userWordTexts);
+        }
+        if (bucket.isEmpty()) return result;
         long now = System.currentTimeMillis();
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             String w = e.word;
             if (w.length() > word.length() && w.length() <= word.length() + 6
                     && w.startsWith(word)) {
-                hits.add(new Hit(e, SCORE_PREFIX_FULL, priorityUserWord(e, freq), score(e, SCORE_PREFIX_FULL, freq, now)));
+                hits.add(new Hit(e, SCORE_PREFIX_FULL,
+                        priorityUserWord(e, freq, userWords),
+                        score(e, SCORE_PREFIX_FULL, freq, now)));
             }
         }
         hits.sort(BY_SCORE);
