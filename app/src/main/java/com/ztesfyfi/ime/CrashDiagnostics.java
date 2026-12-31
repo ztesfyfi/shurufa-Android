@@ -112,9 +112,15 @@ public final class CrashDiagnostics {
             if (logFile == null || !logFile.isFile()) return "MyIME 暂无诊断日志。";
             try (FileInputStream in = new FileInputStream(logFile)) {
                 byte[] bytes = new byte[(int) Math.min(logFile.length(), MAX_BYTES)];
-                int count = in.read(bytes);
-                if (count <= 0) return "MyIME 暂无诊断日志。";
-                return new String(bytes, 0, count, StandardCharsets.UTF_8);
+                int offset = 0;
+                while (offset < bytes.length) {
+                    int count = in.read(bytes, offset, bytes.length - offset);
+                    if (count < 0) break;
+                    if (count == 0) continue;
+                    offset += count;
+                }
+                if (offset <= 0) return "MyIME 暂无诊断日志。";
+                return new String(bytes, 0, offset, StandardCharsets.UTF_8);
             } catch (IOException error) {
                 return "读取诊断日志失败：" + error.getClass().getSimpleName();
             }
