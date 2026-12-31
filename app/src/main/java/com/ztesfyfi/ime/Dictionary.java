@@ -46,6 +46,15 @@ public class Dictionary {
     private static final int WEIGHT_MAX = 20000;
     /** 完整候选查询的安全上限；UI 分页，不让异常输入造成无界结果集。 */
     private static final int MAX_LOOKUP_CANDIDATES = 1000;
+    /** 主候选栏只展示少量高质量结果；完整列表由「更多」页分页浏览。 */
+    static final int MAX_FIRST_SCREEN_CANDIDATES = 10;
+
+    /** 保留原排序与对象引用，只截取主候选栏需要展示的前 N 项。 */
+    static List<Entry> firstScreenCandidates(List<Entry> source) {
+        if (source == null || source.isEmpty()) return java.util.Collections.emptyList();
+        if (source.size() <= MAX_FIRST_SCREEN_CANDIDATES) return source;
+        return new ArrayList<>(source.subList(0, MAX_FIRST_SCREEN_CANDIDATES));
+    }
     private static final long DAY_MS = 86400000L;
     private static final double FREQ_HALF_LIFE_DAYS = 30.0;
 
