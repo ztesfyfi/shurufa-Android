@@ -68,6 +68,17 @@ public class UserDictionaryTest {
         assertEquals("bei jing", UserDictionary.parse(saved, null).get("北京").pinyin);
     }
 
+    @Test public void streamingLineScannerPreservesCrLfAndBomCompatibility() {
+        String source = "\uFEFFbei jing\t北京\t7000\r\nni hao\t你好\t8000\r\n";
+        LinkedHashMap<String, UserDictionary.Entry> rows =
+                UserDictionary.parse(source, null);
+        assertEquals(2, rows.size());
+        assertEquals("bei jing", rows.get("北京").pinyin);
+        assertEquals(7000, rows.get("北京").weight);
+        assertEquals("ni hao", rows.get("你好").pinyin);
+        assertEquals(8000, rows.get("你好").weight);
+    }
+
     @Test public void normalizesUmlautAndWhitespace() {
         assertEquals("nv er", UserDictionary.normalizePinyin("NÜ   ER"));
         assertEquals("", UserDictionary.normalizePinyin("ni'hao"));
