@@ -151,6 +151,21 @@ public class PinyinEngineRegressionTest {
         assertFalse(new Dictionary.Entry("ni", "你", 1, "n", 0).rare);
     }
 
+    @Test public void supplementaryHanIsRemovedFromDefaultCandidateResults() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("𬻿", "yi", 8000);
+        dictionary.addWord("一", "yi", 10000);
+
+        List<Dictionary.Entry> raw = dictionary.lookup("pinyin", "yi");
+        assertTrue(raw.stream().anyMatch(entry -> "𬻿".equals(entry.word)));
+        assertFalse(Dictionary.filterRareCandidates(raw, false).stream()
+                .anyMatch(entry -> "𬻿".equals(entry.word)));
+        assertTrue(Dictionary.filterRareCandidates(raw, false).stream()
+                .anyMatch(entry -> "一".equals(entry.word)));
+        assertTrue(Dictionary.filterRareCandidates(raw, true).stream()
+                .anyMatch(entry -> "𬻿".equals(entry.word)));
+    }
+
     @Test public void downrankedUserWordsLoseTheirSpecialPriority() {
         assertTrue(Dictionary.shouldPrioritizeUserWord(true, 0));
         assertFalse(Dictionary.shouldPrioritizeUserWord(true, 12000));
