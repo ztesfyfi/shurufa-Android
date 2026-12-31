@@ -105,6 +105,8 @@ public class SettingsActivity extends Activity {
         setTheme(appliedDarkMode ? android.R.style.Theme_Material_NoActionBar
                 : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
+        CrashDiagnostics.install(this);
+        CrashDiagnostics.log("settings", "settings_opened", "activity_created");
         prefs = getSharedPreferences("myime", MODE_PRIVATE);
 
         LinearLayout root = new LinearLayout(this);
@@ -244,6 +246,13 @@ public class SettingsActivity extends Activity {
         showRare.setOnCheckedChangeListener((button, checked) ->
                 prefs.edit().putBoolean("show_rare_chars", checked).apply());
         inputCard.addView(showRare);
+
+        LinearLayout diagnosticsCard = card(inputPage, "故障诊断");
+        diagnosticsCard.addView(text(
+                "如果输入法闪退或键盘突然消失，重新打开设置后复制诊断日志并发给开发者。"
+                        + "日志仅保存在本机，不包含输入内容、候选词或剪贴板内容。",
+                12, MUTED, false));
+        addButton(diagnosticsCard, "复制诊断日志", v -> copyDiagnosticsLog());
 
         LinearLayout feedbackCard = card(inputPage, "按键反馈");
         CheckBox keyVibrate = new CheckBox(this);
@@ -506,6 +515,20 @@ public class SettingsActivity extends Activity {
         refreshSkinStatus();
         if (syncStatus != null) syncStatus.setText(SyncClient.lastSyncText(prefs));
         if (syncButton != null) syncButton.setEnabled(SyncClient.isConfigured(prefs));
+    }
+
+    private void copyDiagnosticsLog() {
+        String log = CrashDiagnostics.readLog(this);
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "无法访问系统剪贴板", Toast.LENGTH_LONG).show();
+            return;
+        }
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                "MyIME 诊断日志", log));
+        Toast.makeText(this, "诊断日志已复制（" + log.length() + " 字符）",
+                Toast.LENGTH_LONG).show();
     }
 
     private void selectSettingsPage(int selected) {
