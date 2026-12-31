@@ -3708,7 +3708,7 @@ public class MyImeService extends InputMethodService {
         loading.setGravity(Gravity.CENTER);
         keyboardArea.addView(loading, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 4)));
-        candidateExecutor.execute(() -> {
+        CandidateTaskExecutor.executeIfRunning(candidateExecutor, () -> {
             List<Dictionary.Entry> found = "u".equals(requestedMode)
                     ? userDictionarySnapshot.lookup(code)
                     : dictionarySnapshot == null ? new ArrayList<>()
@@ -3979,7 +3979,7 @@ public class MyImeService extends InputMethodService {
         loading.setPadding(dp(10), 0, dp(8), 0);
         candidateRow.addView(loading, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-        candidateExecutor.execute(() -> {
+        CandidateTaskExecutor.executeIfRunning(candidateExecutor, () -> {
             List<String> words = new ArrayList<>();
             if (dictionarySnapshot != null) {
                 if (!context.isEmpty()) words = dictionarySnapshot.associate(context, queryFreq);
@@ -4081,7 +4081,7 @@ public class MyImeService extends InputMethodService {
         loading.setPadding(dp(10), 0, dp(8), 0);
         candidateRow.addView(loading, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-        candidateExecutor.execute(() -> {
+        CandidateTaskExecutor.executeIfRunning(candidateExecutor, () -> {
             List<String> next = dictionarySnapshot == null
                     ? new ArrayList<>() : dictionarySnapshot.associate(chain, queryFreq);
             if (next.isEmpty() && dictionarySnapshot != null) {
@@ -4337,7 +4337,7 @@ public class MyImeService extends InputMethodService {
             return;
         }
         cancelActiveCandidateTask();
-        activeCandidateTask = candidateExecutor.submit(() -> {
+        activeCandidateTask = CandidateTaskExecutor.submitIfRunning(candidateExecutor, () -> {
             List<Dictionary.Entry> hits;
             List<Dictionary.Entry> singles = null;
             try {
