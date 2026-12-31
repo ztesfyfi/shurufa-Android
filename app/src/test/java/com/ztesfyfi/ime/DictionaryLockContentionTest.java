@@ -113,24 +113,19 @@ public class DictionaryLockContentionTest {
 
     @Test public void singleCharacterFrequencyCallbacksDoNotHoldDictionaryMonitor() throws Exception {
         assertWriterCanUpdateDuringFrequencyCallback(
-                freq -> dictionaryForCallbackTest().singleChars("shi", freq));
+                (dictionary, freq) -> dictionary.singleChars("shi", freq));
     }
 
     @Test public void associationFrequencyCallbacksDoNotHoldDictionaryMonitor() throws Exception {
         assertWriterCanUpdateDuringFrequencyCallback(
-                freq -> dictionaryForCallbackTest().associate("是", freq));
-    }
-
-    private Dictionary dictionaryForCallbackTest() {
-        Dictionary dictionary = Dictionary.empty(null);
-        dictionary.addWord("是", "shi", 100);
-        dictionary.addWord("是的", "shi de", 100);
-        return dictionary;
+                (dictionary, freq) -> dictionary.associate("是", freq));
     }
 
     private void assertWriterCanUpdateDuringFrequencyCallback(
-            java.util.function.Consumer<Dictionary.Freq> lookupAction) throws Exception {
-        Dictionary dictionary = dictionaryForCallbackTest();
+            java.util.function.BiConsumer<Dictionary, Dictionary.Freq> lookupAction) throws Exception {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("是", "shi", 100);
+        dictionary.addWord("是的", "shi de", 100);
         CountDownLatch callbackEntered = new CountDownLatch(1);
         CountDownLatch releaseCallback = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -151,7 +146,7 @@ public class DictionaryLockContentionTest {
             }
         };
         try {
-            java.util.concurrent.Future<?> lookup = pool.submit(() -> lookupAction.accept(freq));
+            java.util.concurrent.Future<?> lookup = pool.submit(() -> lookupAction.accept(dictionary, freq));
             assertTrue("lookup should reach frequency callback",
                     callbackEntered.await(1, TimeUnit.SECONDS));
             java.util.concurrent.Future<?> writer = pool.submit(
