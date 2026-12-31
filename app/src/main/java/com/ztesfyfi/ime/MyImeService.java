@@ -1315,6 +1315,8 @@ public class MyImeService extends InputMethodService {
      * 退格、空格、回车在有编码时也在这里消化，不然会出现「框里打了字母又跳出空格」。
      */
     private boolean handleHardwareKey(int keyCode, KeyEvent event) {
+        // 敏感输入框完全交由宿主处理，不能截获退格、空格、回车或编码按键。
+        if (isPasswordField(getCurrentInputEditorInfo())) return false;
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (page != PAGE_KEY) {
                 closeToKeyboard();
@@ -1359,7 +1361,6 @@ public class MyImeService extends InputMethodService {
             }
             return false;
         }
-        if (isPasswordField(getCurrentInputEditorInfo())) return false;
         if (english) return false;
 
         boolean chinese = "pinyin".equals(mode) || "shuangpin".equals(mode)
