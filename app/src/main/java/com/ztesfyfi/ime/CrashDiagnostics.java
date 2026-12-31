@@ -1,5 +1,7 @@
 package com.ztesfyfi.ime;
 
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.os.Build;
 import android.os.SystemClock;
@@ -33,6 +35,7 @@ public final class CrashDiagnostics {
             appendLocked("process_start sdk=" + Build.VERSION.SDK_INT
                     + " version=" + BuildConfig.VERSION_NAME
                     + " versionCode=" + BuildConfig.VERSION_CODE);
+            recordPreviousProcessExits(context.getApplicationContext());
             final Thread.UncaughtExceptionHandler previous =
                     Thread.getDefaultUncaughtExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
@@ -48,6 +51,25 @@ public final class CrashDiagnostics {
                     System.exit(10);
                 }
             });
+        }
+    }
+
+    private static void recordPreviousProcessExits(Context context) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        try {
+            ActivityManager manager =
+                    (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (manager == null) return;
+            for (ApplicationExitInfo info : manager.getHistoricalProcessExitReasons(
+                    context.getPackageName(), 0, 5)) {
+                appendLocked("previous_process_exit reason=" + info.getReason()
+                        + " status=" + info.getStatus()
+                        + " timestamp=" + info.getTimestamp()
+                        + " pssKb=" + info.getPss()
+                        + " rssKb=" + info.getRss());
+            }
+        } catch (Throwable ignored) {
+            // Historical exit details are optional and must never block IME startup.
         }
     }
 
