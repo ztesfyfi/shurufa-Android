@@ -72,6 +72,17 @@ public class Dictionary {
         return (int) Math.min(DYNAMIC_FREQ_MAX, Math.round(boost));
     }
 
+    /** 单字使用频率更能代表日常用字习惯；只在同一匹配档位内增强，不跨档抢占准确候选。 */
+    static int dynamicCharFreqBoost(String word, int count) {
+        int boost = dynamicFreqBoost(count);
+        if (word == null || word.isEmpty()
+                || word.codePointCount(0, word.length()) != 1
+                || Character.UnicodeScript.of(word.codePointAt(0)) != Character.UnicodeScript.HAN) {
+            return boost;
+        }
+        return Math.min(DYNAMIC_FREQ_MAX * 3, boost * 3);
+    }
+
     /** 30 天半衰期，至少保留 5% 的历史学习痕迹。 */
     static double decay(long now, long last) {
         if (last <= 0 || last > now) return 1.0;
@@ -1306,7 +1317,7 @@ public class Dictionary {
         if (freq == null) return s;
         int count = freq.count(e.word);
         long boost = count <= 0 ? 0
-                : Math.round(dynamicFreqBoost(count) * decay(now, freq.lastUsed(e.word)));
+                : Math.round(dynamicCharFreqBoost(e.word, count) * decay(now, freq.lastUsed(e.word)));
         return s + boost - Math.max(0, freq.penalty(e.word));
     }
 

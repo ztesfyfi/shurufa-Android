@@ -136,6 +136,41 @@ public class PinyinEngineRegressionTest {
         assertTrue(Dictionary.decay(now, now - 365L * 86400000L) >= 0.05);
     }
 
+    @Test public void learnedSingleCharactersReceiveStrongerFrequencyBoost() {
+        assertTrue(Dictionary.dynamicCharFreqBoost("是", 99)
+                > Dictionary.dynamicFreqBoost(99));
+        assertEquals(Dictionary.dynamicFreqBoost(99),
+                Dictionary.dynamicCharFreqBoost("你好", 99));
+        assertEquals(Dictionary.dynamicFreqBoost(99),
+                Dictionary.dynamicCharFreqBoost("A", 99));
+    }
+
+    @Test public void learnedCommonCharacterCanOutrankHeavierSingleCharacterAtSameMatchLevel() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("是", "shi", 1);
+        dictionary.addWord("事", "shi", 10000);
+        long now = System.currentTimeMillis();
+        Dictionary.Freq freq = new Dictionary.Freq() {
+            @Override public int count(String word) { return "是".equals(word) ? 99 : 0; }
+            @Override public long lastUsed(String word) { return now; }
+        };
+
+        assertEquals("是", dictionary.lookup("pinyin", "shi", freq).get(0).word);
+    }
+
+    @Test public void learnedCharacterCannotOutrankMoreAccurateMatchLevel() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("你", "ni", 1);
+        dictionary.addWord("你好", "ni hao", 20000);
+        long now = System.currentTimeMillis();
+        Dictionary.Freq freq = new Dictionary.Freq() {
+            @Override public int count(String word) { return "你好".equals(word) ? 99 : 0; }
+            @Override public long lastUsed(String word) { return now; }
+        };
+
+        assertEquals("你", dictionary.lookup("pinyin", "ni", freq).get(0).word);
+    }
+
     @Test public void removingUserWordRemovesOnlyRuntimeEntry() {
         Dictionary dictionary = Dictionary.empty(null);
         dictionary.addWord("测试词", "ce shi ci", 8000);
