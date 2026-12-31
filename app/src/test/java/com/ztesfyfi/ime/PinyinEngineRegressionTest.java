@@ -12,6 +12,29 @@ public class PinyinEngineRegressionTest {
         return new Dictionary.Entry(code, "测试词", 100, abbr, bits);
     }
 
+    @Test public void firstScreenCandidatesAreCappedWithoutChangingOrder() {
+        java.util.List<Dictionary.Entry> source = new java.util.ArrayList<>();
+        for (int i = 0; i < 15; i++) {
+            source.add(new Dictionary.Entry("code" + i, "词" + i, 100, "c", 0));
+        }
+
+        List<Dictionary.Entry> firstPage = Dictionary.firstScreenCandidates(source);
+
+        assertEquals(10, firstPage.size());
+        for (int i = 0; i < firstPage.size(); i++) {
+            assertSame(source.get(i), firstPage.get(i));
+        }
+        assertSame(source.get(10), source.get(10)); // remaining candidates stay available to paging
+    }
+
+    @Test public void firstScreenCandidatesHandleShortAndEmptyLists() {
+        List<Dictionary.Entry> source = java.util.Collections.singletonList(
+                new Dictionary.Entry("ni", "你", 100, "n", 0));
+        assertSame(source, Dictionary.firstScreenCandidates(source));
+        assertTrue(Dictionary.firstScreenCandidates(java.util.Collections.emptyList()).isEmpty());
+        assertTrue(Dictionary.firstScreenCandidates(null).isEmpty());
+    }
+
     @Test public void xiaoheShuangpinMapsCommonWords() {
         assertEquals("nihao", ShuangPin.toPinyin("nihc"));
         assertEquals("zhongguo", ShuangPin.toPinyin("vsgo"));
