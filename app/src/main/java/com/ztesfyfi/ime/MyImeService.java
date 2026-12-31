@@ -63,10 +63,8 @@ import org.json.JSONObject;
 public class MyImeService extends InputMethodService {
 
     private static final String PREF = "myime";
-    private static final String LIFECYCLE_LOG_TAG = "MyIME-Lifecycle";
-
     /**
-     * Debug-only IME lifecycle diagnostics. Never log editor metadata, app identity,
+     * Local-only IME lifecycle diagnostics. Never log editor metadata, app identity,
      * composing text, candidates, or any other user-entered content.
      */
     private void logImeLifecycle(String event, boolean restarting) {
