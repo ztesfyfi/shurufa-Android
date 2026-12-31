@@ -63,29 +63,24 @@ import org.json.JSONObject;
 public class MyImeService extends InputMethodService {
 
     private static final String PREF = "myime";
-    private static final String LIFECYCLE_LOG_TAG = "MyIME-Lifecycle";
-
     /**
-     * Debug-only IME lifecycle diagnostics. Never log editor metadata, app identity,
+     * Local-only IME lifecycle diagnostics. Never log editor metadata, app identity,
      * composing text, candidates, or any other user-entered content.
      */
     private void logImeLifecycle(String event, boolean restarting) {
-        if (!BuildConfig.DEBUG) return;
         boolean inputViewShown;
         try {
             inputViewShown = isInputViewShown();
         } catch (RuntimeException ignored) {
             inputViewShown = false;
         }
-        android.util.Log.d(LIFECYCLE_LOG_TAG,
-                "event=" + event
-                        + " elapsedMs=" + SystemClock.elapsedRealtime()
-                        + " inputViewShown=" + inputViewShown
-                        + " rootPresent=" + (rootView != null)
-                        + " rootHasWindowToken=" + (rootView != null
+        CrashDiagnostics.log("ime", event,
+                "shown=" + inputViewShown
+                        + ",root=" + (rootView != null)
+                        + ",windowToken=" + (rootView != null
                                 && rootView.getWindowToken() != null)
-                        + " page=" + page
-                        + " restarting=" + restarting);
+                        + ",page=" + page
+                        + ",restarting=" + restarting);
     }
     private static final String KEY_MODE = "default_mode";
     private static final String KEY_SKIN = "skin";
@@ -491,6 +486,8 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onCreate() {
         super.onCreate();
+        CrashDiagnostics.install(this);
+        CrashDiagnostics.log("ime", "service_on_create", "service_created");
         prefs = getSharedPreferences(PREF, MODE_PRIVATE);
         prefs.registerOnSharedPreferenceChangeListener(userWordsPrefListener);
         // 先把空壳放上：6.3MB / 22.5 万行的解析绝不能占着主线程
@@ -552,6 +549,7 @@ public class MyImeService extends InputMethodService {
                 } catch (Exception | OutOfMemoryError error) {
                     if (Thread.currentThread().isInterrupted()
                             || requestId != dictionaryLoadRequestId.get()) return;
+                    CrashDiagnostics.logException("dictionary", "main_load_failed", error);
                     android.util.Log.e("MyIME", "主词库加载失败", error);
                     uiHandler.post(() -> {
                         if (requestId != dictionaryLoadRequestId.get()) return;
@@ -570,6 +568,7 @@ public class MyImeService extends InputMethodService {
                 try {
                     loadedU = UModeDictionary.load(getApplicationContext());
                 } catch (Exception | OutOfMemoryError error) {
+                    CrashDiagnostics.logException("dictionary", "u_dictionary_load_failed", error);
                     android.util.Log.w("MyIME", "U 拆字词库加载失败", error);
                     loadedU = new UModeDictionary();
                 }
@@ -578,6 +577,7 @@ public class MyImeService extends InputMethodService {
                 try {
                     loaded.warm(warmMode);
                 } catch (RuntimeException | OutOfMemoryError error) {
+                    CrashDiagnostics.logException("dictionary", "index_warm_failed", error);
                     android.util.Log.w("MyIME", "词库索引预热失败", error);
                 }
                 if (Thread.currentThread().isInterrupted()
@@ -636,6 +636,7 @@ public class MyImeService extends InputMethodService {
             return inputView;
         } catch (Throwable t) {
             // Keep the fallback UI, but retain the complete stack trace for crash diagnosis.
+            CrashDiagnostics.logException("ime", "input_view_init_failed", t);
             android.util.Log.e("MyIME", "输入视图初始化失败", t);
             TextView err = new TextView(this);
             err.setText("键盘初始化失败，请把这行字发给我：\n" + t);
@@ -1304,6 +1305,10 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        CrashDiagnostics.log("ime", "configuration_changed",
+                "orientation=" + newConfig.orientation
+                        + ",keyboardHidden=" + newConfig.keyboardHidden
+                        + ",uiMode=" + (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK));
         logImeLifecycle("onConfigurationChanged", false);
         if (prefs != null) applySkin();
         if (rootView != null && keyboardArea != null) {
@@ -3407,6 +3412,9 @@ public class MyImeService extends InputMethodService {
     // ---------------- 键盘绘制 ----------------
 
     private void buildKeyboard() {
+        CrashDiagnostics.log("ime", "build_keyboard", "page=" + page
+                + ",root=" + (rootView != null)
+                + ",area=" + (keyboardArea != null));
         logImeLifecycle("buildKeyboard", false);
         keyboardArea.removeAllViews();
         switch (page) {
