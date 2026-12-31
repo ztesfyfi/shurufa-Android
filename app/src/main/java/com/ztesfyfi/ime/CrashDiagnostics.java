@@ -36,7 +36,11 @@ public final class CrashDiagnostics {
             final Thread.UncaughtExceptionHandler previous =
                     Thread.getDefaultUncaughtExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
-                writeCrash(thread, error);
+                try {
+                    writeCrash(thread, error);
+                } catch (Throwable ignored) {
+                    // Never prevent Android's original crash handler from running.
+                }
                 if (previous != null) {
                     previous.uncaughtException(thread, error);
                 } else {
@@ -109,10 +113,9 @@ public final class CrashDiagnostics {
             try (FileOutputStream out = new FileOutputStream(file, true)) {
                 out.write(record.getBytes(StandardCharsets.UTF_8));
                 out.flush();
-                out.getFD().sync();
             }
-        } catch (IOException ignored) {
-            // Diagnostics must never interfere with keyboard operation.
+        } catch (Throwable ignored) {
+            // Diagnostics must never interfere with keyboard operation, including under memory pressure.
         }
     }
 
