@@ -797,16 +797,34 @@ public class Dictionary {
             return lookupPinyin(normalized, freq, true, bucket, userWords);
         }
         if ("pinyin9".equals(mode)) return lookupT9(input, freq);
+        if ("english9".equals(mode)) {
+            List<Entry> snapshot;
+            synchronized (this) {
+                snapshot = new ArrayList<>(englishT9);
+            }
+            return lookupEnglishT9(input, freq, snapshot);
+        }
+        if ("jyutping".equals(mode)) {
+            List<Entry> bucket;
+            synchronized (this) {
+                List<Entry> source = jyutpingBuckets == null
+                        ? null : jyutpingBuckets.get(input.charAt(0));
+                bucket = source == null ? new ArrayList<>() : new ArrayList<>(source);
+            }
+            return lookupJyutping(input, freq, bucket);
+        }
+        boolean isStroke = "stroke".equals(mode);
+        List<Entry> bucket;
+        Set<String> userWords;
         synchronized (this) {
-            if ("english9".equals(mode)) return lookupEnglishT9(input, freq);
-            if ("jyutping".equals(mode)) return lookupJyutping(input, freq);
-            boolean isStroke = "stroke".equals(mode);
             if (isStroke) ensureStroke();
             else ensureWubi();
-            List<Entry> src = (isStroke ? strokeBuckets : wubiBuckets).get(input.charAt(0));
-            if (src == null) return new ArrayList<>();
-            return rank(src, input, freq, isStroke);
+            Map<Character, List<Entry>> index = isStroke ? strokeBuckets : wubiBuckets;
+            List<Entry> source = index == null ? null : index.get(input.charAt(0));
+            bucket = source == null ? new ArrayList<>() : new ArrayList<>(source);
+            userWords = new HashSet<>(userWordTexts);
         }
+        return rank(bucket, input, freq, isStroke, userWords);
     }
 
     private void loadEnglishT9() {
@@ -1236,9 +1254,17 @@ public class Dictionary {
     }
 
     private List<Entry> lookupEnglishT9(String digits, Freq freq) {
+        List<Entry> snapshot;
+        synchronized (this) {
+            snapshot = new ArrayList<>(englishT9);
+        }
+        return lookupEnglishT9(digits, freq, snapshot);
+    }
+
+    private List<Entry> lookupEnglishT9(String digits, Freq freq, List<Entry> entries) {
         List<Hit> hits = new ArrayList<>();
         long now = System.currentTimeMillis();
-        for (Entry e : englishT9) {
+        for (Entry e : entries) {
             if (!e.code.startsWith(digits)) continue;
             int level = e.code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
@@ -1250,9 +1276,18 @@ public class Dictionary {
 
     /** 粤拼免声调前缀检索；字符与词条均来自独立的 CC BY 4.0 粤语词库。 */
     private List<Entry> lookupJyutping(String input, Freq freq) {
-        if (jyutpingBuckets == null || input == null || input.isEmpty()) return new ArrayList<>();
-        List<Entry> bucket = jyutpingBuckets.get(input.charAt(0));
-        if (bucket == null) return new ArrayList<>();
+        if (input == null || input.isEmpty()) return new ArrayList<>();
+        List<Entry> bucket;
+        synchronized (this) {
+            List<Entry> source = jyutpingBuckets == null
+                    ? null : jyutpingBuckets.get(input.charAt(0));
+            bucket = source == null ? new ArrayList<>() : new ArrayList<>(source);
+        }
+        return lookupJyutping(input, freq, bucket);
+    }
+
+    private List<Entry> lookupJyutping(String input, Freq freq, List<Entry> bucket) {
+        if (input == null || input.isEmpty() || bucket.isEmpty()) return new ArrayList<>();
         List<Hit> hits = new ArrayList<>();
         long now = System.currentTimeMillis();
         for (Entry e : bucket) {
@@ -1504,13 +1539,23 @@ public class Dictionary {
     /** 笔画、五笔：等长精确码优先，再按权重。 */
     private List<Entry> rank(List<Entry> bucket, String input, Freq freq,
                              boolean wildcard) {
+        Set<String> userWords;
+        synchronized (this) {
+            userWords = new HashSet<>(userWordTexts);
+        }
+        return rank(bucket, input, freq, wildcard, userWords);
+    }
+
+    private List<Entry> rank(List<Entry> bucket, String input, Freq freq,
+                             boolean wildcard, Set<String> userWords) {
         long now = System.currentTimeMillis();
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             if (!matches(e.code, input, wildcard)) continue;
             int level = e.code.length() == input.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
-            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
+            hits.add(new Hit(e, level, priorityUserWord(e, freq, userWords),
+                    score(e, level, freq, now)));
         }
         return collect(hits, MAX_LOOKUP_CANDIDATES);
     }
