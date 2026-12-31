@@ -541,7 +541,7 @@ public class MyImeService extends InputMethodService {
                     if (loaded.size() == 0) {
                         throw new IllegalStateException("词库为空");
                     }
-                } catch (Exception error) {
+                } catch (Exception | OutOfMemoryError error) {
                     if (Thread.currentThread().isInterrupted()
                             || requestId != dictionaryLoadRequestId.get()) return;
                     android.util.Log.e("MyIME", "主词库加载失败", error);
@@ -561,7 +561,7 @@ public class MyImeService extends InputMethodService {
                 UModeDictionary loadedU;
                 try {
                     loadedU = UModeDictionary.load(getApplicationContext());
-                } catch (Exception error) {
+                } catch (Exception | OutOfMemoryError error) {
                     android.util.Log.w("MyIME", "U 拆字词库加载失败", error);
                     loadedU = new UModeDictionary();
                 }
@@ -569,7 +569,7 @@ public class MyImeService extends InputMethodService {
                         || requestId != dictionaryLoadRequestId.get()) return;
                 try {
                     loaded.warm(warmMode);
-                } catch (RuntimeException error) {
+                } catch (RuntimeException | OutOfMemoryError error) {
                     android.util.Log.w("MyIME", "词库索引预热失败", error);
                 }
                 if (Thread.currentThread().isInterrupted()
