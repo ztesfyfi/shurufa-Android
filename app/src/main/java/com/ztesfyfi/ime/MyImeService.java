@@ -4375,9 +4375,10 @@ public class MyImeService extends InputMethodService {
                     LinearLayout.LayoutParams.MATCH_PARENT));
             return;
         }
-        int visibleCount = Math.min(50, show.size());
-        for (int i = 0; i < visibleCount; i++) {
-            Dictionary.Entry e = show.get(i);
+        // 主输入态只展示前 10 个候选；其余结果通过右侧「更多」分页查看。
+        List<Dictionary.Entry> firstScreen = Dictionary.firstScreenCandidates(show);
+        for (int i = 0; i < firstScreen.size(); i++) {
+            Dictionary.Entry e = firstScreen.get(i);
             TextView tv = new TextView(this);
             tv.setText(e.rare ? e.word + " ·" : e.word);
             tv.setContentDescription(e.rare ? e.word + "，生僻字" : e.word);
