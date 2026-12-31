@@ -763,28 +763,42 @@ public class Dictionary {
     }
 
     /** '?' 是任意笔画通配符；等长精确码优先，再按权重降序，最多 24 个候选。 */
-    public synchronized List<Entry> lookup(String mode, String input) {
+    public List<Entry> lookup(String mode, String input) {
         return lookup(mode, input, (Freq) null);
     }
 
     /**
-     * freq 是用户打字习惯：常打的、新近打的词自动前置。
+     * freq 是用户打字习惯：常打的、新近打过的词自动前置。
      * 兼容老调用：直接传 Map&lt;String,Integer&gt; 也认（没有时间信息，按「刚打过」算）。
+     *
+     * 拼音热路径只在锁内复制不可变 Entry 引用和用户词标记快照；
+     * 匹配、词频回调、排序全部在锁外执行，避免慢 Freq 实现阻塞自造词更新。
      */
-    public synchronized List<Entry> lookup(String mode, String input, Freq freq) {
+    public List<Entry> lookup(String mode, String input, Freq freq) {
         if (input == null || input.isEmpty()) return new ArrayList<>();
-        if ("pinyin9".equals(mode)) return lookupT9(input, freq);
-        if ("english9".equals(mode)) return lookupEnglishT9(input, freq);
-        if ("jyutping".equals(mode)) return lookupJyutping(input, freq);
         if ("pinyin".equals(mode) || "shuangpin".equals(mode)) {
-            return lookupPinyin(input, freq);
+            String normalized = normalizePinyinInput(input);
+            if (normalized.isEmpty()) return new ArrayList<>();
+            List<Entry> bucket;
+            Set<String> userWords;
+            synchronized (this) {
+                List<Entry> source = pinyinBuckets.get(normalized.charAt(0));
+                bucket = source == null ? new ArrayList<>() : new ArrayList<>(source);
+                userWords = new HashSet<>(userWordTexts);
+            }
+            return lookupPinyin(normalized, freq, true, bucket, userWords);
         }
-        boolean isStroke = "stroke".equals(mode);
-        if (isStroke) ensureStroke();
-        else ensureWubi();
-        List<Entry> src = (isStroke ? strokeBuckets : wubiBuckets).get(input.charAt(0));
-        if (src == null) return new ArrayList<>();
-        return rank(src, input, freq, isStroke);
+        synchronized (this) {
+            if ("pinyin9".equals(mode)) return lookupT9(input, freq);
+            if ("english9".equals(mode)) return lookupEnglishT9(input, freq);
+            if ("jyutping".equals(mode)) return lookupJyutping(input, freq);
+            boolean isStroke = "stroke".equals(mode);
+            if (isStroke) ensureStroke();
+            else ensureWubi();
+            List<Entry> src = (isStroke ? strokeBuckets : wubiBuckets).get(input.charAt(0));
+            if (src == null) return new ArrayList<>();
+            return rank(src, input, freq, isStroke);
+        }
     }
 
     private void loadEnglishT9() {
@@ -1261,8 +1275,19 @@ public class Dictionary {
     private List<Entry> lookupPinyin(String input, Freq freq, boolean allowFuzzy) {
         input = normalizePinyinInput(input);
         if (input.isEmpty()) return new ArrayList<>();
-        List<Entry> bucket = pinyinBuckets.get(input.charAt(0));
-        if (bucket == null) return new ArrayList<>();
+        List<Entry> bucket;
+        Set<String> userWords;
+        synchronized (this) {
+            List<Entry> source = pinyinBuckets.get(input.charAt(0));
+            bucket = source == null ? new ArrayList<>() : new ArrayList<>(source);
+            userWords = new HashSet<>(userWordTexts);
+        }
+        return lookupPinyin(input, freq, allowFuzzy, bucket, userWords);
+    }
+
+    private List<Entry> lookupPinyin(String input, Freq freq, boolean allowFuzzy,
+                                     List<Entry> bucket, Set<String> userWords) {
+        if (input == null || input.isEmpty() || bucket.isEmpty()) return new ArrayList<>();
 
         long now = System.currentTimeMillis();
         boolean abbrOk = input.length() >= 2;
@@ -1286,15 +1311,15 @@ public class Dictionary {
                 if (m == 0) continue;
                 level = m == 2 ? SCORE_MIXED_EXACT : SCORE_MIXED_PART;
             }
-            hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
+            hits.add(new Hit(e, level, priorityUserWord(e, freq, userWords), score(e, level, freq, now)));
         }
 
         List<Entry> out = collect(hits, MAX_LOOKUP_CANDIDATES);
 
         // 一个都没命中：先按模糊音再按编辑距离捞回来，打错一个字母不至于空着
-        if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq);
+        if (allowFuzzy && out.isEmpty()) out = fuzzyHits(bucket, input, freq, userWords);
         if (allowFuzzy && out.isEmpty() && input.length() >= 2) {
-            out = nearHits(bucket, input, freq);
+            out = nearHits(bucket, input, freq, userWords);
         }
         return out;
     }
@@ -1303,9 +1328,14 @@ public class Dictionary {
         return isUserWord && penalty <= 0;
     }
 
-    private boolean priorityUserWord(Entry entry, Freq freq) {
-        return shouldPrioritizeUserWord(userWordTexts.contains(entry.word + '\u0000' + entry.code),
+    private boolean priorityUserWord(Entry entry, Freq freq, Set<String> userWords) {
+        return shouldPrioritizeUserWord(userWords.contains(entry.word + '\u0000' + entry.code),
                 freq == null ? 0 : freq.penalty(entry.word));
+    }
+
+    /** 非拼音快路径仍在 Dictionary monitor 内调用。 */
+    private boolean priorityUserWord(Entry entry, Freq freq) {
+        return priorityUserWord(entry, freq, userWordTexts);
     }
 
     /**
@@ -1404,7 +1434,7 @@ public class Dictionary {
     }
 
     /** zh/z、ch/c、sh/s、in/ing、en/eng、an/ang 归一化后按最宽松的前缀匹配。 */
-    private List<Entry> fuzzyHits(List<Entry> bucket, String input, Freq freq) {
+    private List<Entry> fuzzyHits(List<Entry> bucket, String input, Freq freq, Set<String> userWords) {
         long now = System.currentTimeMillis();
         String fz = fuzzy(input);
         List<Hit> hits = new ArrayList<>();
@@ -1412,20 +1442,20 @@ public class Dictionary {
             if (e.code.startsWith(fz) || fuzzy(e.code).startsWith(fz)
                     || (input.length() >= 2 && e.abbr.startsWith(input))) {
                 int level = SCORE_MIXED_PART;
-                hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
+                hits.add(new Hit(e, level, priorityUserWord(e, freq, userWords), score(e, level, freq, now)));
             }
         }
         return collect(hits, 300);
     }
 
     /** 编辑距离 1 兜底：只看长度差 ≤1 的条目，够快，也不会给出离谱的结果。 */
-    private List<Entry> nearHits(List<Entry> bucket, String input, Freq freq) {
+    private List<Entry> nearHits(List<Entry> bucket, String input, Freq freq, Set<String> userWords) {
         long now = System.currentTimeMillis();
         List<Hit> hits = new ArrayList<>();
         for (Entry e : bucket) {
             if (Math.abs(e.code.length() - input.length()) > 1) continue;
             if (editDistance(e.code, input) <= 1) {
-                hits.add(new Hit(e, SCORE_MIXED_PART, priorityUserWord(e, freq), score(e, SCORE_MIXED_PART, freq, now)));
+                hits.add(new Hit(e, SCORE_MIXED_PART, priorityUserWord(e, freq, userWords), score(e, SCORE_MIXED_PART, freq, now)));
             }
             // 最多暂存 1000 个近似命中，避免模糊输入扩大内存占用。
             if (hits.size() >= MAX_LOOKUP_CANDIDATES) break;
