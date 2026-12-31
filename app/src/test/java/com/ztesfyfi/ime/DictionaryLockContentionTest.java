@@ -67,4 +67,47 @@ public class DictionaryLockContentionTest {
             pool.awaitTermination(2, TimeUnit.SECONDS);
         }
     }
+
+    @Test public void pinyin9FrequencyCallbacksDoNotHoldDictionaryMonitor() throws Exception {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("是", "shi", 100);
+        java.util.concurrent.CountDownLatch callbackEntered =
+                new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch releaseCallback =
+                new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<?> lookup = pool.submit(() ->
+                    dictionary.lookup("pinyin9", "744", new Dictionary.Freq() {
+                        @Override public int count(String word) { return 1; }
+                        @Override public long lastUsed(String word) { return System.currentTimeMillis(); }
+                        @Override public int penalty(String word) {
+                            callbackEntered.countDown();
+                            try {
+                                if (!releaseCallback.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                                    throw new AssertionError("timed out waiting to release frequency callback");
+                                }
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                throw new AssertionError(e);
+                            }
+                            return 0;
+                        }
+                    }));
+            assertTrue("lookup should reach frequency callback",
+                    callbackEntered.await(1, java.util.concurrent.TimeUnit.SECONDS));
+
+            java.util.concurrent.Future<?> writer = pool.submit(
+                    () -> dictionary.addWord("动态词", "dong tai ci", 8000));
+            writer.get(1, java.util.concurrent.TimeUnit.SECONDS);
+            releaseCallback.countDown();
+            lookup.get(1, java.util.concurrent.TimeUnit.SECONDS);
+
+            assertTrue(dictionary.hasWord("动态词"));
+        } finally {
+            releaseCallback.countDown();
+            pool.shutdownNow();
+        }
+    }
 }
