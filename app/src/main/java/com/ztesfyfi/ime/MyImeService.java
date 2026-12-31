@@ -147,6 +147,8 @@ public class MyImeService extends InputMethodService {
     private static final String KEY_FOLLOW_SYSTEM_DARK = "follow_system_dark";
 
     private SharedPreferences prefs;
+    /** Prevent already-posted main-thread callbacks from touching a destroyed IME service. */
+    private volatile boolean serviceDestroyed = false;
     private String mode;
     private boolean english = false;
     /** 英文键盘当前是否大写（「大写」键切换，状态保持到再点一次）。 */
@@ -231,10 +233,12 @@ public class MyImeService extends InputMethodService {
 
     private final SharedPreferences.OnSharedPreferenceChangeListener userWordsPrefListener =
             (sharedPreferences, key) -> {
-                if (!USER_WORDS_KEY.equals(key)) return;
+                if (serviceDestroyed || !USER_WORDS_KEY.equals(key)) return;
                 String current = sharedPreferences.getString(USER_WORDS_KEY, "");
                 if (current.equals(lastAppliedUserWordsRaw)) return;
                 uiHandler.post(() -> {
+                    // Listener removal does not retract a callback already queued on the main thread.
+                    if (serviceDestroyed) return;
                     // 设置页与输入法服务处于同一进程；prefs 变化后同步替换内存词库，
                     // 避免「设置已清空、当前 IME 仍继续给出旧自造词」。
                     refreshUserWordsAfterPreferenceChange();
@@ -457,6 +461,7 @@ public class MyImeService extends InputMethodService {
 
     @Override
     public void onDestroy() {
+        serviceDestroyed = true;
         candidateRequestId.incrementAndGet();
         userWordsLoadRequestId.incrementAndGet();
         dictionaryLoadRequestId.incrementAndGet();
