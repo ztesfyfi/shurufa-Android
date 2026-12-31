@@ -110,4 +110,55 @@ public class DictionaryLockContentionTest {
             pool.shutdownNow();
         }
     }
+
+    @Test public void singleCharacterFrequencyCallbacksDoNotHoldDictionaryMonitor() throws Exception {
+        assertWriterCanUpdateDuringFrequencyCallback(
+                (dictionary, freq) -> dictionary.singleChars("shi", freq));
+    }
+
+    @Test public void associationFrequencyCallbacksDoNotHoldDictionaryMonitor() throws Exception {
+        assertWriterCanUpdateDuringFrequencyCallback(
+                (dictionary, freq) -> dictionary.associate("是", freq));
+    }
+
+    private void assertWriterCanUpdateDuringFrequencyCallback(
+            java.util.function.BiConsumer<Dictionary, Dictionary.Freq> lookupAction) throws Exception {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("是", "shi", 100);
+        dictionary.addWord("是的", "shi de", 100);
+        CountDownLatch callbackEntered = new CountDownLatch(1);
+        CountDownLatch releaseCallback = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        Dictionary.Freq freq = new Dictionary.Freq() {
+            @Override public int count(String word) { return 1; }
+            @Override public long lastUsed(String word) { return System.currentTimeMillis(); }
+            @Override public int penalty(String word) {
+                callbackEntered.countDown();
+                try {
+                    if (!releaseCallback.await(2, TimeUnit.SECONDS)) {
+                        throw new AssertionError("timed out waiting to release frequency callback");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+                return 0;
+            }
+        };
+        try {
+            java.util.concurrent.Future<?> lookup = pool.submit(() -> lookupAction.accept(dictionary, freq));
+            assertTrue("lookup should reach frequency callback",
+                    callbackEntered.await(1, TimeUnit.SECONDS));
+            java.util.concurrent.Future<?> writer = pool.submit(
+                    () -> dictionary.addWord("动态词", "dong tai ci", 8000));
+            writer.get(1, TimeUnit.SECONDS);
+            releaseCallback.countDown();
+            lookup.get(1, TimeUnit.SECONDS);
+            assertTrue(dictionary.hasWord("动态词"));
+        } finally {
+            releaseCallback.countDown();
+            pool.shutdownNow();
+            pool.awaitTermination(2, TimeUnit.SECONDS);
+        }
+    }
 }
