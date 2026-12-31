@@ -597,6 +597,8 @@ public class MyImeService extends InputMethodService {
             logImeLifecycle("onCreateInputView", false);
             return inputView;
         } catch (Throwable t) {
+            // Keep the fallback UI, but retain the complete stack trace for crash diagnosis.
+            android.util.Log.e("MyIME", "输入视图初始化失败", t);
             TextView err = new TextView(this);
             err.setText("键盘初始化失败，请把这行字发给我：\n" + t);
             err.setTextColor(Color.RED);
