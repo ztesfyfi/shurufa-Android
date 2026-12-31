@@ -24,7 +24,8 @@ public class PinyinEngineRegressionTest {
         for (int i = 0; i < firstPage.size(); i++) {
             assertSame(source.get(i), firstPage.get(i));
         }
-        assertSame(source.get(10), source.get(10)); // remaining candidates stay available to paging
+        assertEquals(15, source.size());
+        assertEquals("词10", source.get(10).word); // remaining candidates stay available to paging
     }
 
     @Test public void firstScreenCandidatesHandleShortAndEmptyLists() {
