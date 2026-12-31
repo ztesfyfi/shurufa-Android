@@ -4414,10 +4414,8 @@ public class MyImeService extends InputMethodService {
 
     /** 默认隐藏生僻字；开启后按词库排序显示。 */
     private List<Dictionary.Entry> filterRareCandidates(List<Dictionary.Entry> source) {
-        if (source == null || prefs == null || prefs.getBoolean(SHOW_RARE_KEY, false)) return source;
-        List<Dictionary.Entry> filtered = new ArrayList<>();
-        for (Dictionary.Entry entry : source) if (!entry.rare) filtered.add(entry);
-        return filtered;
+        boolean showRare = prefs == null || prefs.getBoolean(SHOW_RARE_KEY, false);
+        return Dictionary.filterRareCandidates(source, showRare);
     }
 
     private static boolean contains(List<Dictionary.Entry> list, Dictionary.Entry e) {

@@ -147,7 +147,23 @@ public class PinyinEngineRegressionTest {
     @Test public void extensionCharactersUseDictionaryWeightForRareClassification() {
         assertTrue(new Dictionary.Entry("qiu", "㐀", 1, "q", 0).rare);
         assertFalse(new Dictionary.Entry("qiu", "㐀", 500, "q", 0).rare);
+        assertTrue(new Dictionary.Entry("yi", "𬻿", 8000, "y", 0).rare);
         assertFalse(new Dictionary.Entry("ni", "你", 1, "n", 0).rare);
+    }
+
+    @Test public void supplementaryHanIsRemovedFromDefaultCandidateResults() {
+        Dictionary dictionary = Dictionary.empty(null);
+        dictionary.addWord("𬻿", "yi", 8000);
+        dictionary.addWord("一", "yi", 10000);
+
+        List<Dictionary.Entry> raw = dictionary.lookup("pinyin", "yi");
+        assertTrue(raw.stream().anyMatch(entry -> "𬻿".equals(entry.word)));
+        assertFalse(Dictionary.filterRareCandidates(raw, false).stream()
+                .anyMatch(entry -> "𬻿".equals(entry.word)));
+        assertTrue(Dictionary.filterRareCandidates(raw, false).stream()
+                .anyMatch(entry -> "一".equals(entry.word)));
+        assertTrue(Dictionary.filterRareCandidates(raw, true).stream()
+                .anyMatch(entry -> "𬻿".equals(entry.word)));
     }
 
     @Test public void downrankedUserWordsLoseTheirSpecialPriority() {
