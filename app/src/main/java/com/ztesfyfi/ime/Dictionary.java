@@ -1333,6 +1333,11 @@ public class Dictionary {
                 freq == null ? 0 : freq.penalty(entry.word));
     }
 
+    /** 非拼音快路径仍在 Dictionary monitor 内调用。 */
+    private boolean priorityUserWord(Entry entry, Freq freq) {
+        return priorityUserWord(entry, freq, userWordTexts);
+    }
+
     /**
      * 一条候选的总分：匹配分档 + 词库权重 + 用户使用加成（按时间衰减）。
      * 用户加成是浮点算完再取整，衰减档位很少，不会抖。
@@ -1437,7 +1442,7 @@ public class Dictionary {
             if (e.code.startsWith(fz) || fuzzy(e.code).startsWith(fz)
                     || (input.length() >= 2 && e.abbr.startsWith(input))) {
                 int level = SCORE_MIXED_PART;
-                hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
+                hits.add(new Hit(e, level, priorityUserWord(e, freq, userWords), score(e, level, freq, now)));
             }
         }
         return collect(hits, 300);
@@ -1450,7 +1455,7 @@ public class Dictionary {
         for (Entry e : bucket) {
             if (Math.abs(e.code.length() - input.length()) > 1) continue;
             if (editDistance(e.code, input) <= 1) {
-                hits.add(new Hit(e, SCORE_MIXED_PART, priorityUserWord(e, freq), score(e, SCORE_MIXED_PART, freq, now)));
+                hits.add(new Hit(e, SCORE_MIXED_PART, priorityUserWord(e, freq, userWords), score(e, SCORE_MIXED_PART, freq, now)));
             }
             // 最多暂存 1000 个近似命中，避免模糊输入扩大内存占用。
             if (hits.size() >= MAX_LOOKUP_CANDIDATES) break;
