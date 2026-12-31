@@ -11,6 +11,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class CandidateTaskExecutorTest {
+    @Test public void dispatchAfterShutdownIsRejectedWithoutThrowing() {
+        ThreadPoolExecutor executor = CandidateTaskExecutor.create(r -> new Thread(r, "test-candidates"));
+        executor.shutdownNow();
+        assertTrue(!CandidateTaskExecutor.executeIfRunning(executor, () -> { }));
+        assertEquals(null, CandidateTaskExecutor.submitIfRunning(executor, () -> { }));
+    }
+
     @Test public void cancellingActiveCandidateRemovesQueuedStaleQueries() throws Exception {
         ThreadPoolExecutor executor = CandidateTaskExecutor.create(r -> new Thread(r, "test-candidates"));
         CountDownLatch running = new CountDownLatch(1);
