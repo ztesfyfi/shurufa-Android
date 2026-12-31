@@ -788,8 +788,8 @@ public class Dictionary {
             }
             return lookupPinyin(normalized, freq, true, bucket, userWords);
         }
+        if ("pinyin9".equals(mode)) return lookupT9(input, freq);
         synchronized (this) {
-            if ("pinyin9".equals(mode)) return lookupT9(input, freq);
             if ("english9".equals(mode)) return lookupEnglishT9(input, freq);
             if ("jyutping".equals(mode)) return lookupJyutping(input, freq);
             boolean isStroke = "stroke".equals(mode);
@@ -1511,9 +1511,16 @@ public class Dictionary {
      * 拼音九键：先把数字串切成合法拼音组合（33 → de），再按组合走拼音那套排序；
      * 组合之间按常见度排。切不出组合（打了不存在的拼音）才退回数字前缀匹配。
      */
-    private synchronized List<Entry> lookupT9(String digits, Freq freq) {
+    private List<Entry> lookupT9(String digits, Freq freq) {
+        if (digits == null || digits.isEmpty()) return new ArrayList<>();
         ensureT9();
-        if (digits == null || digits.isEmpty() || t9Codes == null) return new ArrayList<>();
+        List<String> codes;
+        List<Entry> entries;
+        synchronized (this) {
+            if (t9Codes == null) return new ArrayList<>();
+            codes = new ArrayList<>(t9Codes);
+            entries = new ArrayList<>(pinyin);
+        }
 
         List<Entry> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -1531,10 +1538,10 @@ public class Dictionary {
         // 兜底：数字前缀匹配（组合切不出来时至少还有候选）
         long now = System.currentTimeMillis();
         List<Hit> hits = new ArrayList<>();
-        for (int i = 0; i < t9Codes.size(); i++) {
-            String code = t9Codes.get(i);
+        for (int i = 0; i < codes.size() && i < entries.size(); i++) {
+            String code = codes.get(i);
             if (code == null || code.length() < digits.length() || !code.startsWith(digits)) continue;
-            Entry e = pinyin.get(i);
+            Entry e = entries.get(i);
             int level = code.length() == digits.length()
                     ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
             hits.add(new Hit(e, level, priorityUserWord(e, freq), score(e, level, freq, now)));
