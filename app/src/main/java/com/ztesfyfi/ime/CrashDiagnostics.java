@@ -62,6 +62,28 @@ public final class CrashDiagnostics {
         }
     }
 
+    public static void logException(String component, String event, Throwable error) {
+        if (logFile == null) return;
+        synchronized (LOCK) {
+            appendLocked("event component=" + safeLabel(component)
+                    + " name=" + safeLabel(event) + " state=exception");
+            Throwable current = error;
+            int depth = 0;
+            while (current != null && depth++ < 8) {
+                appendLocked("exception_type=" + current.getClass().getName());
+                StackTraceElement[] frames = current.getStackTrace();
+                int limit = Math.min(frames.length, 80);
+                for (int i = 0; i < limit; i++) {
+                    StackTraceElement frame = frames[i];
+                    appendLocked("  at " + frame.getClassName() + "."
+                            + frame.getMethodName() + ":" + frame.getLineNumber());
+                }
+                current = current.getCause();
+                if (current != null) appendLocked("caused_by:");
+            }
+        }
+    }
+
     public static String readLog(Context context) {
         install(context);
         synchronized (LOCK) {
