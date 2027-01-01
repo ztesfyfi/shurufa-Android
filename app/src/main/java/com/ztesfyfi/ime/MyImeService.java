@@ -1080,31 +1080,26 @@ public class MyImeService extends InputMethodService {
         return box;
     }
 
+    /** 工具栏图标只显示图形本身；点击反馈由外层工具项提供，不给图标加底纹。 */
     private View iconText(String s) {
         TextView tv = new TextView(this);
         tv.setText(s);
-        tv.setTextSize(16);
+        tv.setTextSize(19);
         tv.setTextColor(cText);
         tv.setGravity(Gravity.CENTER);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(cGrayBg);
-        bg.setCornerRadius(dp(16));
-        tv.setBackground(bg);
+        tv.setBackgroundColor(Color.TRANSPARENT);
         tv.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
         return tv;
     }
 
-    /** 首行第一个按钮：用应用图标（蓝底三条白线），和桌面图标一致。 */
+    /** 设置入口图标同样使用透明底，与其他工具栏图标保持一致。 */
     private View appIconView() {
         ImageView iv = new ImageView(this);
         iv.setImageResource(R.drawable.ic_app_lines);
-        iv.setColorFilter(Color.WHITE);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(cAccent);
-        g.setCornerRadius(dp(5));
-        iv.setBackground(g);
-        iv.setPadding(dp(4), dp(4), dp(4), dp(4));
-        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(20), dp(20)));
+        iv.setColorFilter(cText);
+        iv.setBackgroundColor(Color.TRANSPARENT);
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
         return iv;
     }
 

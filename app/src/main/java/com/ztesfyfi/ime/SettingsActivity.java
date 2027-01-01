@@ -133,7 +133,11 @@ public class SettingsActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(22), dp(16), dp(28));
-        scroll.addView(page);
+        // Keep the settings content pinned to the activity's full available width.
+        // Explicit width avoids a narrow/wrap-content measurement during first layout.
+        scroll.addView(page, new ScrollView.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView title = text("设置", 26, TEXT, true);
         page.addView(title);
@@ -149,7 +153,9 @@ public class SettingsActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
         LinearLayout pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.VERTICAL);
-        page.addView(pages);
+        page.addView(pages, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         String[] sectionNames = {"输入", "词库", "外观", "同步"};
         for (int i = 0; i < sectionNames.length; i++) {
             final int index = i;
