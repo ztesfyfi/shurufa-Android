@@ -80,9 +80,10 @@ public class Dictionary {
                 || Character.UnicodeScript.of(word.codePointAt(0)) != Character.UnicodeScript.HAN) {
             return boost;
         }
-        // 单字学习必须能压过词库静态权重（最高 20,000），否则记录了词频却看不到排序变化。
-        // 约 5 次上屏即可对最高静态权重产生有效竞争；仍受 99 次计数上限和时间衰减约束。
-        return Math.min(DYNAMIC_FREQ_MAX * 10, boost * 10);
+        // 个性化频率与静态词库权重分离：一次明确上屏就产生可见偏好，
+        // 后续按对数增长，避免 99 次上限后继续膨胀；30 天半衰期在 score() 中统一处理。
+        // 1 次约 27,726 分，已超过词库静态权重的最大差值 20,000。
+        return (int) Math.round(40000.0 * Math.log1p(Math.min(count, USE_MAX));
     }
 
     /** 30 天半衰期，至少保留 5% 的历史学习痕迹。 */
