@@ -86,27 +86,16 @@ public class MyImeService extends InputMethodService {
     private static final String KEY_SKIN = "skin";
     private static final String KEY_SKIN_ID = "skin_id";
     private static final String KEY_HEIGHT = "key_height";
-    private static final String KEY_PHRASES = "phrases";
-    private static final String CLIP_KEY = "clip_history";
-    private static final String FREQ_KEY = "user_freq";
-    private static final String FREQ_TIME_KEY = "user_freq_time";
-    private static final String LEARN_KEY = "phrase_counts";
-    private static final int CLIP_LIMIT = 200;
     /** 顶部只有一行：平时是工具栏，打字时被候选栏覆盖，面板页显示标题。 */
     private static final int HEADER_HEIGHT = 46;
     /** 输入编码独立占一行，候选栏不再与编码胶囊混排。 */
     private static final int CODE_CAPSULE_HEIGHT = 24;
     /** 同一句话连续打满 3 次，自动收进常用语。 */
     private static final int LEARN_MIN_COUNT = 3;
-    private static final int PHRASE_LIMIT = 200;
-    private static final String KEY_RECENT_SYMBOLS = "recent_symbols";
-    private static final int RECENT_SYMBOL_LIMIT = 30;
-    private static final String KEY_RECENT_EMOJIS = "recent_emojis";
     private static final String KEY_SYMBOL_TAB = "last_symbol_tab";
     private static final String KEY_EMOJI_TAB = "last_emoji_tab";
     private static final String KEY_DEFAULT_ENGLISH = "default_english_mode";
     private static final String KEY_ONE_HAND = "one_hand_mode";
-    private static final int RECENT_EMOJI_LIMIT = 60;
 
     /** 键盘当前显示的页。 */
     private static final int PAGE_KEY = 0;
@@ -154,8 +143,6 @@ public class MyImeService extends InputMethodService {
     private int emojiTab = 0;
     private int inputModeCategory = 0;
     private int emojiTabScrollX = 0;
-    /** 最近点过的符号，常用分类里排最前。 */
-    private final java.util.List<String> recentSymbols = new java.util.ArrayList<>();
     private boolean associating = false;
     private String assocBase = "";
     /** 联想链累计起来的整句，如「你」+「死我活」，用来对齐词库里的整词。 */
@@ -177,18 +164,15 @@ public class MyImeService extends InputMethodService {
             }
         }
     };
-    private final List<String> clipHistory = new ArrayList<>();
-    private final java.util.LinkedHashSet<String> clipPinned = new java.util.LinkedHashSet<>();
+    // ---------------- 个人数据存储（ARCHITECTURE 第 5 层） ----------------
+    // 自造词/常用语/词频/剪贴板/最近符号的存取都下沉到独立类，服务只做协调。
+    private UserWordsStore userWordsStore;
+    private PhraseStore phraseStore;
+    private FreqTracker freqTracker;
+    private ClipStore clipStore;
+    private RecentSymbolsStore recentsStore;
     private String clipSearchQuery = "";
-    private final java.util.HashMap<String, Integer> userFreq = new java.util.HashMap<>();
-    /** 词 → 最后一次上屏时间（毫秒）。排序时按它做衰减，老词自动让位。 */
-    private final java.util.HashMap<String, Long> freqTime = new java.util.HashMap<>();
-    private final java.util.HashSet<String> downrankedWords = new java.util.HashSet<>();
-    /** 词频最多记到这么多次，再多也没区分意义。 */
-    private static final int FREQ_MAX = 99;
-    /** 词频有改动还没落盘（每按一个字都写一次 JSON 太亏，攒一下再写）。 */
-    private boolean freqDirty = false;
-    private boolean freqSavePending = false;
+    private String phraseSearchQuery = "";
     private final android.os.Handler uiHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     // 候选查询串行执行：避免快速连续按键时多个词库查询同时占用 CPU。
@@ -202,23 +186,16 @@ public class MyImeService extends InputMethodService {
     private final ExecutorService dictionaryWarmExecutor = Executors.newSingleThreadExecutor(r ->
             new Thread(r, "MyIME-DictionaryWarm"));
     // 自造词解析独立后台执行，避免偏好变更/同步时在主线程解析数千条词。
-    private final ThreadPoolExecutor userWordsLoadExecutor = new ThreadPoolExecutor(
-            1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
-            new java.util.concurrent.LinkedBlockingQueue<>(),
-            r -> new Thread(r, "MyIME-UserWords"));
-    private final AtomicLong userWordsLoadRequestId = new AtomicLong();
+    // （executor 已随自造词存储迁入 UserWordsStore）
     // 主词库加载也纳入服务生命周期，避免裸线程在 IME 销毁后继续回调。
     private final ExecutorService dictionaryLoadExecutor = Executors.newSingleThreadExecutor(r ->
             new Thread(r, "MyIME-DictionaryLoad"));
     private final AtomicLong dictionaryLoadRequestId = new AtomicLong();
     private volatile Future<?> activeDictionaryLoadTask;
-    private volatile Future<?> activeUserWordsLoadTask;
-    /** Avoid reparsing our own canonical SharedPreferences write-back. */
-    private volatile String lastAppliedUserWordsRaw;
     private volatile boolean t9WarmQueued = false;
+    private boolean resetInputStateOnStartView = true;
     // Invalidate queued/running T9 warm callbacks when this IME service is destroyed.
     private final AtomicLong dictionaryWarmRequestId = new AtomicLong();
-    private boolean resetInputStateOnStartView = true;
     private final AtomicLong candidateRequestId = new AtomicLong();
     private final AtomicLong associationRequestId = new AtomicLong();
     private void refreshUserWordsAfterPreferenceChange() {
@@ -228,9 +205,9 @@ public class MyImeService extends InputMethodService {
 
     private final SharedPreferences.OnSharedPreferenceChangeListener userWordsPrefListener =
             (sharedPreferences, key) -> {
-                if (serviceDestroyed || !USER_WORDS_KEY.equals(key)) return;
-                String current = sharedPreferences.getString(USER_WORDS_KEY, "");
-                if (current.equals(lastAppliedUserWordsRaw)) return;
+                if (serviceDestroyed || !UserWordsStore.PREF_KEY.equals(key)) return;
+                String current = sharedPreferences.getString(UserWordsStore.PREF_KEY, "");
+                if (userWordsStore == null || current.equals(userWordsStore.lastApplied())) return;
                 uiHandler.post(() -> {
                     // Listener removal does not retract a callback already queued on the main thread.
                     if (serviceDestroyed) return;
@@ -239,10 +216,6 @@ public class MyImeService extends InputMethodService {
                     refreshUserWordsAfterPreferenceChange();
                 });
             };
-    /** 自动学习：连续上屏内容的出现次数。 */
-    private final java.util.HashMap<String, Integer> phraseCounts = new java.util.HashMap<>();
-    private final java.util.LinkedHashSet<String> pinnedPhrases = new java.util.LinkedHashSet<>();
-    private String phraseSearchQuery = "";
 
     // ---------------- 组词学习（拼音逐字上屏 → 造词） ----------------
     /** 最近连续上屏的单字（最多 5 个）。 */
@@ -256,14 +229,7 @@ public class MyImeService extends InputMethodService {
      * 真正的断句靠空格/标点/回删/整词上屏来判定。
      */
     private static final long WORD_LEARN_GAP = 90000;
-    private static final String USER_WORDS_KEY = "user_words";
     private static final String SHOW_RARE_KEY = "show_rare_chars";
-    private static final String DOWNRANK_KEY = "downranked_words";
-    private static final int WORD_DOWNRANK_PENALTY = 12000;
-    /** 自造词上限，超了先丢最早收的。 */
-    private static final int USER_WORDS_MAX = UserDictionary.MAX_ENTRIES;
-    /** 用户自造词：词 → 带音节空格的拼音。 */
-    private final java.util.LinkedHashMap<String, UserDictionary.Entry> userWords = new java.util.LinkedHashMap<>();
     private long learnToastAt = 0;
     private final StringBuilder composing = new StringBuilder();
     private int keyHeight = 56;
@@ -367,7 +333,6 @@ public class MyImeService extends InputMethodService {
     /** 表情分类与内容：从 assets/emoji.tsv 读，见 gen_emoji.py。 */
     private String[] emojiTabs = {"最近", "表情"};
     private String[] emojis = {"", ""};
-    private final java.util.List<String> recentEmojis = new java.util.ArrayList<>();
     /** 表情网格分批渲染，避免手势分类 2300+ 个条目一次创建大量 View。 */
     private static final int EMOJI_BATCH_SIZE = 120;
     private int emojiVisibleCount = EMOJI_BATCH_SIZE;
@@ -399,25 +364,11 @@ public class MyImeService extends InputMethodService {
     }
 
     private void loadRecentEmojis() {
-        recentEmojis.clear();
-        String raw = prefs.getString(KEY_RECENT_EMOJIS, "");
-        if (raw == null || raw.isEmpty()) return;
-        for (String item : raw.split(" ")) {
-            if (!item.isEmpty() && !recentEmojis.contains(item)) {
-                recentEmojis.add(item);
-                if (recentEmojis.size() >= RECENT_EMOJI_LIMIT) break;
-            }
-        }
+        recentsStore.loadEmojis();
     }
 
     private void noteRecentEmoji(String emoji) {
-        if (emoji == null || emoji.isEmpty()) return;
-        recentEmojis.remove(emoji);
-        recentEmojis.add(0, emoji);
-        while (recentEmojis.size() > RECENT_EMOJI_LIMIT) {
-            recentEmojis.remove(recentEmojis.size() - 1);
-        }
-        prefs.edit().putString(KEY_RECENT_EMOJIS, String.join(" ", recentEmojis)).apply();
+        recentsStore.noteEmoji(emoji);
     }
 
     /**
@@ -458,20 +409,16 @@ public class MyImeService extends InputMethodService {
     public void onDestroy() {
         serviceDestroyed = true;
         candidateRequestId.incrementAndGet();
-        userWordsLoadRequestId.incrementAndGet();
         dictionaryLoadRequestId.incrementAndGet();
         dictionaryWarmRequestId.incrementAndGet();
         Future<?> pendingDictionaryTask = activeDictionaryLoadTask;
         if (pendingDictionaryTask != null) pendingDictionaryTask.cancel(true);
         activeDictionaryLoadTask = null;
-        Future<?> pendingUserWordsTask = activeUserWordsLoadTask;
-        if (pendingUserWordsTask != null) pendingUserWordsTask.cancel(true);
-        activeUserWordsLoadTask = null;
+        if (userWordsStore != null) userWordsStore.shutdown();
         logImeLifecycle("onDestroy", false);
         candidateExecutor.shutdownNow();
         dictionaryWarmExecutor.shutdownNow();
         dictionaryLoadExecutor.shutdownNow();
-        userWordsLoadExecutor.shutdownNow();
         if (prefs != null) {
             prefs.unregisterOnSharedPreferenceChangeListener(userWordsPrefListener);
         }
@@ -504,6 +451,17 @@ public class MyImeService extends InputMethodService {
             prefs.edit().putInt(KEY_HEIGHT, 56).putBoolean("height_v13", true).apply();
         }
         keyHeight = prefs.getInt(KEY_HEIGHT, 56) * heightBoost / 100;
+        userWordsStore = new UserWordsStore(prefs, uiHandler, new UserWordsStore.Listener() {
+            @Override public boolean serviceAlive() { return !serviceDestroyed; }
+            @Override public Dictionary dictionary() { return dict; }
+            @Override public void onUserWordsApplied() {
+                if (candidateRow != null) updateCandidates();
+            }
+        });
+        phraseStore = new PhraseStore(prefs);
+        freqTracker = new FreqTracker(prefs, uiHandler);
+        clipStore = new ClipStore(prefs);
+        recentsStore = new RecentSymbolsStore(prefs);
         loadUserFreq();
         loadDownrankedWords();
         loadUserWords();
@@ -1487,7 +1445,7 @@ public class MyImeService extends InputMethodService {
         removeClipboardListener();
         savePhraseCounts();
         // 收键盘时把攒着的词频落盘，避免进程被回收时丢数据
-        if (freqDirty) saveUserFreq();
+        freqTracker.flushIfDirty();
         logImeLifecycle("onFinishInput", false);
         super.onFinishInput();
     }
@@ -2287,7 +2245,7 @@ public class MyImeService extends InputMethodService {
         content.setOrientation(LinearLayout.VERTICAL);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        String rawItems = emojiTab == 0 ? String.join(" ", recentEmojis) : emojis[emojiTab];
+        String rawItems = emojiTab == 0 ? String.join(" ", recentsStore.emojis) : emojis[emojiTab];
         String[] items = rawItems == null || rawItems.trim().isEmpty()
                 ? new String[0] : rawItems.trim().split("\\s+");
         boolean kaomoji = "颜文字".equals(emojiTabs[emojiTab]);
@@ -2468,10 +2426,7 @@ public class MyImeService extends InputMethodService {
                 .setMessage("清空全部剪贴板记录？置顶项目也会一并清除。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("清空", (dialog, which) -> {
-                    clipHistory.clear();
-                    clipPinned.clear();
-                    prefs.edit().remove("clip_pinned").apply();
-                    saveClipHistory();
+                    clipStore.clear();
                     buildKeyboard();
                     updateCandidates();
                 }).show());
@@ -2483,13 +2438,13 @@ public class MyImeService extends InputMethodService {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         List<String> filtered = new ArrayList<>();
-        for (String value : clipHistory) {
+        for (String value : clipStore.history) {
             if (clipSearchQuery.isEmpty() || value.toLowerCase(java.util.Locale.ROOT)
                     .contains(clipSearchQuery.toLowerCase(java.util.Locale.ROOT))) filtered.add(value);
         }
         if (filtered.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText(clipHistory.isEmpty()
+            empty.setText(clipStore.history.isEmpty()
                     ? "还没有剪贴板记录。复制文字后会自动保存，最多 200 条。"
                     : "没有找到匹配内容，试试其他关键词。");
             empty.setTextColor(cText);
@@ -2502,14 +2457,14 @@ public class MyImeService extends InputMethodService {
                 item.setOrientation(LinearLayout.HORIZONTAL);
                 item.setPadding(dp(6), dp(2), dp(6), dp(2));
                 TextView tv = new TextView(this);
-                tv.setText((clipPinned.contains(value) ? "★ " : "") +
+                tv.setText((clipStore.pinned.contains(value) ? "★ " : "") +
                         (value.length() > 40 ? value.substring(0, 40) + "…" : value));
                 tv.setTextSize(16);
                 tv.setTextColor(cText);
                 tv.setPadding(dp(8), dp(10), dp(8), dp(10));
                 tv.setLayoutParams(new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-                tv.setContentDescription((clipPinned.contains(value) ? "已置顶，" : "") + value);
+                tv.setContentDescription((clipStore.pinned.contains(value) ? "已置顶，" : "") + value);
                 tv.setOnClickListener(v -> commitPlain(value));
                 final float[] clipDownX = {0f};
                 tv.setOnTouchListener((view, event) -> {
@@ -2517,11 +2472,9 @@ public class MyImeService extends InputMethodService {
                         clipDownX[0] = event.getX();
                     } else if (event.getAction() == MotionEvent.ACTION_UP
                             && clipDownX[0] - event.getX() > dp(72)) {
-                        clipHistory.remove(value);
-                        clipPinned.remove(value);
-                        prefs.edit().putString("clip_pinned",
-                                android.text.TextUtils.join("\n", clipPinned)).apply();
-                        saveClipHistory();
+                        clipStore.remove(value);
+                        clipStore.savePinned();
+                        clipStore.save();
                         buildKeyboard();
                         updateCandidates();
                         return true;
@@ -2529,22 +2482,18 @@ public class MyImeService extends InputMethodService {
                     return false;
                 });
                 tv.setOnLongClickListener(v -> {
-                    boolean pinned = clipPinned.contains(value);
+                    boolean pinned = clipStore.pinned.contains(value);
                     String pinAction = pinned ? "取消置顶" : "置顶";
                     new AlertDialog.Builder(this)
                             .setTitle("剪贴板操作")
                             .setItems(new String[]{pinAction, "删除"}, (dialog, which) -> {
                                 if (which == 0) {
-                                    if (pinned) clipPinned.remove(value);
-                                    else clipPinned.add(value);
-                                    reorderClipHistory();
-                                    prefs.edit().putString("clip_pinned",
-                                            android.text.TextUtils.join("\n", clipPinned)).apply();
+                                    clipStore.setPinned(value, !pinned);
+                                    clipStore.reorder();
+                                    clipStore.savePinned();
                                 } else {
-                                    clipHistory.remove(value);
-                                    clipPinned.remove(value);
-                                    prefs.edit().putString("clip_pinned",
-                                            android.text.TextUtils.join("\n", clipPinned)).apply();
+                                    clipStore.remove(value);
+                                    clipStore.savePinned();
                                 }
                                 saveClipHistory();
                                 buildKeyboard();
@@ -2559,11 +2508,9 @@ public class MyImeService extends InputMethodService {
                 del.setTextColor(cText);
                 del.setPadding(dp(12), dp(8), dp(12), dp(8));
                 del.setOnClickListener(v -> {
-                    clipHistory.remove(value);
-                    clipPinned.remove(value);
-                    prefs.edit().putString("clip_pinned",
-                            android.text.TextUtils.join("\n", clipPinned)).apply();
-                    saveClipHistory();
+                    clipStore.remove(value);
+                    clipStore.savePinned();
+                    clipStore.save();
                     buildKeyboard();
                     updateCandidates();
                 });
@@ -2574,11 +2521,9 @@ public class MyImeService extends InputMethodService {
                         swipeDownX[0] = event.getX();
                     } else if (event.getAction() == MotionEvent.ACTION_UP
                             && swipeDownX[0] - event.getX() > dp(72)) {
-                        clipHistory.remove(value);
-                        clipPinned.remove(value);
-                        prefs.edit().putString("clip_pinned",
-                                android.text.TextUtils.join("\n", clipPinned)).apply();
-                        saveClipHistory();
+                        clipStore.remove(value);
+                        clipStore.savePinned();
+                        clipStore.save();
                         buildKeyboard();
                         updateCandidates();
                         return true;
@@ -2603,49 +2548,29 @@ public class MyImeService extends InputMethodService {
     }
 
     private void reorderClipHistory() {
-        List<String> ordered = new ArrayList<>();
-        for (String value : clipPinned) if (clipHistory.contains(value)) ordered.add(value);
-        for (String value : clipHistory) if (!clipPinned.contains(value)) ordered.add(value);
-        clipHistory.clear();
-        clipHistory.addAll(ordered);
+        clipStore.reorder();
     }
 
     // ---------------- 最近用过的符号 ----------------
 
     private void loadRecentSymbols() {
-        recentSymbols.clear();
-        String raw = prefs.getString(KEY_RECENT_SYMBOLS, "");
-        if (raw.isEmpty()) return;
-        for (String s : raw.split("\u0001")) {
-            if (!s.isEmpty() && !recentSymbols.contains(s)) recentSymbols.add(s);
-        }
+        recentsStore.loadSymbols();
     }
 
     private void saveRecentSymbols() {
-        StringBuilder sb = new StringBuilder();
-        for (String s : recentSymbols) {
-            if (sb.length() > 0) sb.append('\u0001');
-            sb.append(s);
-        }
-        prefs.edit().putString(KEY_RECENT_SYMBOLS, sb.toString()).apply();
+        recentsStore.saveSymbols();
     }
 
     /** 点过的符号插到最前，最多留 30 个；下次打开符号页就在「常用」第一排。 */
     private void noteSymbol(String sym) {
-        if (sym == null || sym.isEmpty()) return;
-        recentSymbols.remove(sym);
-        recentSymbols.add(0, sym);
-        while (recentSymbols.size() > RECENT_SYMBOL_LIMIT) {
-            recentSymbols.remove(recentSymbols.size() - 1);
-        }
-        saveRecentSymbols();
+        recentsStore.noteSymbol(sym);
     }
 
     /** 常用分类：最近用过的排前面，其余照原顺序补在后面。 */
     private String[] symbolsForTab(int tab) {
         String[] base = SYMBOLS[tab].trim().split(" ");
-        if (tab != 0 || recentSymbols.isEmpty()) return base;
-        java.util.List<String> out = new ArrayList<>(recentSymbols);
+        if (tab != 0 || recentsStore.symbols.isEmpty()) return base;
+        java.util.List<String> out = new ArrayList<>(recentsStore.symbols);
         java.util.Set<String> seen = new java.util.HashSet<>(out);
         for (String s : base) {
             if (seen.add(s)) out.add(s);
@@ -2670,7 +2595,7 @@ public class MyImeService extends InputMethodService {
         head.setBackgroundColor(cKeyBg);
         head.setPadding(dp(8), 0, dp(4), 0);
         TextView label = new TextView(this);
-        label.setText("常用语 " + phrases.size() + "/" + PHRASE_LIMIT + " · 按使用次数排序");
+        label.setText("常用语 " + phrases.size() + "/" + PhraseStore.PHRASE_LIMIT + " · 按使用次数排序");
         label.setTextColor(cAccent);
         label.setTextSize(12);
         label.setLayoutParams(new LinearLayout.LayoutParams(0,
@@ -2694,8 +2619,8 @@ public class MyImeService extends InputMethodService {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("清空", (dialog, which) -> {
                     savePhrases(new ArrayList<>());
-                    pinnedPhrases.clear();
-                    phraseCounts.clear();
+                    phraseStore.clearPinned();
+                    phraseStore.clearCounts();
                     savePinnedPhrases();
                     savePhraseCounts();
                     buildKeyboard();
@@ -2758,17 +2683,16 @@ public class MyImeService extends InputMethodService {
                             LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
                 }
                 final String p = phrases.get(i);
-                TextView b = key((pinnedPhrases.contains(p) ? "★ " : "")
+                TextView b = key((phraseStore.pinned.contains(p) ? "★ " : "")
                         + (p.length() > 8 ? p.substring(0, 8) + "…" : p), null, tv ? 6 : 2,
                         v -> commitPlain(p));
                 b.setTextSize(14);
-                b.setContentDescription((pinnedPhrases.contains(p) ? "已置顶，" : "")
+                b.setContentDescription((phraseStore.pinned.contains(p) ? "已置顶，" : "")
                         + p + "，长按切换置顶，左滑删除");
                 b.setOnLongClickListener(v -> {
-                    if (pinnedPhrases.contains(p)) pinnedPhrases.remove(p);
-                    else pinnedPhrases.add(p);
+                    boolean nowPinned = phraseStore.togglePinned(p);
                     savePinnedPhrases();
-                    Toast.makeText(this, pinnedPhrases.contains(p)
+                    Toast.makeText(this, nowPinned
                             ? "已置顶常用语" : "已取消置顶", Toast.LENGTH_SHORT).show();
                     buildKeyboard();
                     updateCandidates();
@@ -2834,65 +2758,37 @@ public class MyImeService extends InputMethodService {
     private List<String> sortedPhrases() {
         List<String> list = loadPhrases();
         list.sort((a, b) -> {
-            boolean ap = pinnedPhrases.contains(a);
-            boolean bp = pinnedPhrases.contains(b);
+            boolean ap = phraseStore.pinned.contains(a);
+            boolean bp = phraseStore.pinned.contains(b);
             if (ap != bp) return ap ? -1 : 1;
-            return Integer.compare(phraseCounts.getOrDefault(b, 1),
-                    phraseCounts.getOrDefault(a, 1));
+            return Integer.compare(phraseStore.counts.getOrDefault(b, 1),
+                    phraseStore.counts.getOrDefault(a, 1));
         });
         return list;
     }
 
     private void loadPinnedPhrases() {
-        pinnedPhrases.clear();
-        String raw = prefs.getString("pinned_phrases", "");
-        for (String phrase : raw.split("\n")) {
-            if (!phrase.isEmpty()) pinnedPhrases.add(phrase);
-        }
+        phraseStore.loadPinned();
     }
 
     private void savePinnedPhrases() {
-        prefs.edit().putString("pinned_phrases",
-                android.text.TextUtils.join("\n", pinnedPhrases)).apply();
+        phraseStore.savePinned();
     }
 
     private List<String> loadPhrases() {
-        List<String> out = new ArrayList<>();
-        String raw = prefs.getString(KEY_PHRASES, "");
-        for (String line : raw.split("\n")) {
-            String s = line.trim();
-            if (!s.isEmpty()) out.add(s);
-        }
-        return out;
+        return phraseStore.loadPhrases();
     }
 
     private void savePhrases(List<String> list) {
-        StringBuilder sb = new StringBuilder();
-        for (String s : list) {
-            if (s == null || s.trim().isEmpty()) continue;
-            if (sb.length() > 0) sb.append('\n');
-            sb.append(s.trim());
-        }
-        prefs.edit().putString(KEY_PHRASES, sb.toString()).apply();
+        phraseStore.savePhrases(list);
     }
 
     private void addPhrase(String s) {
-        if (s == null || s.trim().isEmpty()) return;
-        String v = s.trim();
-        if (!phraseCounts.containsKey(v)) phraseCounts.put(v, 1);
-        List<String> list = loadPhrases();
-        list.remove(v);
-        list.add(0, v);
-        while (list.size() > PHRASE_LIMIT) list.remove(list.size() - 1);
-        savePhrases(list);
+        phraseStore.add(s);
     }
 
     private void removePhrase(String s) {
-        List<String> list = loadPhrases();
-        list.remove(s);
-        savePhrases(list);
-        pinnedPhrases.remove(s);
-        savePinnedPhrases();
+        phraseStore.remove(s);
     }
 
     // ---------------- 常用语自动学习 ----------------
@@ -2906,10 +2802,7 @@ public class MyImeService extends InputMethodService {
         String s = text.replace('\n', ' ').trim();
         if (s.length() < 3 || s.length() > 20) return;
         if (!worthSaving(s)) return;
-        int n = phraseCounts.containsKey(s) ? phraseCounts.get(s) : 0;
-        n++;
-        phraseCounts.put(s, n);
-        savePhraseCounts();
+        int n = phraseStore.noteCount(s);
         if (n < LEARN_MIN_COUNT) return;
         if (loadPhrases().contains(s)) return;
         addPhrase(s);
@@ -3009,10 +2902,11 @@ public class MyImeService extends InputMethodService {
     /** 收进用户词库：立刻写进内存词库（本次输入就能用），同时落盘。 */
     private void rememberWord(String word, String code) {
         if (word.isEmpty() || code.isEmpty()) return;
+        java.util.LinkedHashMap<String, UserDictionary.Entry> userWords = userWordsStore.entries;
         if (userWords.containsKey(word)) return;
         UserDictionary.Entry learned = new UserDictionary.Entry(code, word, 8000);
         userWords.put(word, learned);
-        while (userWords.size() > USER_WORDS_MAX) {
+        while (userWords.size() > UserWordsStore.MAX_ENTRIES) {
             java.util.Iterator<java.util.Map.Entry<String, UserDictionary.Entry>> it =
                     userWords.entrySet().iterator();
             if (!it.hasNext()) break;
@@ -3036,66 +2930,11 @@ public class MyImeService extends InputMethodService {
     }
 
     private void loadUserWords() {
-        final String raw = prefs == null ? "" : prefs.getString(USER_WORDS_KEY, "");
-        final long requestId = userWordsLoadRequestId.incrementAndGet();
-
-        // 新快照到来时取消旧任务，并清理尚未开始的过期任务，避免连续编辑堆积解析。
-        Future<?> previousTask = activeUserWordsLoadTask;
-        if (previousTask != null) previousTask.cancel(true);
-        userWordsLoadExecutor.purge();
-
-        // 清空操作必须即时生效：不把「清空后旧候选」窗口交给后台线程。
-        if (raw.isEmpty()) {
-            activeUserWordsLoadTask = null;
-            applyLoadedUserWords(requestId, new java.util.LinkedHashMap<>(), raw);
-            return;
-        }
-
-        try {
-            activeUserWordsLoadTask = userWordsLoadExecutor.submit(() -> {
-                final java.util.LinkedHashMap<String, UserDictionary.Entry> parsed;
-                try {
-                    // 兼容旧两列格式；解析/校验/权重规范化全部放在后台线程。
-                    parsed = UserDictionary.parse(raw, null);
-                } catch (RuntimeException error) {
-                    android.util.Log.e("MyIME", "自造词解析失败，保留当前词库", error);
-                    return;
-                }
-                if (Thread.currentThread().isInterrupted()
-                        || requestId != userWordsLoadRequestId.get()) return;
-                uiHandler.post(() -> applyLoadedUserWords(requestId, parsed, raw));
-            });
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {
-            // 服务销毁期间不再接受加载任务。
-        }
-    }
-
-    private void applyLoadedUserWords(long requestId,
-            java.util.LinkedHashMap<String, UserDictionary.Entry> replacement,
-            String sourceRaw) {
-        if (requestId != userWordsLoadRequestId.get()) return;
-        List<UserDictionary.Entry> previous = new ArrayList<>(userWords.values());
-        userWords.clear();
-        userWords.putAll(replacement);
-
-        // Dictionary 在单个同步临界区内替换整批词，查询不会观察到半更新状态。
-        UserDictionary.replaceRuntimeEntries(dict, previous, userWords.values());
-
-        String canonical = UserDictionary.serialize(userWords.values());
-        if (prefs != null && !canonical.equals(sourceRaw)) {
-            lastAppliedUserWordsRaw = canonical;
-            prefs.edit().putString(USER_WORDS_KEY, canonical).apply();
-        } else {
-            lastAppliedUserWordsRaw = canonical;
-        }
-        activeUserWordsLoadTask = null;
-        if (candidateRow != null) updateCandidates();
+        userWordsStore.load();
     }
 
     private void saveUserWords() {
-        String canonical = UserDictionary.serialize(userWords.values());
-        lastAppliedUserWordsRaw = canonical;
-        prefs.edit().putString(USER_WORDS_KEY, canonical).apply();
+        userWordsStore.save();
     }
 
     /** 值得收藏的：一句中文，或者像邮箱/地址/号码这种带 @ 和长数字的。 */
@@ -3112,29 +2951,11 @@ public class MyImeService extends InputMethodService {
     }
 
     private void loadPhraseCounts() {
-        phraseCounts.clear();
-        String raw = prefs.getString(LEARN_KEY, "");
-        if (raw.isEmpty()) return;
-        try {
-            JSONObject obj = new JSONObject(raw);
-            java.util.Iterator<String> it = obj.keys();
-            while (it.hasNext()) {
-                String k = it.next();
-                phraseCounts.put(k, obj.getInt(k));
-            }
-        } catch (JSONException ignored) {
-        }
+        phraseStore.loadCounts();
     }
 
     private void savePhraseCounts() {
-        JSONObject obj = new JSONObject();
-        for (java.util.Map.Entry<String, Integer> e : phraseCounts.entrySet()) {
-            try {
-                obj.put(e.getKey(), e.getValue());
-            } catch (JSONException ignored) {
-            }
-        }
-        prefs.edit().putString(LEARN_KEY, obj.toString()).apply();
+        phraseStore.saveCounts();
     }
 
     /** 皮肤：内置 8 套简约皮肤 + 导入的搜狗皮肤，点一下立即生效；最后一格是导入入口。 */
@@ -3864,7 +3685,7 @@ public class MyImeService extends InputMethodService {
 
     private void splitWord() {
         List<Dictionary.Entry> hits = "u".equals(mode) ? uDict.lookup(composing.toString())
-                : dict.lookup(mode, queryCode(composing.toString()), freqModel);
+                : dict.lookup(mode, queryCode(composing.toString()), freqModel());
         hits = filterRareCandidates(hits);
         if (!hits.isEmpty()) commit(hits.get(0).word);
         else {
@@ -3895,7 +3716,7 @@ public class MyImeService extends InputMethodService {
         List<Dictionary.Entry> hits = new ArrayList<>();
         if (composing.length() > 0 && !english) {
             hits = "u".equals(mode) ? uDict.lookup(composing.toString())
-                    : dict.lookup(mode, queryCode(composing.toString()), freqModel);
+                    : dict.lookup(mode, queryCode(composing.toString()), freqModel());
             hits = filterRareCandidates(hits);
         }
         InputCommitPolicy.Action action = InputCommitPolicy.forSpace(
@@ -4047,23 +3868,9 @@ public class MyImeService extends InputMethodService {
         });
     }
 
+    /** 异步候选查询用的只读快照，实现在 FreqTracker。 */
     private Dictionary.Freq snapshotFreqModel() {
-        final java.util.HashMap<String, Integer> counts = new java.util.HashMap<>(userFreq);
-        final java.util.HashMap<String, Long> times = new java.util.HashMap<>(freqTime);
-        final java.util.HashSet<String> penalties = new java.util.HashSet<>(downrankedWords);
-        return new Dictionary.Freq() {
-            @Override public int count(String word) {
-                Integer value = counts.get(word);
-                return value == null ? 0 : value;
-            }
-            @Override public long lastUsed(String word) {
-                Long value = times.get(word);
-                return value == null ? 0L : value;
-            }
-            @Override public int penalty(String word) {
-                return penalties.contains(word) ? WORD_DOWNRANK_PENALTY : 0;
-            }
-        };
+        return freqTracker.snapshot();
     }
 
     private void renderAssociation(String base, List<String> words) {
@@ -4164,7 +3971,7 @@ public class MyImeService extends InputMethodService {
             case PAGE_SYMBOL: return "符号 · " + SYMBOL_TABS[symbolTab];
             case PAGE_NUM: return "数字 · 九宫格";
             case PAGE_MORE: return "更多候选";
-            case PAGE_CLIP: return "剪贴板 " + clipHistory.size() + "/" + CLIP_LIMIT;
+            case PAGE_CLIP: return "剪贴板 " + clipStore.history.size() + "/" + ClipStore.CLIP_LIMIT;
             case PAGE_PANEL: return "设置";
             case PAGE_IME: return "输入方式";
             case PAGE_EMOJI: return "表情 · " + emojiTabs[emojiTab];
@@ -4427,7 +4234,7 @@ public class MyImeService extends InputMethodService {
         // 九键里手动选过拼音组合（点胶囊切换）：按那个组合出词
         if ("pinyin9".equals(mode) && !t9Combo.isEmpty()) {
             List<Dictionary.Entry> comboHits = filterRareCandidates(
-                    dict.lookup("pinyin", t9Combo.replace(" ", ""), freqModel));
+                    dict.lookup("pinyin", t9Combo.replace(" ", ""), freqModel()));
             if (!comboHits.isEmpty()) hits = comboHits;
         }
         // 候选行是横向滚动：上一轮滚到右边后，这一轮新的第一候选会被裁在左边看不见，
@@ -4637,156 +4444,49 @@ public class MyImeService extends InputMethodService {
 
     // ---------------- 用户动态词频 ----------------
 
-    /**
-     * 交给词库的「打字习惯」视图：次数 + 最后一次时间。
-     * 词库只读这两个数，具体怎么排序由 Dictionary 决定。
-     */
-    private final Dictionary.Freq freqModel = new Dictionary.Freq() {
-        @Override
-        public int count(String word) {
-            Integer n = userFreq.get(word);
-            return n == null ? 0 : n;
-        }
-
-        @Override
-        public long lastUsed(String word) {
-            Long t = freqTime.get(word);
-            return t == null ? 0 : t;
-        }
-
-        @Override
-        public int penalty(String word) {
-            return downrankedWords.contains(word) ? WORD_DOWNRANK_PENALTY : 0;
-        }
-    };
-
-    private void loadDownrankedWords() {
-        downrankedWords.clear();
-        String raw = prefs.getString(DOWNRANK_KEY, "");
-        if (raw.isEmpty()) return;
-        try {
-            JSONArray values = new JSONArray(raw);
-            for (int i = 0; i < values.length(); i++) {
-                String word = values.optString(i, "");
-                if (!word.isEmpty()) downrankedWords.add(word);
-            }
-        } catch (JSONException ignored) { }
+    /** 词库排序用的实时「打字习惯」视图，实现在 FreqTracker。 */
+    private Dictionary.Freq freqModel() {
+        return freqTracker.model();
     }
 
-    private void saveDownrankedWords() {
-        JSONArray values = new JSONArray();
-        for (String word : downrankedWords) values.put(word);
-        prefs.edit().putString(DOWNRANK_KEY, values.toString()).apply();
+    private void loadDownrankedWords() {
+        freqTracker.loadDownranked();
     }
 
     private void downrankCandidate(String word) {
         if (word == null || word.isEmpty()) return;
-        downrankedWords.add(word);
-        saveDownrankedWords();
+        freqTracker.downrank(word);
         Toast.makeText(this, "已降低「" + word + "」的候选优先级", Toast.LENGTH_SHORT).show();
         updateCandidates();
     }
 
     private void loadUserFreq() {
-        userFreq.clear();
-        freqTime.clear();
-        String raw = prefs.getString(FREQ_KEY, "");
-        if (!raw.isEmpty()) {
-            try {
-                JSONObject obj = new JSONObject(raw);
-                java.util.Iterator<String> it = obj.keys();
-                while (it.hasNext()) {
-                    String k = it.next();
-                    userFreq.put(k, obj.getInt(k));
-                }
-            } catch (JSONException ignored) {
-            }
-        }
-        String times = prefs.getString(FREQ_TIME_KEY, "");
-        if (!times.isEmpty()) {
-            try {
-                JSONObject obj = new JSONObject(times);
-                java.util.Iterator<String> it = obj.keys();
-                while (it.hasNext()) {
-                    String k = it.next();
-                    freqTime.put(k, obj.getLong(k));
-                }
-            } catch (JSONException ignored) {
-            }
-        }
+        freqTracker.load();
     }
 
-    /** 写盘：次数和最后使用时间各一份 JSON（老版本只认次数，格式保持兼容）。 */
+    /** 写盘交给 FreqTracker；键盘收起时由 onFinishInput 调 flushIfDirty。 */
     private void saveUserFreq() {
-        JSONObject obj = new JSONObject();
-        for (java.util.Map.Entry<String, Integer> e : userFreq.entrySet()) {
-            try {
-                obj.put(e.getKey(), e.getValue());
-            } catch (JSONException ignored) {
-            }
-        }
-        JSONObject times = new JSONObject();
-        for (java.util.Map.Entry<String, Long> e : freqTime.entrySet()) {
-            try {
-                times.put(e.getKey(), e.getValue());
-            } catch (JSONException ignored) {
-            }
-        }
-        prefs.edit()
-                .putString(FREQ_KEY, obj.toString())
-                .putString(FREQ_TIME_KEY, times.toString())
-                .apply();
-        freqDirty = false;
+        freqTracker.flush();
     }
 
-    /** 攒 1.2 秒再写一次盘：连打一串字时不必每个字都序列化整个词频表。 */
-    private void scheduleFreqSave() {
-        if (freqSavePending) return;
-        freqSavePending = true;
-        uiHandler.postDelayed(() -> {
-            freqSavePending = false;
-            if (freqDirty) saveUserFreq();
-        }, 1200);
+    /** 记录一次实际上屏；每次选择只计一次学习事件，不按候选位置人为放大词频。 */
+    private void bumpFreq(String word, int pos) {
+        if (sensitiveField || !isChineseWord(word)) return;
+        freqTracker.bump(word);
     }
 
     private void bumpFreq(String word) {
         bumpFreq(word, -1);
     }
 
-    /** 记录一次实际上屏；每次选择只计一次学习事件，不按候选位置人为放大词频。 */
-    private void bumpFreq(String word, int pos) {
-        if (sensitiveField || !isChineseWord(word)) return;
-        int n = userFreq.containsKey(word) ? userFreq.get(word) : 0;
-        if (n < FREQ_MAX) userFreq.put(word, Math.min(FREQ_MAX, n + 1));
-        freqTime.put(word, System.currentTimeMillis());
-        freqDirty = true;
-        scheduleFreqSave();
-    }
-
     // ---------------- 剪贴板 ----------------
 
     private void loadClipHistory() {
-        clipHistory.clear();
-        clipPinned.clear();
-        for (String value : prefs.getString("clip_pinned", "").split("\n")) {
-            if (!value.isEmpty()) clipPinned.add(value);
-        }
-        String raw = prefs.getString(CLIP_KEY, "");
-        if (raw.isEmpty()) return;
-        try {
-            JSONArray arr = new JSONArray(raw);
-            for (int i = 0; i < arr.length(); i++) {
-                clipHistory.add(arr.getString(i));
-            }
-        } catch (JSONException ignored) {
-        }
-        reorderClipHistory();
+        clipStore.load();
     }
 
     private void saveClipHistory() {
-        JSONArray arr = new JSONArray();
-        for (String s : clipHistory) arr.put(s);
-        prefs.edit().putString(CLIP_KEY, arr.toString()).apply();
+        clipStore.save();
     }
 
     private void captureClip() {
@@ -4798,16 +4498,7 @@ public class MyImeService extends InputMethodService {
             if (text == null) return;
             String s = text.toString().trim();
             if (s.isEmpty() || s.length() > 500) return;
-            clipHistory.remove(s);
-            if (clipPinned.contains(s)) {
-                reorderClipHistory();
-            } else {
-                clipHistory.add(clipPinned.size(), s);
-            }
-            while (clipHistory.size() > CLIP_LIMIT) {
-                clipHistory.remove(clipHistory.size() - 1);
-            }
-            saveClipHistory();
+            clipStore.capture(s);
             if (page == PAGE_CLIP) buildKeyboard();
         } catch (SecurityException | IllegalStateException ignored) {
             // Android 10+ 后台读剪贴板受限；输入法弹出时会再抓一次

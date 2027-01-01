@@ -72,6 +72,21 @@ jobs:
           gradle-version: "8.9"
       - name: Run JVM unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
+      - name: JVM coverage report (logic layer)
+        run: |
+          gradle --no-daemon :app:jacocoTestReport
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml').getroot()
+          for c in root.findall('counter'):
+              cov, miss = int(c.get('covered')), int(c.get('missed'))
+              print(f"{c.get('type')}: {cov}/{cov+miss} = {cov/(cov+miss)*100:.1f}%")
+          PY
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage
+          path: app/build/reports/jacoco/jacocoTestReport/
       - name: Run Android lint
         run: gradle --no-daemon :app:lintDebug
       - name: Build debug APK

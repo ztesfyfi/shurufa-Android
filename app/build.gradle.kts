@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("jacoco")
 }
 
 val releaseKeystorePath = System.getenv("MYIME_KEYSTORE_PATH")
@@ -58,4 +59,34 @@ android {
 dependencies {
     implementation("androidx.work:work-runtime:2.12.0")
     testImplementation("junit:junit:4.13.2")
+}
+
+// JVM 单测覆盖率（ARCHITECTURE.md「Testing」）：CI 输出报告，先看清哪块没测到。
+// 只统计纯逻辑包，不包含 Android 框架耦合的 UI 类（覆盖率对它们没有意义）。
+android {
+    testOptions {
+        unitTests.all {
+            it.configure<JacocoTaskExtension> {
+                isIncludeNoLocationClasses = true
+                // JDK 17 内部反射类无法插桩，不排除会让单测直接崩。
+                excludes = listOf("jdk.internal.*")
+            }
+        }
+    }
+}
+
+tasks.register("jacocoTestReport", JacocoReport::class) {
+    dependsOn("testDebugUnitTest")
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+    val debugTree = fileTree(layout.buildDirectory.dir("intermediates/javac/debug"))
+    classDirectories.setFrom(debugTree.matching {
+        // UI/服务类依赖 Android 框架，JVM 覆盖率对它们没有意义，先排除看逻辑层。
+        exclude("**/MyImeService*", "**/SettingsActivity*")
+    })
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(layout.buildDirectory.file("jacoco/testDebugUnitTest.exec"))
 }

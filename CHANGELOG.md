@@ -3,6 +3,16 @@
 本文件记录 MyIME 的主要版本变更。更详细的每次发布内容见
 [GitHub Releases](https://github.com/ztesfyfi/shurufa-Android/releases)。
 
+## 未发布
+
+- 架构：把「个人数据」（ARCHITECTURE 第 5 层）从输入服务拆出为 5 个独立类——
+  `UserWordsStore`（自造词，含后台解析与过期任务合并）、`FreqTracker`（动态词频 +
+  降权词 + 快照视图）、`PhraseStore`（常用语 + 置顶 + 学习计数）、`ClipStore`
+  （剪贴板历史 + 置顶）、`RecentSymbolsStore`（最近符号/表情）。行为不变，
+  `MyImeService` 从 4,816 行降到 4,507 行。
+- 构建：接入 JaCoCo 覆盖率。`gradle :app:jacocoTestReport` 输出 XML/HTML 报告，
+  Android CI 会打印逻辑层覆盖率并上传报告工件（当前逻辑层行覆盖约 38%）。
+
 ## 2.1.1（2026-12-31）
 
 - 修复候选查询积压与输入视图状态恢复问题。
