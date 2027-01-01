@@ -1253,6 +1253,20 @@ public class Dictionary {
         }
     }
 
+    /** 英文 26 键前缀补全：复用离线英文词表，并按个人词频和词库权重排序。 */
+    public synchronized List<Entry> lookupEnglishPrefix(String prefix, Freq freq) {
+        List<Hit> hits = new ArrayList<>();
+        if (prefix == null || prefix.isEmpty()) return new ArrayList<>();
+        String query = prefix.toLowerCase(java.util.Locale.ROOT);
+        long now = System.currentTimeMillis();
+        for (Entry e : englishT9) {
+            if (!e.word.startsWith(query)) continue;
+            int level = e.word.equals(query) ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
+            hits.add(new Hit(e, level, false, score(e, level, freq, now)));
+        }
+        return collect(hits, 10);
+    }
+
     private List<Entry> lookupEnglishT9(String digits, Freq freq) {
         List<Entry> snapshot;
         synchronized (this) {
