@@ -3582,7 +3582,8 @@ public class MyImeService extends InputMethodService {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return "";
         CharSequence before = ic.getTextBeforeCursor(48, 0);
-        if (before == null) return "";
+        if (before == null || before.length() == 0
+                || !Character.isWhitespace(before.charAt(before.length() - 1))) return "";
         String text = before.toString().trim().toLowerCase(java.util.Locale.ROOT);
         if (text.isEmpty()) return "";
         int end = text.length();
