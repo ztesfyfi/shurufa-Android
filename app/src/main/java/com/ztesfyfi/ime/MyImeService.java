@@ -135,6 +135,8 @@ public class MyImeService extends InputMethodService {
     private volatile boolean serviceDestroyed = false;
     private String mode;
     private boolean english = false;
+    /** 英文 26 键正在组合的单词；未提交到编辑框，候选点击后再上屏。 */
+    private final StringBuilder englishComposing = new StringBuilder();
     /** 英文键盘当前是否大写（「大写」键切换，状态保持到再点一次）。 */
     private boolean enUpper = false;
     private int page = PAGE_KEY;
@@ -3492,13 +3494,13 @@ public class MyImeService extends InputMethodService {
         LinearLayout row1 = newRow();
         for (char c : rows[0].toCharArray()) {
             final String ch = String.valueOf(enUpper ? Character.toUpperCase(c) : c);
-            row1.addView(key(ch, null, 2, v -> commit(ch)));
+            row1.addView(key(ch, null, 2, v -> onEnglishLetter(ch)));
         }
         LinearLayout row2 = newRow();
         row2.addView(spacer(1));
         for (char c : rows[1].toCharArray()) {
             final String ch = String.valueOf(enUpper ? Character.toUpperCase(c) : c);
-            row2.addView(key(ch, null, 2, v -> commit(ch)));
+            row2.addView(key(ch, null, 2, v -> onEnglishLetter(ch)));
         }
         row2.addView(spacer(1));
         LinearLayout row3 = newRow();
@@ -3513,15 +3515,78 @@ public class MyImeService extends InputMethodService {
         row3.addView(caps);
         for (char c : rows[2].toCharArray()) {
             final String ch = String.valueOf(enUpper ? Character.toUpperCase(c) : c);
-            row3.addView(key(ch, null, 2, v -> commit(ch)));
+            row3.addView(key(ch, null, 2, v -> onEnglishLetter(ch)));
         }
         row3.addView(backspaceKey(3));
         LinearLayout row4 = newRow();
         row4.addView(grayKey("?123", 3, v -> openSymbols()));
         row4.addView(key(".", null, 3, v -> commit(".")));
-        row4.addView(key("space", null, 8, v -> commit(" ")));
+        row4.addView(key("space", null, 8, v -> commitEnglishSpace()));
         row4.addView(key("中文", null, 3, v -> toggleEnglish()));
         row4.addView(blueKey("Go", 3, v -> enter()));
+    }
+
+    /** 英文按键只更新组合串；不逐字上屏，避免补全时需要反复删除编辑框内容。 */
+    private void onEnglishLetter(String letter) {
+        if (letter == null || letter.isEmpty()) return;
+        englishComposing.append(letter.toLowerCase(java.util.Locale.ROOT));
+        updateCandidates();
+    }
+
+    /** 显示英文离线词表中的前缀补全候选，并复用持久化个人词频排序。 */
+    private void showEnglishCandidates() {
+        candidateRow.removeAllViews();
+        String prefix = englishComposing.toString();
+        if (prefix.isEmpty()) return;
+        List<Dictionary.Entry> suggestions = dict == null
+                ? new ArrayList<>() : dict.lookupEnglishPrefix(prefix, freqModel());
+        if (suggestions.isEmpty()) {
+            TextView literal = new TextView(this);
+            literal.setText(prefix);
+            literal.setTextSize(18);
+            literal.setGravity(Gravity.CENTER_VERTICAL);
+            literal.setPadding(dp(10), 0, dp(10), 0);
+            candidateRow.addView(literal, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+            return;
+        }
+        for (int i = 0; i < suggestions.size(); i++) {
+            String word = suggestions.get(i).word;
+            TextView item = new TextView(this);
+            item.setText(word);
+            item.setTextSize(i == 0 ? 20 : 18);
+            item.setTextColor(i == 0 ? cAccent : cText);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(9), 0, dp(9), 0);
+            item.setMinWidth(dp(42));
+            item.setOnClickListener(v -> commitEnglishWord(word, false));
+            candidateRow.addView(item, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        }
+    }
+
+    private void commitEnglishWord(String word, boolean addSpace) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) ic.commitText(word + (addSpace ? " " : ""), 1);
+        if (!sensitiveField && freqTracker != null) freqTracker.bump(word);
+        englishComposing.setLength(0);
+        updateCandidates();
+    }
+
+    private void commitEnglishSpace() {
+        if (englishComposing.length() == 0) {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) ic.commitText(" ", 1);
+            return;
+        }
+        String typed = englishComposing.toString();
+        List<Dictionary.Entry> suggestions = dict == null
+                ? new ArrayList<>() : dict.lookupEnglishPrefix(typed, freqModel());
+        String selected = typed;
+        if (!suggestions.isEmpty() && suggestions.get(0).word.equalsIgnoreCase(typed)) {
+            selected = suggestions.get(0).word;
+        }
+        commitEnglishWord(selected, true);
     }
 
     /** 英文大小写切换：切完立刻重绘键盘，字母键跟着变。 */
@@ -3760,7 +3825,10 @@ public class MyImeService extends InputMethodService {
             updateCandidates();
             return;
         }
-        if (composing.length() > 0) {
+        if (english && englishComposing.length() > 0) {
+            englishComposing.deleteCharAt(englishComposing.length() - 1);
+            updateCandidates();
+        } else if (composing.length() > 0) {
             composing.deleteCharAt(composing.length() - 1);
             selectedPinyinSplit = "";
             morePageIndex = 0;
@@ -4052,8 +4120,14 @@ public class MyImeService extends InputMethodService {
         }
         String code = composing.toString();
         candidateRow.removeAllViews();
-        if (english || code.isEmpty()) {
-            // 未输入编码时保持原首页布局，不额外显示常用字栏。
+        if (english) {
+            showCode(englishComposing.length() == 0 ? null : englishComposing.toString());
+            queryStatusView.setVisibility(View.GONE);
+            showEnglishCandidates();
+            refreshHeader();
+            return;
+        }
+        if (code.isEmpty()) {
             showCode(null);
             queryStatusView.setVisibility(View.GONE);
             refreshHeader();
