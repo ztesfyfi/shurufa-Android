@@ -38,13 +38,10 @@
 
 ## 安装
 
-测试版可从 [GitHub Actions](https://github.com/ztesfyfi/shurufa-Android/actions) 下载。正式版应从 [GitHub Releases](https://github.com/ztesfyfi/shurufa-Android/releases) 获取；在正式签名发布流程完成前，不将 Debug APK 视为正式发行版。
+正式版从 [GitHub Releases](https://github.com/ztesfyfi/shurufa-Android/releases) 获取，版本号采用 **2.x** 格式（当前最新为 **2.1.1**）。测试版 APK 可从 [GitHub Actions](https://github.com/ztesfyfi/shurufa-Android/actions) 的 Artifacts 下载；Debug APK 仅用于测试，不代表正式发行版。
 
-1. 打开最新一次成功的 **Android Test APK** 构建。
-2. 在 Artifacts 下载 APK 压缩包并解压。
-3. 安装 APK，在系统设置中启用 MyIME 并设为当前输入法。
-
-测试版版本号采用 **2.0-beta** 格式并递增。Debug APK 用于测试，不代表正式发行版本。
+1. 打开 [Releases](https://github.com/ztesfyfi/shurufa-Android/releases) 中的最新版本，下载 APK。
+2. 安装 APK，在系统设置中启用 MyIME 并设为当前输入法。
 
 ## 生僻字与 U 拆字输入
 
@@ -92,6 +89,7 @@ APK 输出位置：app/build/outputs/apk/debug/app-debug.apk。
 
 - [架构说明](docs/ARCHITECTURE.md)
 - [构建与发布指南](docs/BUILDING.md)
+- [更新日志](CHANGELOG.md)
 - [贡献指南](CONTRIBUTING.md)
 - [第三方资源与许可台账](docs/THIRD_PARTY_NOTICES.md)
 

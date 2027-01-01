@@ -5,7 +5,7 @@ name: Android Test APK
 
 on:
   push:
-    branches: [main, "work/ime-offline-inputs-2.0-beta4"]
+    branches: [main]
     paths:
       - "app/**"
       - "*.gradle.kts"
@@ -16,7 +16,7 @@ on:
       - "docs/**"
       - "cloudflare-sync/**"
   pull_request:
-    branches: [main, "hardening/p0-cloudflare-token-audit"]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
