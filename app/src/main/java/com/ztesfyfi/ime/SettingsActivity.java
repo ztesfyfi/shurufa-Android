@@ -81,6 +81,14 @@ public class SettingsActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    /** 把颜色向目标色按比例混合（ratio 0~1）：按钮渐变、禁用底色都用它。 */
+    private static int blend(int color, int target, float ratio) {
+        return Color.argb(Color.alpha(color),
+                Math.round(Color.red(color) + (Color.red(target) - Color.red(color)) * ratio),
+                Math.round(Color.green(color) + (Color.green(target) - Color.green(color)) * ratio),
+                Math.round(Color.blue(color) + (Color.blue(target) - Color.blue(color)) * ratio));
+    }
+
     private boolean isDarkModeEnabled() {
         boolean follow = getSharedPreferences("myime", MODE_PRIVATE)
                 .getBoolean("follow_system_dark", true);
@@ -545,7 +553,7 @@ public class SettingsActivity extends Activity {
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(active ? (appliedDarkMode ? Color.rgb(42, 59, 83)
                     : Color.rgb(235, 242, 255)) : Color.TRANSPARENT);
-            bg.setCornerRadius(dp(10));
+            bg.setCornerRadius(dp(12));
             tab.setBackground(bg);
         }
         if (settingsScroll != null) {
@@ -560,7 +568,7 @@ public class SettingsActivity extends Activity {
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(CARD_BG);
-        bg.setCornerRadius(dp(14));
+        bg.setCornerRadius(dp(16));
         card.setBackground(bg);
         if (BuildVersion.sdk() >= 21) card.setElevation(dp(1));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -586,8 +594,32 @@ public class SettingsActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
+        b.setTextSize(15);
         b.setMinHeight(dp(48));
-        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        b.setPadding(dp(16), dp(10), dp(16), dp(10));
+        b.setStateListAnimator(null); // 去掉原生按钮的投影，扁平更干净
+        // 文字：可用时白色，禁用时灰
+        b.setTextColor(new android.content.res.ColorStateList(
+                new int[][]{{-android.R.attr.state_enabled}, {android.R.attr.state_enabled}},
+                new int[]{MUTED, Color.WHITE}));
+        // 主按钮：主色纵向微渐变 + 12dp 圆角；禁用时退回中性灰底
+        GradientDrawable enabledBg = new GradientDrawable();
+        enabledBg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        enabledBg.setColors(new int[]{blend(ACCENT, Color.WHITE, 0.14f),
+                ACCENT, blend(ACCENT, Color.BLACK, 0.08f)});
+        enabledBg.setCornerRadius(dp(12));
+        GradientDrawable disabledBg = new GradientDrawable();
+        disabledBg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        disabledBg.setColors(new int[]{blend(BORDER, CARD_BG, 0.35f), BORDER});
+        disabledBg.setCornerRadius(dp(12));
+        android.graphics.drawable.RippleDrawable enabledRipple =
+                new android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(Color.argb(42, 255, 255, 255)),
+                        enabledBg, null);
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[]{-android.R.attr.state_enabled}, disabledBg);
+        bg.addState(new int[]{}, enabledRipple);
+        b.setBackground(bg);
         b.setOnClickListener(listener);
         parent.addView(b, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -606,7 +638,7 @@ public class SettingsActivity extends Activity {
                 : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(FIELD_BG);
-        bg.setCornerRadius(dp(9));
+        bg.setCornerRadius(dp(12));
         bg.setStroke(dp(1), BORDER);
         e.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

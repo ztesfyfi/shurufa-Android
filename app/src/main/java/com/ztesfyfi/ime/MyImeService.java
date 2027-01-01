@@ -876,11 +876,11 @@ public class MyImeService extends InputMethodService {
     private Drawable focusRing(int color) {
         GradientDrawable on = new GradientDrawable();
         on.setColor(Color.TRANSPARENT);
-        on.setCornerRadius(dp(8));
+        on.setCornerRadius(dp(10));
         on.setStroke(Math.max(2, dp(tv ? 4 : 2)), color);
         GradientDrawable off = new GradientDrawable();
         off.setColor(Color.TRANSPARENT);
-        off.setCornerRadius(dp(8));
+        off.setCornerRadius(dp(10));
         StateListDrawable sl = new StateListDrawable();
         sl.addState(new int[]{android.R.attr.state_focused}, on);
         sl.addState(new int[]{android.R.attr.state_pressed}, on);
@@ -1513,6 +1513,22 @@ public class MyImeService extends InputMethodService {
                 Color.red(color), Color.green(color), Color.blue(color));
     }
 
+    /** 把颜色向目标色按比例混合（ratio 0~1）：键面明暗渐变、弱化文字都用它。 */
+    private static int blendToward(int color, int target, float ratio) {
+        return Color.argb(Color.alpha(color),
+                Math.round(Color.red(color) + (Color.red(target) - Color.red(color)) * ratio),
+                Math.round(Color.green(color) + (Color.green(target) - Color.green(color)) * ratio),
+                Math.round(Color.blue(color) + (Color.blue(target) - Color.blue(color)) * ratio));
+    }
+
+    private static int lighten(int color, float ratio) {
+        return blendToward(color, Color.WHITE, ratio);
+    }
+
+    private static int darken(int color, float ratio) {
+        return blendToward(color, Color.BLACK, ratio);
+    }
+
     /** 重新读皮肤清单：内置 8 套来自 assets，导入的搜狗皮肤来自 filesDir/skins。 */
     private void loadSkins() {
         try {
@@ -1914,10 +1930,12 @@ public class MyImeService extends InputMethodService {
         b.setGravity(Gravity.CENTER);
         b.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         b.setLineSpacing(0, 0.9f);
+        // 键面：纵向微渐变（上亮下暗）+ 极淡描边 + 小圆角，代替旧的纯色+硬描边。
         GradientDrawable g = new GradientDrawable();
-        g.setColor(cKeyBg);
-        g.setCornerRadius(dp(8));
-        g.setStroke(1, cStroke);
+        g.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        g.setColors(new int[]{lighten(cKeyBg, 0.14f), cKeyBg, darken(cKeyBg, 0.09f)});
+        g.setCornerRadius(dp(10));
+        g.setStroke(1, adjustAlpha(cStroke, 0.7f));
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Color.argb(34,
                         Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
@@ -1979,9 +1997,9 @@ public class MyImeService extends InputMethodService {
         SpannableString s = new SpannableString(text);
         s.setSpan(new RelativeSizeSpan(0.5f), 0, num.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new ForegroundColorSpan(cText == Color.parseColor("#1A1A1A")
-                ? Color.parseColor("#9AA0A8") : cText), 0, num.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        // 角标弱化：不按底色硬编码，直接把文字色向键底色混 45%，任何皮肤都自适应。
+        s.setSpan(new ForegroundColorSpan(blendToward(cText, cKeyBg, 0.45f)),
+                0, num.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         b.setText(s);
         b.setOnLongClickListener(v -> {
             commit(num);
@@ -1994,8 +2012,9 @@ public class MyImeService extends InputMethodService {
     private TextView grayKey(String label, int weight, View.OnClickListener listener) {
         TextView b = key(label, null, weight, listener);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(cGrayBg);
-        g.setCornerRadius(dp(8));
+        g.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        g.setColors(new int[]{lighten(cGrayBg, 0.10f), cGrayBg, darken(cGrayBg, 0.06f)});
+        g.setCornerRadius(dp(10));
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Color.argb(34,
                         Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
@@ -2005,8 +2024,9 @@ public class MyImeService extends InputMethodService {
     private TextView blueKey(String label, int weight, View.OnClickListener listener) {
         TextView b = key(label, null, weight, listener);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(cAccent);
-        g.setCornerRadius(dp(8));
+        g.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        g.setColors(new int[]{lighten(cAccent, 0.16f), cAccent, darken(cAccent, 0.10f)});
+        g.setCornerRadius(dp(10));
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Color.argb(34,
                         Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));
@@ -2054,9 +2074,12 @@ public class MyImeService extends InputMethodService {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(active ? cAccent : cKeyBg);
-        g.setCornerRadius(dp(10));
-        g.setStroke(1, active ? cAccent : cStroke);
+        g.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        g.setColors(active
+                ? new int[]{lighten(cAccent, 0.14f), cAccent, darken(cAccent, 0.10f)}
+                : new int[]{lighten(cKeyBg, 0.10f), cKeyBg, darken(cKeyBg, 0.06f)});
+        g.setCornerRadius(dp(12));
+        g.setStroke(1, active ? cAccent : adjustAlpha(cStroke, 0.7f));
         box.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Color.argb(28,
                         Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))), g, null));

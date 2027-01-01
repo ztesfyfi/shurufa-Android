@@ -5,6 +5,17 @@
 
 ## 未发布
 
+- 架构：候选链路纯逻辑下沉——`CandidateQuery`（后台查询计划：双拼还原、九键
+  组合覆盖、逐字单字补充）、`CandidateAssembler`（候选装配：逐字组词排序 +
+  去重）、`PinyinSplit`（多音节切分枚举）。行为不变，均可 JVM 单测。
+- 架构：`FreqTracker`/`ClipStore` 改走 `StringPrefs` 接口持久化（生产实现
+  `SharedPrefsStore` 包装 SharedPreferences），个人数据层不再依赖
+  `android.*`，为纯 JVM 单测铺路。
+- 界面：键盘美化——键面改为纵向微渐变 + 极淡描边 + 统一 10dp 圆角（功能键/
+  主色键同步），面板大格子 12dp 圆角渐变，九键数字角标颜色改为按皮肤自适应
+  （替换硬编码判断），焦点框圆角同步。
+- 界面：设置页美化——原生灰色按钮改为主色渐变圆角按钮（带禁用态与按压
+  涟漪），输入框 12dp 圆角，卡片 16dp 圆角，标签页激活胶囊 12dp。
 - 架构：把「个人数据」（ARCHITECTURE 第 5 层）从输入服务拆出为 5 个独立类——
   `UserWordsStore`（自造词，含后台解析与过期任务合并）、`FreqTracker`（动态词频 +
   降权词 + 快照视图）、`PhraseStore`（常用语 + 置顶 + 学习计数）、`ClipStore`
