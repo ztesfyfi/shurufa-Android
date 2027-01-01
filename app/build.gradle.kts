@@ -59,12 +59,15 @@ android {
 dependencies {
     implementation("androidx.work:work-runtime:2.12.0")
     testImplementation("junit:junit:4.13.2")
+    // 真实 org.json 实现：android.jar 里的同名类在桌面 JVM 是抛异常的桩
+    testImplementation("org.json:json:20231013")
 }
 
 // JVM 单测覆盖率（ARCHITECTURE.md「Testing」）：CI 输出报告，先看清哪块没测到。
 // 只统计纯逻辑包，不包含 Android 框架耦合的 UI 类（覆盖率对它们没有意义）。
 android {
     testOptions {
+        unitTests.isReturnDefaultValues = true
         unitTests.all {
             it.configure<JacocoTaskExtension> {
                 isIncludeNoLocationClasses = true

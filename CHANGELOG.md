@@ -11,6 +11,9 @@
 - 架构：`FreqTracker`/`ClipStore` 改走 `StringPrefs` 接口持久化（生产实现
   `SharedPrefsStore` 包装 SharedPreferences），个人数据层不再依赖
   `android.*`，为纯 JVM 单测铺路。
+- 测试：新增 `CandidateAssemblerTest`、`PinyinSplitTest`、`CandidateQueryTest`、
+  `FreqTrackerTest`、`ClipStoreTest` 共 20 个用例；逻辑层行覆盖 37.9% → 45.9%
+  （装配/切分/查询计划类 100%）。
 - 界面：键盘美化——键面改为纵向微渐变 + 极淡描边 + 统一 10dp 圆角（功能键/
   主色键同步），面板大格子 12dp 圆角渐变，九键数字角标颜色改为按皮肤自适应
   （替换硬编码判断），焦点框圆角同步。
