@@ -87,7 +87,7 @@ public class MyImeService extends InputMethodService {
     private static final String KEY_SKIN_ID = "skin_id";
     private static final String KEY_HEIGHT = "key_height";
     /** 顶部只有一行：平时是工具栏，打字时被候选栏覆盖，面板页显示标题。 */
-    private static final int HEADER_HEIGHT = 46;
+    private static final int HEADER_HEIGHT = 36;
     /** 输入编码独立占一行，候选栏不再与编码胶囊混排。 */
     private static final int CODE_CAPSULE_HEIGHT = 24;
     /** 同一句话连续打满 3 次，自动收进常用语。 */
@@ -769,6 +769,9 @@ public class MyImeService extends InputMethodService {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(codeCapsuleHeightDp()));
         candLp.leftMargin = dp(6);
         candLp.rightMargin = dp(6);
+        // 输入时给候选行与按键区留出独立间距；不输入时整行收起，
+        // 避免工具栏与键盘之间残留一整行空白。
+        candLp.bottomMargin = dp(4);
         panel.addView(candidateBarWrap, candLp);
         candidateBarWrap.setVisibility(View.INVISIBLE);
 
@@ -4517,8 +4520,9 @@ public class MyImeService extends InputMethodService {
         }
 
         toolbarBar.setVisibility(showCandidates ? View.GONE : (keyPage ? View.VISIBLE : View.GONE));
-        candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE
-                : (keyPage ? View.INVISIBLE : View.GONE));
+        // 无候选时直接收起占位行，让主页工具栏贴近键盘；
+        // 有候选时保留独立行，并由 bottomMargin 单独控制候选与按键的距离。
+        candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE : View.GONE);
         if (queryStatusView != null && !typing) queryStatusView.setVisibility(View.GONE);
         composingView.setVisibility(showCodeCapsule ? View.VISIBLE
                 : (keyPage ? View.INVISIBLE : View.GONE));
