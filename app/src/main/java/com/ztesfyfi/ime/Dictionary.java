@@ -83,7 +83,7 @@ public class Dictionary {
         // 个性化频率与静态词库权重分离：一次明确上屏就产生可见偏好，
         // 后续按对数增长，避免 99 次上限后继续膨胀；30 天半衰期在 score() 中统一处理。
         // 1 次约 27,726 分，已超过词库静态权重的最大差值 20,000。
-        return (int) Math.round(40000.0 * Math.log1p(Math.min(count, USE_MAX));
+        return (int) Math.round(40000.0 * Math.log1p(Math.min(count, USE_MAX)));
     }
 
     /** 30 天半衰期，至少保留 5% 的历史学习痕迹。 */
