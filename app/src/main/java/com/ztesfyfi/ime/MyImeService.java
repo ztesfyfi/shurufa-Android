@@ -459,8 +459,9 @@ public class MyImeService extends InputMethodService {
             }
         });
         phraseStore = new PhraseStore(prefs);
-        freqTracker = new FreqTracker(prefs, uiHandler);
-        clipStore = new ClipStore(prefs);
+        freqTracker = new FreqTracker(new SharedPrefsStore(prefs),
+                (task, delayMillis) -> uiHandler.postDelayed(task, delayMillis));
+        clipStore = new ClipStore(new SharedPrefsStore(prefs));
         recentsStore = new RecentSymbolsStore(prefs);
         loadUserFreq();
         loadDownrankedWords();
@@ -4188,33 +4189,16 @@ public class MyImeService extends InputMethodService {
         final UModeDictionary userDictionarySnapshot = uDict;
         // 词频模型从主线程 HashMap 复制成只读快照，后台查询不直接访问可变 UI 状态。
         final Dictionary.Freq queryFreq = snapshotFreqModel();
-        final boolean needSingles = firstCut > 0 && firstCut < code.length();
         if (dictionarySnapshot == null || (!useUserDictionary && !dictReady)) {
             showDictionaryStatus();
             return;
         }
         cancelActiveCandidateTask();
         activeCandidateTask = CandidateTaskExecutor.submitIfRunning(candidateExecutor, () -> {
-            List<Dictionary.Entry> hits;
-            List<Dictionary.Entry> singles = null;
-            try {
-                hits = useUserDictionary ? userDictionarySnapshot.lookup(code)
-                        : dictionarySnapshot.lookup(requestedMode, "shuangpin".equals(requestedMode)
-                                ? ShuangPin.toPinyin(code) : code, queryFreq);
-                if ("pinyin9".equals(requestedMode) && !requestedT9Combo.isEmpty()) {
-                    List<Dictionary.Entry> comboHits = dictionarySnapshot.lookup(
-                            "pinyin", requestedT9Combo.replace(" ", ""), queryFreq);
-                    if (!comboHits.isEmpty()) hits = comboHits;
-                }
-                if (needSingles && !useUserDictionary) {
-                    singles = dictionarySnapshot.singleChars(code.substring(0, firstCut), queryFreq);
-                }
-            } catch (RuntimeException error) {
-                android.util.Log.e("MyIME", "后台候选查询失败", error);
-                hits = java.util.Collections.emptyList();
-            }
-            final List<Dictionary.Entry> resultHits = hits;
-            final List<Dictionary.Entry> resultSingles = singles;
+            // 查询计划在 CandidateQuery：只碰快照，不读可变 UI 状态。
+            final CandidateQuery.Result result = CandidateQuery.lookup(dictionarySnapshot,
+                    userDictionarySnapshot, requestedMode, code, requestedT9Combo,
+                    firstCut, queryFreq);
             uiHandler.post(() -> {
                 if (requestId != candidateRequestId.get()
                         || page != PAGE_KEY
@@ -4222,7 +4206,7 @@ public class MyImeService extends InputMethodService {
                         || !requestedMode.equals(mode)
                         || associating || sensitiveField) return;
                 if (queryStatusView != null) queryStatusView.setVisibility(View.GONE);
-                renderCandidateView(code, resultHits, resultSingles);
+                renderCandidateView(code, result.hits, result.singles);
             });
         });
         if (queryStatusView != null) queryStatusView.setVisibility(View.VISIBLE);
@@ -4253,17 +4237,9 @@ public class MyImeService extends InputMethodService {
                 if (singles.isEmpty()) singles = null;
             }
         }
-        List<Dictionary.Entry> show = new ArrayList<>();
-        // 已经在逐字组词途中（刚选过上一个字）：单字排前面，
-        // 不然「huashi」会先给「化石」，想选「化」得翻好几页。
+        // 装配顺序与去重在 CandidateAssembler（纯逻辑，有单测盯住）。
         boolean chaining = wordLearnChars.length() > 0;
-        if (singles != null && chaining) show.addAll(singles);
-        show.addAll(hits);
-        if (singles != null && !chaining) show.addAll(singles);
-        // 去重只负责合并重复词；常驻栏最多绘制 50 个，完整集合留给分页页。
-        java.util.LinkedHashMap<String, Dictionary.Entry> unique = new java.util.LinkedHashMap<>();
-        for (Dictionary.Entry e : show) unique.putIfAbsent(e.word, e);
-        show = new ArrayList<>(unique.values());
+        List<Dictionary.Entry> show = CandidateAssembler.assemble(hits, singles, chaining);
         // 词库还在后台解析：给一句话说明，而不是让候选栏空着像坏了
         if (show.isEmpty() && !dictReady) {
             TextView waiting = new TextView(this);
@@ -4310,7 +4286,7 @@ public class MyImeService extends InputMethodService {
             tv.setPadding(dp(8), 0, dp(8), 0);
             // 单字候选：只吃掉这个音节的字母；整词候选：整串清掉
             final int cutFor = (singles != null && e.word.codePointCount(0, e.word.length()) == 1
-                    && contains(singles, e)) ? cut : 0;
+                    && CandidateAssembler.contains(singles, e)) ? cut : 0;
             // 带上位置：挑得越靠后，说明排序越不准，这个词提权越多
             final int pos = i;
             tv.setOnClickListener(v -> commit(e.word, cutFor, pos));
@@ -4333,17 +4309,11 @@ public class MyImeService extends InputMethodService {
         return Dictionary.filterRareCandidates(source, showRare);
     }
 
-    private static boolean contains(List<Dictionary.Entry> list, Dictionary.Entry e) {
-        for (Dictionary.Entry x : list) {
-            if (x == e) return true;
-        }
-        return false;
-    }
-
     /** 打开音节切分选择：列出词库中确实存在的完整切分，不替用户自动决定。 */
     private void openPinyinSplitPicker() {
         String code = composing.toString();
-        List<String> options = pinyinSplitOptions(code);
+        List<String> options = PinyinSplit.options(code,
+                syllable -> !dict.singleChars(syllable).isEmpty());
         if (options.size() < 2) {
             Toast.makeText(this, "当前编码没有多个可选的完整音节切分", Toast.LENGTH_SHORT).show();
             return;
@@ -4363,42 +4333,14 @@ public class MyImeService extends InputMethodService {
                 .show();
     }
 
-    /** 递归枚举词库中存在的单字音节；最多 32 种，避免歧义编码导致弹窗膨胀。 */
+    /** 递归枚举词库中存在的单字音节切分；枚举逻辑在 PinyinSplit（纯逻辑，有单测）。 */
     private List<String> pinyinSplitOptions(String code) {
-        List<String> out = new ArrayList<>();
-        if (code == null || code.length() < 2 || code.length() > 16) return out;
-        collectPinyinSplits(code, 0, new StringBuilder(), out);
-        return out;
-    }
-
-    private void collectPinyinSplits(String code, int offset, StringBuilder current,
-                                     List<String> out) {
-        if (out.size() >= 32) return;
-        if (offset == code.length()) {
-            if (current.length() > 0) out.add(current.toString());
-            return;
-        }
-        int endLimit = Math.min(code.length(), offset + 6);
-        for (int end = endLimit; end > offset; end--) {
-            String syllable = code.substring(offset, end);
-            // n/m 只可能作为特殊感叹字注音，不作为普通音节；a/e/o 保留。
-            if (syllable.length() == 1 && !("a".equals(syllable)
-                    || "e".equals(syllable) || "o".equals(syllable))) continue;
-            if (dict.singleChars(syllable).isEmpty()) continue;
-            int oldLength = current.length();
-            if (oldLength > 0) current.append("'");
-            current.append(syllable);
-            collectPinyinSplits(code, end, current, out);
-            current.setLength(oldLength);
-            if (out.size() >= 32) return;
-        }
+        return PinyinSplit.options(code, syllable -> !dict.singleChars(syllable).isEmpty());
     }
 
     /** 只有用户明确选择多音节切分时才启用逐字候选。 */
     private int selectedPinyinFirstCut(String code) {
-        if (selectedPinyinSplit == null || selectedPinyinSplit.indexOf("'") < 0) return 0;
-        if (!selectedPinyinSplit.replace("'", "").equals(code)) return 0;
-        return selectedPinyinSplit.indexOf("'");
+        return PinyinSplit.firstCut(selectedPinyinSplit, code);
     }
 
     /** 顶部那一行到底显示哪一个：工具栏 / 候选栏 / 面板标题。 */

@@ -1,8 +1,5 @@
 package com.ztesfyfi.ime;
 
-import android.content.SharedPreferences;
-import android.text.TextUtils;
-
 import org.json.JSONArray;
 
 import java.util.ArrayList;
@@ -19,22 +16,22 @@ final class ClipStore {
     private static final String KEY_HISTORY = "clip_history";
     private static final String KEY_PINNED = "clip_pinned";
 
-    private final SharedPreferences prefs;
+    private final StringPrefs prefs;
     /** 历史（含置顶），置顶在最前。渲染端只读，写入一律走本类方法。 */
     final List<String> history = new ArrayList<>();
     final LinkedHashSet<String> pinned = new LinkedHashSet<>();
 
-    ClipStore(SharedPreferences prefs) {
+    ClipStore(StringPrefs prefs) {
         this.prefs = prefs;
     }
 
     void load() {
         history.clear();
         pinned.clear();
-        for (String value : prefs.getString(KEY_PINNED, "").split("\n")) {
+        for (String value : prefs.get(KEY_PINNED, "").split("\n")) {
             if (!value.isEmpty()) pinned.add(value);
         }
-        String raw = prefs.getString(KEY_HISTORY, "");
+        String raw = prefs.get(KEY_HISTORY, "");
         if (raw.isEmpty()) return;
         try {
             JSONArray arr = new JSONArray(raw);
@@ -49,11 +46,18 @@ final class ClipStore {
     void save() {
         JSONArray arr = new JSONArray();
         for (String s : history) arr.put(s);
-        prefs.edit().putString(KEY_HISTORY, arr.toString()).apply();
+        prefs.put(KEY_HISTORY, arr.toString());
     }
 
     void savePinned() {
-        prefs.edit().putString(KEY_PINNED, TextUtils.join("\n", pinned)).apply();
+        // 手工拼接替代 TextUtils.join：个人数据层不依赖 android.*, JVM 可直接单测。
+        StringBuilder sb = new StringBuilder();
+        for (String value : pinned) {
+            if (value == null) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(value);
+        }
+        prefs.put(KEY_PINNED, sb.toString());
     }
 
     /** 置顶的排前面，其余保持原有相对顺序。 */
@@ -69,7 +73,7 @@ final class ClipStore {
     void clear() {
         history.clear();
         pinned.clear();
-        prefs.edit().remove(KEY_PINNED).apply();
+        prefs.remove(KEY_PINNED);
         save();
     }
 

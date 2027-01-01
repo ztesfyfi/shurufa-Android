@@ -1,8 +1,5 @@
 package com.ztesfyfi.ime;
 
-import android.content.SharedPreferences;
-import android.os.Handler;
-
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -28,8 +25,13 @@ final class FreqTracker {
     private static final String KEY_TIMES = "user_freq_time";
     private static final String KEY_DOWNRANKED = "downranked_words";
 
-    private final SharedPreferences prefs;
-    private final Handler uiHandler;
+    /** 延迟执行注入：生产用主线程 Handler，测试可以手动触发攒批落盘。 */
+    interface DelayedRun {
+        void postDelayed(Runnable task, long delayMillis);
+    }
+
+    private final StringPrefs prefs;
+    private final DelayedRun delayedRun;
     /** 词 → 上屏次数。 */
     private final HashMap<String, Integer> counts = new HashMap<>();
     /** 词 → 最后一次上屏时间（毫秒）。排序时按它做衰减，老词自动让位。 */
@@ -39,16 +41,16 @@ final class FreqTracker {
     private boolean dirty = false;
     private boolean savePending = false;
 
-    FreqTracker(SharedPreferences prefs, Handler uiHandler) {
+    FreqTracker(StringPrefs prefs, DelayedRun delayedRun) {
         this.prefs = prefs;
-        this.uiHandler = uiHandler;
+        this.delayedRun = delayedRun;
     }
 
     /** 读取次数 + 最后使用时间两份 JSON。 */
     void load() {
         counts.clear();
         times.clear();
-        String raw = prefs.getString(KEY_COUNTS, "");
+        String raw = prefs.get(KEY_COUNTS, "");
         if (!raw.isEmpty()) {
             try {
                 JSONObject obj = new JSONObject(raw);
@@ -60,7 +62,7 @@ final class FreqTracker {
             } catch (JSONException ignored) {
             }
         }
-        String stamped = prefs.getString(KEY_TIMES, "");
+        String stamped = prefs.get(KEY_TIMES, "");
         if (!stamped.isEmpty()) {
             try {
                 JSONObject obj = new JSONObject(stamped);
@@ -77,7 +79,7 @@ final class FreqTracker {
     /** 读取降权词列表（JSON 数组）。 */
     void loadDownranked() {
         downranked.clear();
-        String raw = prefs.getString(KEY_DOWNRANKED, "");
+        String raw = prefs.get(KEY_DOWNRANKED, "");
         if (raw.isEmpty()) return;
         try {
             JSONArray values = new JSONArray(raw);
@@ -105,10 +107,10 @@ final class FreqTracker {
             } catch (JSONException ignored) {
             }
         }
-        prefs.edit()
-                .putString(KEY_COUNTS, obj.toString())
-                .putString(KEY_TIMES, stamped.toString())
-                .apply();
+        java.util.Map<String, String> both = new java.util.LinkedHashMap<>();
+        both.put(KEY_COUNTS, obj.toString());
+        both.put(KEY_TIMES, stamped.toString());
+        prefs.putAll(both);
         dirty = false;
     }
 
@@ -181,14 +183,14 @@ final class FreqTracker {
     private void saveDownranked() {
         JSONArray values = new JSONArray();
         for (String word : downranked) values.put(word);
-        prefs.edit().putString(KEY_DOWNRANKED, values.toString()).apply();
+        prefs.put(KEY_DOWNRANKED, values.toString());
     }
 
     /** 攒 1.2 秒再写一次盘：连打一串字时不必每个字都序列化整个词频表。 */
     private void scheduleSave() {
         if (savePending) return;
         savePending = true;
-        uiHandler.postDelayed(() -> {
+        delayedRun.postDelayed(() -> {
             savePending = false;
             if (dirty) flush();
         }, 1200);
