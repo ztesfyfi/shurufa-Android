@@ -3619,6 +3619,7 @@ public class MyImeService extends InputMethodService {
         if (englishComposing.length() == 0) {
             InputConnection ic = getCurrentInputConnection();
             if (ic != null) ic.commitText(" ", 1);
+            updateCandidates();
             return;
         }
         String typed = englishComposing.toString();
