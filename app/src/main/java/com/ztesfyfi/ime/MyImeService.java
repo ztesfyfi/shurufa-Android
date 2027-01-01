@@ -3521,7 +3521,7 @@ public class MyImeService extends InputMethodService {
         row3.addView(backspaceKey(3));
         LinearLayout row4 = newRow();
         row4.addView(grayKey("?123", 3, v -> openSymbols()));
-        row4.addView(key(".", null, 3, v -> commit(".")));
+        row4.addView(key(".", null, 3, v -> commitEnglishPunctuation(".")));
         row4.addView(key("space", null, 8, v -> commitEnglishSpace()));
         row4.addView(key("中文", null, 3, v -> toggleEnglish()));
         row4.addView(blueKey("Go", 3, v -> enter()));
@@ -3603,6 +3603,15 @@ public class MyImeService extends InputMethodService {
                     + ":" + word.toLowerCase(java.util.Locale.ROOT));
         }
         englishComposing.setLength(0);
+        updateCandidates();
+    }
+
+    private void commitEnglishPunctuation(String punctuation) {
+        if (englishComposing.length() > 0) {
+            commitEnglishWord(englishComposing.toString(), false);
+        }
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) ic.commitText(punctuation, 1);
         updateCandidates();
     }
 
@@ -4079,6 +4088,9 @@ public class MyImeService extends InputMethodService {
     }
 
     private void enter() {
+        if (english && englishComposing.length() > 0) {
+            commitEnglishWord(englishComposing.toString(), false);
+        }
         InputConnection ic = getCurrentInputConnection();
         InputCommitPolicy.Action action = InputCommitPolicy.forEnter(composing.length() > 0);
         if (action == InputCommitPolicy.Action.COMMIT_RAW_COMPOSING) {
