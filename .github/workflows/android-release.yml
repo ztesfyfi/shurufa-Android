@@ -176,7 +176,7 @@ jobs:
           cp "$RUNNER_TEMP/apk-signature.txt" dist/signature-info.txt
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: MyIME ${{ steps.version.outputs.version_name }}
