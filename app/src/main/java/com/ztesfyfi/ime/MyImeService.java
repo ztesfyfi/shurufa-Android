@@ -2378,7 +2378,10 @@ public class MyImeService extends InputMethodService {
         grid.setOrientation(LinearLayout.VERTICAL);
         String[] items = symbolsForTab(symbolTab);
         LinearLayout row = null;
-        for (int i = 0; i < items.length; i++) {
+        // 右上角固定退格键；符号字符从第一行前四格开始排列，
+        // 删除键不随分类切换而消失，也不会被符号列表内容挤走。
+        int cellCount = items.length + 1;
+        for (int i = 0; i < cellCount; i++) {
             if (i % 5 == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2387,15 +2390,21 @@ public class MyImeService extends InputMethodService {
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
-            final String sym = items[i];
+            if (i == 4) {
+                row.addView(backspaceKey(2));
+                continue;
+            }
+            final String sym = items[i < 4 ? i : i - 1];
             row.addView(key(sym, null, 2, v -> {
                 noteSymbol(sym);
                 commit(sym);
             }));
         }
         if (row != null) {
-            int rest = items.length % 5;
-            for (int i = rest; i < 5 && rest != 0; i++) row.addView(spacer(2));
+            int rest = cellCount % 5;
+            if (rest != 0) {
+                for (int i = rest; i < 5; i++) row.addView(spacer(2));
+            }
         }
         sv.addView(grid);
         // 底部那行已去掉，靠顶部「← 键盘」返回；省下的高度多显示一行符号
@@ -3509,9 +3518,9 @@ public class MyImeService extends InputMethodService {
         row3.addView(backspaceKey(3));
         LinearLayout row4 = newRow();
         row4.addView(grayKey("?123", 3, v -> openSymbols()));
-        row4.addView(key("中文", null, 3, v -> toggleEnglish()));
-        row4.addView(key("space", null, 8, v -> commit(" ")));
         row4.addView(key(".", null, 3, v -> commit(".")));
+        row4.addView(key("space", null, 8, v -> commit(" ")));
+        row4.addView(key("中文", null, 3, v -> toggleEnglish()));
         row4.addView(blueKey("Go", 3, v -> enter()));
     }
 
