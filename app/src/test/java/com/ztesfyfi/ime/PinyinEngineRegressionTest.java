@@ -139,21 +139,21 @@ public class PinyinEngineRegressionTest {
     @Test public void learnedSingleCharactersReceiveStrongerFrequencyBoost() {
         assertTrue(Dictionary.dynamicCharFreqBoost("是", 99)
                 > Dictionary.dynamicFreqBoost(99));
-        // 常用单字需要能与词库最高静态权重（20,000）竞争。
-        assertTrue(Dictionary.dynamicCharFreqBoost("是", 5) > 20000);
+        // 一次明确上屏就应超过词库静态权重上限，确保个性化排序可见。
+        assertTrue(Dictionary.dynamicCharFreqBoost("是", 1) > 20000);
         assertEquals(Dictionary.dynamicFreqBoost(99),
                 Dictionary.dynamicCharFreqBoost("你好", 99));
         assertEquals(Dictionary.dynamicFreqBoost(99),
                 Dictionary.dynamicCharFreqBoost("A", 99));
     }
 
-    @Test public void learnedCommonCharacterCanOutrankHeavierSingleCharacterAtSameMatchLevel() {
+    @Test public void oneLearnedCharacterCanOutrankMaximumStaticWeightAtSameMatchLevel() {
         Dictionary dictionary = Dictionary.empty(null);
         dictionary.addWord("是", "shi", 1);
         dictionary.addWord("事", "shi", 20000);
         long now = System.currentTimeMillis();
         Dictionary.Freq freq = new Dictionary.Freq() {
-            @Override public int count(String word) { return "是".equals(word) ? 5 : 0; }
+            @Override public int count(String word) { return "是".equals(word) ? 1 : 0; }
             @Override public long lastUsed(String word) { return now; }
         };
 
