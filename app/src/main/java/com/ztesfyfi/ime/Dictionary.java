@@ -1256,6 +1256,63 @@ public class Dictionary {
         }
     }
 
+    /** 英文 26 键前缀补全：复用离线英文词表，并按个人词频和词库权重排序。 */
+    public synchronized List<Entry> lookupEnglishPrefix(String prefix, Freq freq) {
+        List<Hit> hits = new ArrayList<>();
+        if (prefix == null || prefix.isEmpty()) return new ArrayList<>();
+        String query = prefix.toLowerCase(java.util.Locale.ROOT);
+        long now = System.currentTimeMillis();
+        for (Entry e : englishT9) {
+            if (!e.word.startsWith(query)) continue;
+            int level = e.word.equals(query) ? SCORE_EXACT_FULL : SCORE_PREFIX_FULL;
+            hits.add(new Hit(e, level, false, score(e, level, freq, now)));
+        }
+        return collect(hits, 10);
+    }
+
+    /** 英文上下文联想：常见搭配作冷启动，用户实际选择的二元词频逐渐接管排序。 */
+    public synchronized List<Entry> predictEnglishNext(String previous, Freq freq) {
+        List<Entry> out = new ArrayList<>();
+        if (previous == null || previous.isEmpty()) return out;
+        String key = previous.toLowerCase(java.util.Locale.ROOT);
+        String[] defaults;
+        switch (key) {
+            case "i": defaults = new String[]{"am", "have", "will", "think", "can", "would"}; break;
+            case "you": defaults = new String[]{"are", "can", "have", "will", "know", "want"}; break;
+            case "we": defaults = new String[]{"are", "can", "have", "will", "need"}; break;
+            case "they": defaults = new String[]{"are", "have", "will", "were"}; break;
+            case "he": defaults = new String[]{"is", "has", "was", "will"}; break;
+            case "she": defaults = new String[]{"is", "has", "was", "will"}; break;
+            case "it": defaults = new String[]{"is", "was", "will", "can"}; break;
+            case "the": defaults = new String[]{"same", "first", "best", "most", "new"}; break;
+            case "this": defaults = new String[]{"is", "was", "will", "one"}; break;
+            case "that": defaults = new String[]{"is", "was", "the", "you"}; break;
+            case "to": defaults = new String[]{"be", "the", "do", "have", "get"}; break;
+            case "and": defaults = new String[]{"the", "i", "you", "we", "then"}; break;
+            case "of": defaults = new String[]{"the", "course", "this"}; break;
+            case "for": defaults = new String[]{"the", "you", "me", "a"}; break;
+            case "are": defaults = new String[]{"you", "the", "we", "not"}; break;
+            case "is": defaults = new String[]{"the", "a", "not", "it", "this"}; break;
+            case "have": defaults = new String[]{"a", "to", "been", "the"}; break;
+            case "will": defaults = new String[]{"be", "do", "have", "not"}; break;
+            default: defaults = new String[0];
+        }
+        Map<String, Entry> available = new HashMap<>();
+        for (Entry e : englishT9) available.put(e.word, e);
+        Map<String, Integer> seeded = new HashMap<>();
+        for (int i = 0; i < defaults.length; i++) seeded.put(defaults[i], defaults.length - i);
+        List<Hit> hits = new ArrayList<>();
+        for (Entry e : englishT9) {
+            int learned = freq == null ? 0 : freq.count("@enbigram:" + key + ":" + e.word);
+            int base = seeded.containsKey(e.word) ? seeded.get(e.word) * 1000 : 0;
+            if (learned <= 0 && base <= 0) continue;
+            long score = (long) e.weight + base + learned * 10000L
+                    + dynamicFreqBoost(freq == null ? 0 : freq.count(e.word));
+            hits.add(new Hit(e, SCORE_EXACT_FULL, false, score));
+        }
+        return collect(hits, 8);
+    }
+
     private List<Entry> lookupEnglishT9(String digits, Freq freq) {
         List<Entry> snapshot;
         synchronized (this) {
