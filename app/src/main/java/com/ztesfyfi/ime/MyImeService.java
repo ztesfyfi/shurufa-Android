@@ -4393,7 +4393,8 @@ public class MyImeService extends InputMethodService {
         }
 
         toolbarBar.setVisibility(showCandidates ? View.GONE : (keyPage ? View.VISIBLE : View.GONE));
-        candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE : View.INVISIBLE);
+        candidateBarWrap.setVisibility(showCandidates ? View.VISIBLE
+                : (keyPage ? View.INVISIBLE : View.GONE));
         if (queryStatusView != null && !typing) queryStatusView.setVisibility(View.GONE);
         composingView.setVisibility(showCodeCapsule ? View.VISIBLE
                 : (keyPage ? View.INVISIBLE : View.GONE));
