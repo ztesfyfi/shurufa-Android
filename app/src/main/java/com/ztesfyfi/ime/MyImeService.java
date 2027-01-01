@@ -118,6 +118,7 @@ public class MyImeService extends InputMethodService {
     private volatile Dictionary dict;
     private volatile UModeDictionary uDict = new UModeDictionary();
     private int morePageIndex = 0;
+    private int morePageCount = 1;
     /** 词库是否已经装好。没装好时不做「新词收录」，否则整词也会被当成新词收进来。 */
     private volatile boolean dictReady = false;
     /** 后台解析失败（一般是内存不够）。下次弹键盘会再试一次。 */
@@ -297,6 +298,31 @@ public class MyImeService extends InputMethodService {
     private static final String[] HEIGHT_NAMES = {"紧凑", "标准", "宽大"};
     private static final int[] HEIGHT_VALUES = {48, 56, 64};
 
+    /** 候选字统一黑色 + 浅中性候选底色，避免皮肤切换导致候选颜色变化或黑字看不清。 */
+    private static final int CANDIDATE_BG = Color.rgb(246, 247, 249);
+    private static final int CANDIDATE_FIRST_BG = Color.rgb(226, 230, 236);
+    private static final int CANDIDATE_BORDER = Color.rgb(218, 222, 228);
+
+    /** 候选字统一黑色 + 浅中性底色（首选仅加中性浅底，不带主色）。 */
+    private void styleCandidateText(TextView tv, boolean first) {
+        tv.setTextColor(Color.BLACK);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(first ? CANDIDATE_FIRST_BG : Color.TRANSPARENT);
+        bg.setCornerRadius(dp(10));
+        tv.setBackground(bg);
+    }
+
+    /** 多页候选格子：浅底黑字，任何皮肤下都保持候选字纯黑可读。 */
+    private void styleMoreCandidateCell(TextView tv) {
+        tv.setTextColor(Color.BLACK);
+        GradientDrawable g = new GradientDrawable();
+        g.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        g.setColors(new int[]{Color.WHITE, CANDIDATE_BG});
+        g.setCornerRadius(dp(10));
+        g.setStroke(1, CANDIDATE_BORDER);
+        tv.setBackground(g);
+    }
+
     /** 搜狗符号面板的 20 个分类，另起一页显示。 */
     private static final String[] SYMBOL_TABS = {
             "最近", "中文", "英文", "网络", "数学", "角标", "序号", "音标", "拼音", "平假",
@@ -304,8 +330,14 @@ public class MyImeService extends InputMethodService {
 
     private static final String[] SYMBOLS = {
             "， 。 ？ ！ 、 ； ： “ ” ‘ ’ （ ） 《 》 【 】 … — ～ · ￥ @ % # & * + - = /",
-            "， 。 、 ； ： ？ ！ “ ” ‘ ’ （ ） 《 》 【 】 〔 〕 〖 〗 「 」 『 』 〈 〉 ﹏ … — ～ · 〃 々 〆 〇",
-            ", . ? ! ; : ( ) [ ] { } < > / - _ + = & * # % @ ~ | $ ^",
+            "， 。 、 ； ： ？ ！ “ ” ‘ ’ （ ） 《 》 【 】 〔 〕 〖 〗 「 」 『 』 〈 〉 ﹏ … — ～ · 〃 々 〆 〇 "
+                    + "＂ ＇ ＜ ＞ ． ／ ＼ ｜ ％ ＃ ＆ ＊ ＠ ￥ ＄ ￠ ￡ ° ℃ ℉ ｛ ｝ ［ ］ ＋ － ＝ ＿ ＾ "
+                    + "〝 〞 〟 〓 〒 ‥ ‰ ‹ › « » „ ‚ • ∶ ∷ "
+                    + "︵ ︶ ︷ ︸ ︹ ︺ ︻ ︼ ︽ ︾ ︿ ﹀ ﹁ ﹂ ﹃ ﹄ ﹙ ﹚ ﹛ ﹜ ﹝ ﹞ "
+                    + "﹘ ﹣ ﹦ ﹢ ﹤ ﹥ ﹨ ﹩ ﹪ ﹫ ￣",
+            ", . ? ! ; : ' \" ( ) [ ] { } < > / \\ | - _ + = & * # % @ ~ ^ $ ` "
+                    + "¡ ¿ ¢ £ € ¥ § ¶ † ‡ • … – — ‰ ‹ › « » “ ” ‘ ’ „ ‚ "
+                    + "¬ ± × ÷ ≠ ≈ ≤ ≥ ∞ √ ∑ ° ′ ″ µ © ® ™ ✓ ✗ → ← ↑ ↓ ↔ ⇒ ⇔ ♠ ♣ ♥ ♦",
             "@ # ￥ % & * ~ ° ℃ ℉ € £ ¤ § ¶ † ‡ ※ ◎ ○ ● △ ▲ ▽ ▼ □ ■ ☆ ★ ♡ ♥ ✓ ✗ © ® ™",
             // 数学：先放原来「数字」分类的全部内容（带圈/括号数字、分数一个不少），
             // 再按「运算符 → 关系 → 集合 → 微积分 → 几何 → 希腊字母」补常规数学字符
@@ -410,6 +442,7 @@ public class MyImeService extends InputMethodService {
     @Override
     public void onDestroy() {
         serviceDestroyed = true;
+        uiHandler.removeCallbacksAndMessages(DELETE_REPEAT_TOKEN);
         candidateRequestId.incrementAndGet();
         dictionaryLoadRequestId.incrementAndGet();
         dictionaryWarmRequestId.incrementAndGet();
@@ -711,7 +744,7 @@ public class MyImeService extends InputMethodService {
         candidateBarWrap = new LinearLayout(this);
         candidateBarWrap.setOrientation(LinearLayout.HORIZONTAL);
         candidateBarWrap.setGravity(Gravity.CENTER_VERTICAL);
-        candidateBarWrap.setBackgroundColor(cKeyBg);
+        candidateBarWrap.setBackgroundColor(CANDIDATE_BG);
         candidateBarWrap.setPadding(dp(6), 0, 0, 0);
 
         // 拼音精确切分入口独立于横向候选滚动区。
@@ -795,7 +828,7 @@ public class MyImeService extends InputMethodService {
         titleBar.setVisibility(View.GONE);
 
         // ---- 键盘 ----
-        keyboardArea = new LinearLayout(this);
+        keyboardArea = new SwipePageLayout(this);
         keyboardArea.setOrientation(LinearLayout.VERTICAL);
         keyboardArea.setPadding(0, 0, 0, 0);
         panel.addView(keyboardArea, new LinearLayout.LayoutParams(
@@ -1489,6 +1522,82 @@ public class MyImeService extends InputMethodService {
         }
     }
 
+    /** 面板内容容器：识别横向滑动，表情/符号/更多候选页左滑下一页、右滑上一页。 */
+    private final class SwipePageLayout extends LinearLayout {
+        private float downX, downY;
+        private boolean intercepting;
+        private int swipeTop = 0;
+
+        SwipePageLayout(Context context) {
+            super(context);
+            setOrientation(LinearLayout.VERTICAL);
+        }
+
+        /** 顶栏（分类标签/删除键）区域不拦截，保证标签栏自身可横滑。 */
+        void setSwipeTop(int px) {
+            swipeTop = px;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                downX = event.getX();
+                downY = event.getY();
+                intercepting = false;
+            } else if (action == MotionEvent.ACTION_MOVE && !intercepting
+                    && downY >= swipeTop) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (Math.abs(dx) > dp(22) && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                    intercepting = true;
+                }
+            }
+            return intercepting;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_UP) {
+                float dx = event.getX() - downX;
+                if (intercepting && Math.abs(dx) > dp(36)) onPanelSwipe(dx < 0);
+                intercepting = false;
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                intercepting = false;
+            }
+            return intercepting || super.onTouchEvent(event);
+        }
+    }
+
+    /** 横向滑动切换表情/符号分类或更多候选的上一页/下一页；删除键固定在顶栏不受影响。 */
+    private void onPanelSwipe(boolean next) {
+        int delta = next ? 1 : -1;
+        if (page == PAGE_SYMBOL) {
+            int target = symbolTab + delta;
+            if (target >= 0 && target < SYMBOL_TABS.length) {
+                symbolTabScrollX = 0;
+                openSymbolsTab(target);
+            }
+        } else if (page == PAGE_EMOJI) {
+            int target = emojiTab + delta;
+            if (target >= 0 && target < emojiTabs.length) {
+                emojiTabScrollX = 0;
+                emojiTab = target;
+                emojiVisibleCount = EMOJI_BATCH_SIZE;
+                prefs.edit().putInt(KEY_EMOJI_TAB, emojiTab).apply();
+                buildKeyboard();
+                updateCandidates();
+            }
+        } else if (page == PAGE_MORE) {
+            int target = morePageIndex + delta;
+            if (target >= 0 && target < morePageCount) {
+                morePageIndex = target;
+                buildKeyboard();
+            }
+        }
+    }
+
     private int headerHeightDp() {
         return getResources().getConfiguration().orientation
                 == Configuration.ORIENTATION_LANDSCAPE ? 38 : HEADER_HEIGHT;
@@ -2074,15 +2183,53 @@ public class MyImeService extends InputMethodService {
         return sb.toString();
     }
 
-    /** 退格：短按删一个笔画码，长按一次清空（搜狗同款）。 */
+    private static final Object DELETE_REPEAT_TOKEN = new Object();
+    private static final long DELETE_HOLD_DELAY_MS = 350;
+    private static final long DELETE_REPEAT_INTERVAL_MS = 75;
+
+    /** 退格：短按删一个，长按按住连续回删（微信等编辑框也能连续删）。 */
     private TextView backspaceKey(int weight) {
-        TextView b = grayKey("⌫", weight, v -> backspace());
-        b.setOnLongClickListener(v -> {
-            composing.setLength(0);
-            updateCandidates();
-            return true;
-        });
+        TextView b = grayKey("⌫", weight, null);
+        attachRepeatDelete(b);
         return b;
+    }
+
+    /** 给任意退格键挂上「短按一次、长按连续」的回删行为。 */
+    private void attachRepeatDelete(TextView b) {
+        final boolean[] repeated = {false};
+        final boolean[] suppressClick = {false};
+        final Runnable[] repeat = new Runnable[1];
+        repeat[0] = () -> {
+            if (!b.isAttachedToWindow()) {
+                uiHandler.removeCallbacksAndMessages(DELETE_REPEAT_TOKEN);
+                return;
+            }
+            repeated[0] = true;
+            backspace();
+            uiHandler.postDelayed(repeat[0], DELETE_REPEAT_TOKEN, DELETE_REPEAT_INTERVAL_MS);
+        };
+        b.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                performKeyFeedback();
+                repeated[0] = false;
+                suppressClick[0] = false;
+                uiHandler.removeCallbacksAndMessages(DELETE_REPEAT_TOKEN);
+                uiHandler.postDelayed(repeat[0], DELETE_REPEAT_TOKEN, DELETE_HOLD_DELAY_MS);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                uiHandler.removeCallbacksAndMessages(DELETE_REPEAT_TOKEN);
+                if (repeated[0]) suppressClick[0] = true;
+            }
+            return false;
+        });
+        b.setOnClickListener(v -> {
+            if (suppressClick[0]) {
+                suppressClick[0] = false;
+                return;
+            }
+            backspace();
+        });
+        b.setOnLongClickListener(null);
     }
 
     /** 面板里的大格子：图标 + 名称。 */
@@ -2239,8 +2386,14 @@ public class MyImeService extends InputMethodService {
         return v;
     }
 
-    /** 表情页：分类标签 + 分批加载网格，避免大分类一次创建数千个 View。 */
-    private void buildEmojiPage() {
+    /** 表情/符号面板顶栏：分类横向滚动 + 右上角固定退格键（翻页/切分类时不动）。 */
+    private LinearLayout panelHeader(String[] names, int active,
+                                     java.util.function.IntConsumer onSelect) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setBackgroundColor(cKeyBg);
+        header.setPadding(dp(6), dp(2), dp(6), dp(2));
         HorizontalScrollView tabs = new HorizontalScrollView(this);
         tabs.setBackgroundColor(cKeyBg);
         tabs.setHorizontalScrollBarEnabled(false);
@@ -2248,12 +2401,12 @@ public class MyImeService extends InputMethodService {
         tabs.setFillViewport(false);
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < emojiTabs.length; i++) {
+        for (int i = 0; i < names.length; i++) {
             TextView tv = new TextView(this);
-            tv.setText(emojiTabs[i]);
+            tv.setText(names[i]);
             tv.setTextSize(14);
             tv.setPadding(dp(12), dp(7), dp(12), dp(7));
-            if (i == emojiTab) {
+            if (i == active) {
                 GradientDrawable g = new GradientDrawable();
                 g.setColor(cAccent);
                 g.setCornerRadius(dp(14));
@@ -2264,21 +2417,56 @@ public class MyImeService extends InputMethodService {
                 tv.setTextColor(cText);
             }
             final int idx = i;
-            tv.setOnClickListener(v -> {
-                emojiTabScrollX = tabs.getScrollX();
-                emojiTab = idx;
-                emojiVisibleCount = EMOJI_BATCH_SIZE;
-                prefs.edit().putInt(KEY_EMOJI_TAB, emojiTab).apply();
-                buildKeyboard();
-                updateCandidates();
-            });
+            tv.setOnClickListener(v -> onSelect.accept(idx));
             tabRow.addView(tv);
         }
         tabs.addView(tabRow);
-        keyboardArea.addView(tabs, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
+        header.addView(tabs, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        TextView del = grayKey("⌫", 1, null);
+        del.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(34)));
+        del.setContentDescription("删除");
+        attachRepeatDelete(del);
+        header.addView(del);
+        return header;
+    }
+
+    /** 分类切换/滑动翻页后，确保当前分类标签在横向标签栏里可见。 */
+    private void ensureTabVisible(LinearLayout header, int active) {
+        if (header == null || header.getChildCount() == 0) return;
+        HorizontalScrollView tabs = (HorizontalScrollView) header.getChildAt(0);
+        LinearLayout tabRow = (LinearLayout) tabs.getChildAt(0);
+        tabs.post(() -> {
+            View child = active >= 0 && active < tabRow.getChildCount()
+                    ? tabRow.getChildAt(active) : null;
+            if (child == null) return;
+            int left = child.getLeft(), right = child.getRight();
+            int scroll = tabs.getScrollX();
+            if (left < scroll) tabs.scrollTo(Math.max(0, left - dp(8)), 0);
+            else if (right > scroll + tabs.getWidth()) {
+                tabs.scrollTo(right - tabs.getWidth() + dp(8), 0);
+            }
+        });
+    }
+
+    /** 表情页：分类标签 + 右上角删除键 + 分批加载网格，避免大分类一次创建数千个 View。 */
+    private void buildEmojiPage() {
+        final HorizontalScrollView[] tabsHolder = new HorizontalScrollView[1];
+        LinearLayout header = panelHeader(emojiTabs, emojiTab, idx -> {
+            if (tabsHolder[0] != null) emojiTabScrollX = tabsHolder[0].getScrollX();
+            emojiTab = idx;
+            emojiVisibleCount = EMOJI_BATCH_SIZE;
+            prefs.edit().putInt(KEY_EMOJI_TAB, emojiTab).apply();
+            buildKeyboard();
+            updateCandidates();
+        });
+        keyboardArea.addView(header, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
         final int savedScroll = emojiTabScrollX;
+        HorizontalScrollView tabs = (HorizontalScrollView) header.getChildAt(0);
+        tabsHolder[0] = tabs;
         tabs.post(() -> tabs.scrollTo(savedScroll, 0));
+        ensureTabVisible(header, emojiTab);
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(false);
@@ -2362,53 +2550,31 @@ public class MyImeService extends InputMethodService {
         }
     }
 
-    /** 符号面板：顶部分类切换 + 可滚动符号网格 + 返回/确定。 */
+    /** 符号面板：顶部分类切换 + 右上角固定删除键 + 可滚动符号网格。 */
     private void buildSymbolKeyboard() {
-        HorizontalScrollView tabs = new HorizontalScrollView(this);
-        tabs.setBackgroundColor(cKeyBg);
-        LinearLayout tabRow = new LinearLayout(this);
-        tabRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < SYMBOL_TABS.length; i++) {
-            TextView tv = new TextView(this);
-            tv.setText(SYMBOL_TABS[i]);
-            tv.setTextSize(14);
-            tv.setPadding(dp(12), dp(7), dp(12), dp(7));
-            if (i == symbolTab) {
-                GradientDrawable g = new GradientDrawable();
-                g.setColor(cAccent);
-                g.setCornerRadius(dp(14));
-                tv.setBackground(g);
-                tv.setTextColor(Color.WHITE);
-                tv.setForeground(focusRing(Color.WHITE));
-            } else {
-                tv.setTextColor(cText);
-            }
-            final int idx = i;
-            tv.setOnClickListener(v -> {
-                // 记住分类栏滚动位置，切换后停在当前分类而不是跳回「常用」
-                symbolTabScrollX = tabs.getScrollX();
-                symbolTab = idx;
-                prefs.edit().putInt(KEY_SYMBOL_TAB, symbolTab).apply();
-                buildKeyboard();
-                updateCandidates();
-            });
-            tabRow.addView(tv);
-        }
-        tabs.addView(tabRow);
-        keyboardArea.addView(tabs, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
-        // 分类栏位置固定：点分类只换下面的符号，分类条本身不跟着滚
+        final HorizontalScrollView[] tabsHolder = new HorizontalScrollView[1];
+        LinearLayout header = panelHeader(SYMBOL_TABS, symbolTab, idx -> {
+            if (tabsHolder[0] != null) symbolTabScrollX = tabsHolder[0].getScrollX();
+            symbolTab = idx;
+            prefs.edit().putInt(KEY_SYMBOL_TAB, symbolTab).apply();
+            buildKeyboard();
+            updateCandidates();
+        });
+        keyboardArea.addView(header, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+        HorizontalScrollView tabs = (HorizontalScrollView) header.getChildAt(0);
+        tabsHolder[0] = tabs;
         final int savedScroll = symbolTabScrollX;
         tabs.post(() -> tabs.scrollTo(savedScroll, 0));
+        ensureTabVisible(header, symbolTab);
 
         ScrollView sv = new ScrollView(this);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         String[] items = symbolsForTab(symbolTab);
         LinearLayout row = null;
-        // 右上角固定退格键；符号字符从第一行前四格开始排列，
-        // 删除键不随分类切换而消失，也不会被符号列表内容挤走。
-        int cellCount = items.length + 1;
+        // 右上角删除键固定在顶栏，符号按 5 列铺满网格，翻页/切分类时删除键始终在位。
+        int cellCount = items.length;
         for (int i = 0; i < cellCount; i++) {
             if (i % 5 == 0) {
                 row = new LinearLayout(this);
@@ -2418,11 +2584,7 @@ public class MyImeService extends InputMethodService {
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
-            if (i == 4) {
-                row.addView(backspaceKey(2));
-                continue;
-            }
-            final String sym = items[i < 4 ? i : i - 1];
+            final String sym = items[i];
             row.addView(key(sym, null, 2, v -> {
                 noteSymbol(sym);
                 commit(sym);
@@ -2618,7 +2780,7 @@ public class MyImeService extends InputMethodService {
 
     /** 常用分类：最近用过的排前面，其余照原顺序补在后面。 */
     private String[] symbolsForTab(int tab) {
-        String[] base = SYMBOLS[tab].trim().split(" ");
+        String[] base = dedupSymbols(SYMBOLS[tab].trim().split(" "));
         if (tab != 0 || recentsStore.symbols.isEmpty()) return base;
         java.util.List<String> out = new ArrayList<>(recentsStore.symbols);
         java.util.Set<String> seen = new java.util.HashSet<>(out);
@@ -2626,6 +2788,14 @@ public class MyImeService extends InputMethodService {
             if (seen.add(s)) out.add(s);
         }
         return out.toArray(new String[0]);
+    }
+
+    private static String[] dedupSymbols(String[] raw) {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        for (String s : raw) {
+            if (s != null && !s.isEmpty()) set.add(s);
+        }
+        return set.toArray(new String[0]);
     }
 
     /** 常用语：就在键盘这块区域里，点一条直接上屏，长按删掉。 */
@@ -3182,7 +3352,7 @@ public class MyImeService extends InputMethodService {
         if (rootView != null) rootView.setBackgroundColor(Color.TRANSPARENT);
         applyPanelBg();
         if (toolbarBar != null) toolbarBar.setBackgroundColor(cKeyBg);
-        if (candidateBarWrap != null) candidateBarWrap.setBackgroundColor(cKeyBg);
+        if (candidateBarWrap != null) candidateBarWrap.setBackgroundColor(CANDIDATE_BG);
         if (candidateBarView != null) candidateBarView.setBackgroundColor(Color.TRANSPARENT);
         if (titleBar != null) titleBar.setBackgroundColor(cKeyBg);
         if (titleView != null) titleView.setTextColor(cText);
@@ -3298,6 +3468,11 @@ public class MyImeService extends InputMethodService {
                 + ",area=" + (keyboardArea != null));
         logImeLifecycle("buildKeyboard", false);
         keyboardArea.removeAllViews();
+        if (keyboardArea instanceof SwipePageLayout) {
+            // 表情/符号顶栏是分类标签与删除键：只在内容区识别翻页手势。
+            ((SwipePageLayout) keyboardArea).setSwipeTop(
+                    (page == PAGE_SYMBOL || page == PAGE_EMOJI) ? dp(42) : 0);
+        }
         switch (page) {
             case PAGE_SYMBOL: buildSymbolKeyboard(); break;
             case PAGE_NUM: buildNumberPad(); break;
@@ -3336,7 +3511,7 @@ public class MyImeService extends InputMethodService {
                     String letters = keys[index - 1][1];
                     row.addView(t9Key(digit, letters));
                 } else {
-                    row.addView(grayKey("⌫", 2, v -> backspace()));
+                    row.addView(backspaceKey(2));
                 }
             }
         }
@@ -3345,7 +3520,7 @@ public class MyImeService extends InputMethodService {
         bottom.addView(key("中文", null, 2, v -> switchInputMode("pinyin")));
         bottom.addView(key("0 空格", null, 4, v -> commitFirstOrSpace()));
         bottom.addView(key(".", null, 2, v -> commit(".")));
-        bottom.addView(grayKey("⌫", 2, v -> backspace()));
+        bottom.addView(backspaceKey(2));
         bottom.addView(blueKey("Go", 2, v -> enter()));
     }
 
@@ -3584,6 +3759,7 @@ public class MyImeService extends InputMethodService {
             TextView literal = new TextView(this);
             literal.setText(prefix);
             literal.setTextSize(18);
+            literal.setTextColor(Color.BLACK);
             literal.setGravity(Gravity.CENTER_VERTICAL);
             literal.setPadding(dp(10), 0, dp(10), 0);
             candidateRow.addView(literal, new LinearLayout.LayoutParams(
@@ -3595,7 +3771,8 @@ public class MyImeService extends InputMethodService {
             TextView item = new TextView(this);
             item.setText(predictingNext ? formatEnglishCandidate(word, previous) : formatEnglishCandidate(word, prefix));
             item.setTextSize(i == 0 ? 20 : 18);
-            item.setTextColor(i == 0 ? cAccent : cText);
+            styleCandidateText(item, i == 0);
+            if (i == 0) item.setTypeface(null, android.graphics.Typeface.BOLD);
             item.setGravity(Gravity.CENTER);
             item.setPadding(dp(9), 0, dp(9), 0);
             item.setMinWidth(dp(42));
@@ -3696,6 +3873,8 @@ public class MyImeService extends InputMethodService {
                 if (digit) {
                     // 第 4 行的 0 居中，权重取 6，跟上面中间那列对齐
                     row.addView(numPadKey(label, r == 3 ? 6 : 3));
+                } else if ("⌫".equals(label)) {
+                    row.addView(backspaceKey(r == 3 ? 5 : 2));
                 } else {
                     row.addView(grayKey(label, r == 3 ? 5 : 2, padAction(label)));
                 }
@@ -3789,6 +3968,7 @@ public class MyImeService extends InputMethodService {
         keyboardArea.removeAllViews();
         final int pageSize = 16;
         int pageCount = Math.max(1, (hits.size() + pageSize - 1) / pageSize);
+        morePageCount = pageCount;
         morePageIndex = Math.max(0, Math.min(morePageIndex, pageCount - 1));
         int from = morePageIndex * pageSize;
         int to = Math.min(hits.size(), from + pageSize);
@@ -3817,6 +3997,7 @@ public class MyImeService extends InputMethodService {
             });
             b.setContentDescription(entry.rare ? w + "，生僻字" : w);
             b.setTextSize(20);
+            styleMoreCandidateCell(b);
             row.addView(b);
         }
         if (row != null && (to - from) % 4 != 0) {
@@ -4432,7 +4613,7 @@ public class MyImeService extends InputMethodService {
                     startDictLoad();
                 });
             }
-            waiting.setTextColor(cAccent);
+            waiting.setTextColor(Color.BLACK);
             waiting.setGravity(Gravity.CENTER_VERTICAL);
             waiting.setAlpha(0.75f);
             waiting.setPadding(dp(11), 0, dp(11), 0);
@@ -4449,14 +4630,8 @@ public class MyImeService extends InputMethodService {
             tv.setText(e.rare ? e.word + " ·" : e.word);
             tv.setContentDescription(e.rare ? e.word + "，生僻字" : e.word);
             tv.setTextSize(i == 0 ? 22 : 20);
-            tv.setTextColor(i == 0 ? cAccent : cText);
-            if (i == 0) {
-                tv.setTypeface(null, android.graphics.Typeface.BOLD);
-                GradientDrawable firstBg = new GradientDrawable();
-                firstBg.setColor(adjustAlpha(cAccent, 0.12f));
-                firstBg.setCornerRadius(dp(10));
-                tv.setBackground(firstBg);
-            }
+            styleCandidateText(tv, i == 0);
+            if (i == 0) tv.setTypeface(null, android.graphics.Typeface.BOLD);
             tv.setGravity(Gravity.CENTER);
             tv.setMinWidth(dp(44));
             tv.setPadding(dp(10), 0, dp(10), 0);

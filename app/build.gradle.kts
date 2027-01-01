@@ -19,8 +19,8 @@ android {
         targetSdk = 35
         // CI supplies a fresh versionCode/versionName for every workflow run.
         // Local builds retain the checked-in fallback values.
-        versionCode = providers.gradleProperty("versionCode").orElse("2003000").get().toInt()
-        versionName = providers.gradleProperty("versionName").orElse("2.3.0").get()
+        versionCode = providers.gradleProperty("versionCode").orElse("2004000").get().toInt()
+        versionName = providers.gradleProperty("versionName").orElse("2.4.0").get()
     }
 
     buildFeatures {
