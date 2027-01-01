@@ -60,7 +60,7 @@ dependencies {
     implementation("androidx.work:work-runtime:2.12.0")
     testImplementation("junit:junit:4.13.2")
     // 真实 org.json 实现：android.jar 里的同名类在桌面 JVM 是抛异常的桩
-    testImplementation("org.json:json:20231013")
+    testImplementation("org.json:json:20261213")
 }
 
 // JVM 单测覆盖率（ARCHITECTURE.md「Testing」）：CI 输出报告，先看清哪块没测到。
