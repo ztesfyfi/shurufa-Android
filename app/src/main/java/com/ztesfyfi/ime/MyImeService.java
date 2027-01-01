@@ -119,6 +119,10 @@ public class MyImeService extends InputMethodService {
     private volatile UModeDictionary uDict = new UModeDictionary();
     private int morePageIndex = 0;
     private int morePageCount = 1;
+    /** 更多候选当前编码的结果缓存：翻页/滑动直接同步渲染，不再重新查询闪加载态。 */
+    private List<Dictionary.Entry> lastMoreHits = new ArrayList<>();
+    private java.util.Map<String, Integer> lastMoreCuts = new java.util.HashMap<>();
+    private boolean moreHitsReady = false;
     /** 词库是否已经装好。没装好时不做「新词收录」，否则整词也会被当成新词收进来。 */
     private volatile boolean dictReady = false;
     /** 后台解析失败（一般是内存不够）。下次弹键盘会再试一次。 */
@@ -330,14 +334,11 @@ public class MyImeService extends InputMethodService {
 
     private static final String[] SYMBOLS = {
             "， 。 ？ ！ 、 ； ： “ ” ‘ ’ （ ） 《 》 【 】 … — ～ · ￥ @ % # & * + - = /",
-            "， 。 、 ； ： ？ ！ “ ” ‘ ’ （ ） 《 》 【 】 〔 〕 〖 〗 「 」 『 』 〈 〉 ﹏ … — ～ · 〃 々 〆 〇 "
-                    + "＂ ＇ ＜ ＞ ． ／ ＼ ｜ ％ ＃ ＆ ＊ ＠ ￥ ＄ ￠ ￡ ° ℃ ℉ ｛ ｝ ［ ］ ＋ － ＝ ＿ ＾ "
-                    + "〝 〞 〟 〓 〒 ‥ ‰ ‹ › « » „ ‚ • ∶ ∷ "
-                    + "︵ ︶ ︷ ︸ ︹ ︺ ︻ ︼ ︽ ︾ ︿ ﹀ ﹁ ﹂ ﹃ ﹄ ﹙ ﹚ ﹛ ﹜ ﹝ ﹞ "
-                    + "﹘ ﹣ ﹦ ﹢ ﹤ ﹥ ﹨ ﹩ ﹪ ﹫ ￣",
-            ", . ? ! ; : ' \" ( ) [ ] { } < > / \\ | - _ + = & * # % @ ~ ^ $ ` "
-                    + "¡ ¿ ¢ £ € ¥ § ¶ † ‡ • … – — ‰ ‹ › « » “ ” ‘ ’ „ ‚ "
-                    + "¬ ± × ÷ ≠ ≈ ≤ ≥ ∞ √ ∑ ° ′ ″ µ © ® ™ ✓ ✗ → ← ↑ ↓ ↔ ⇒ ⇔ ♠ ♣ ♥ ♦",
+            // 中文：常用全角标点 + 少量高频全角符号，与主流输入法规模一致
+            "， 。 、 ； ： ？ ！ “ ” ‘ ’ （ ） 《 》 〈 〉 【 】 〔 〕 〖 〗 「 」 『 』 "
+                    + "… — ～ · ﹏ 〃 々 〆 〇 ￥ ％ ＃ ＆ ＊ ＠",
+            // 英文：ASCII 可打印标点全集，不含生僻特殊符号
+            ", . ? ! ; : ' \" ( ) [ ] { } < > / \\ | - _ + = & * # % @ ~ ^ $ `",
             "@ # ￥ % & * ~ ° ℃ ℉ € £ ¤ § ¶ † ‡ ※ ◎ ○ ● △ ▲ ▽ ▼ □ ■ ☆ ★ ♡ ♥ ✓ ✗ © ® ™",
             // 数学：先放原来「数字」分类的全部内容（带圈/括号数字、分数一个不少），
             // 再按「运算符 → 关系 → 集合 → 微积分 → 几何 → 希腊字母」补常规数学字符
@@ -1533,7 +1534,7 @@ public class MyImeService extends InputMethodService {
             setOrientation(LinearLayout.VERTICAL);
         }
 
-        /** 顶栏（分类标签/删除键）区域不拦截，保证标签栏自身可横滑。 */
+        /** 顶栏（分类标签）区域不拦截，保证标签栏自身可横滑。 */
         void setSwipeTop(int px) {
             swipeTop = px;
         }
@@ -1570,7 +1571,7 @@ public class MyImeService extends InputMethodService {
         }
     }
 
-    /** 横向滑动切换表情/符号分类或更多候选的上一页/下一页；删除键固定在顶栏不受影响。 */
+    /** 横向滑动切换表情/符号分类或更多候选的上一页/下一页；删除键随每一页网格显示。 */
     private void onPanelSwipe(boolean next) {
         int delta = next ? 1 : -1;
         if (page == PAGE_SYMBOL) {
@@ -1591,9 +1592,9 @@ public class MyImeService extends InputMethodService {
             }
         } else if (page == PAGE_MORE) {
             int target = morePageIndex + delta;
-            if (target >= 0 && target < morePageCount) {
+            if (target >= 0 && target < morePageCount && moreHitsReady) {
                 morePageIndex = target;
-                buildKeyboard();
+                renderMorePage(lastMoreHits, lastMoreCuts);
             }
         }
     }
@@ -2386,7 +2387,7 @@ public class MyImeService extends InputMethodService {
         return v;
     }
 
-    /** 表情/符号面板顶栏：分类横向滚动 + 右上角固定退格键（翻页/切分类时不动）。 */
+    /** 表情/符号面板顶栏：只放分类标签横滑，删除键归到每一页的内容网格右上角。 */
     private LinearLayout panelHeader(String[] names, int active,
                                      java.util.function.IntConsumer onSelect) {
         LinearLayout header = new LinearLayout(this);
@@ -2422,12 +2423,7 @@ public class MyImeService extends InputMethodService {
         }
         tabs.addView(tabRow);
         header.addView(tabs, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
-        TextView del = grayKey("⌫", 1, null);
-        del.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(34)));
-        del.setContentDescription("删除");
-        attachRepeatDelete(del);
-        header.addView(del);
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
         return header;
     }
 
@@ -2449,7 +2445,7 @@ public class MyImeService extends InputMethodService {
         });
     }
 
-    /** 表情页：分类标签 + 右上角删除键 + 分批加载网格，避免大分类一次创建数千个 View。 */
+    /** 表情页：分类标签 + 每页首行右上角删除键 + 分批加载网格。 */
     private void buildEmojiPage() {
         final HorizontalScrollView[] tabsHolder = new HorizontalScrollView[1];
         LinearLayout header = panelHeader(emojiTabs, emojiTab, idx -> {
@@ -2486,10 +2482,19 @@ public class MyImeService extends InputMethodService {
             empty.setTextColor(cText);
             empty.setGravity(Gravity.CENTER);
             grid.addView(empty, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 2)));
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
+            LinearLayout delRow = new LinearLayout(this);
+            delRow.setOrientation(LinearLayout.HORIZONTAL);
+            delRow.setPadding(sidePad(), 0, sidePad(), 0);
+            delRow.setGravity(Gravity.CENTER_VERTICAL);
+            delRow.addView(spacer(cols - 1));
+            delRow.addView(backspaceKey(1));
+            grid.addView(delRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
         } else {
             appendEmojiBatch(grid, items, 0,
-                    Math.min(items.length, Math.max(EMOJI_BATCH_SIZE, emojiVisibleCount)), cols, kaomoji);
+                    Math.min(items.length, Math.max(EMOJI_BATCH_SIZE, emojiVisibleCount)),
+                    cols, kaomoji, true);
         }
         content.addView(grid, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -2505,7 +2510,7 @@ public class MyImeService extends InputMethodService {
                 int oldCount = Math.min(items.length, emojiVisibleCount);
                 emojiVisibleCount = Math.min(items.length, emojiVisibleCount + EMOJI_BATCH_SIZE);
                 int oldY = sv.getScrollY();
-                appendEmojiBatch(grid, items, oldCount, emojiVisibleCount, cols, kaomoji);
+                appendEmojiBatch(grid, items, oldCount, emojiVisibleCount, cols, kaomoji, false);
                 content.removeView(more);
                 if (emojiVisibleCount < items.length) {
                     more.setText("加载更多（" + emojiVisibleCount + "/" + items.length + "）");
@@ -2521,12 +2526,14 @@ public class MyImeService extends InputMethodService {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight * 4)));
     }
 
-    /** 只为当前批次创建表情 View；后续批次由用户主动加载。 */
+    /** 只为当前批次创建表情 View；后续批次由用户主动加载。首行最后一格留给删除键。 */
     private void appendEmojiBatch(LinearLayout grid, String[] items, int start, int end,
-                                  int cols, boolean kaomoji) {
+                                  int cols, boolean kaomoji, boolean withDelete) {
         LinearLayout row = null;
-        for (int i = start; i < end; i++) {
-            if (i % cols == 0) {
+        int index = start;
+        int total = (end - start) + (withDelete ? 1 : 0);
+        for (int slot = 0; slot < total; slot++) {
+            if (slot % cols == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setPadding(sidePad(), 0, sidePad(), 0);
@@ -2534,7 +2541,11 @@ public class MyImeService extends InputMethodService {
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
-            final String em = items[i];
+            if (withDelete && slot == cols - 1) {
+                row.addView(backspaceKey(1));
+                continue;
+            }
+            final String em = items[index++];
             TextView cell = key(em, null, 1, v -> {
                 noteRecentEmoji(em);
                 commit(em);
@@ -2543,14 +2554,14 @@ public class MyImeService extends InputMethodService {
             row.addView(cell);
         }
         if (row != null) {
-            int rest = end % cols;
+            int rest = total % cols;
             if (rest != 0 && end == items.length) {
                 for (int i = rest; i < cols; i++) row.addView(spacer(1));
             }
         }
     }
 
-    /** 符号面板：顶部分类切换 + 右上角固定删除键 + 可滚动符号网格。 */
+    /** 符号面板：顶部分类切换 + 每页首行右上角删除键 + 可滚动符号网格。 */
     private void buildSymbolKeyboard() {
         final HorizontalScrollView[] tabsHolder = new HorizontalScrollView[1];
         LinearLayout header = panelHeader(SYMBOL_TABS, symbolTab, idx -> {
@@ -2573,8 +2584,8 @@ public class MyImeService extends InputMethodService {
         grid.setOrientation(LinearLayout.VERTICAL);
         String[] items = symbolsForTab(symbolTab);
         LinearLayout row = null;
-        // 右上角删除键固定在顶栏，符号按 5 列铺满网格，翻页/切分类时删除键始终在位。
-        int cellCount = items.length;
+        // 删除键放在当前分类网格首行最右格（5 列中的第 5 格），切分类/滑动翻页都随页面重建在同一位置。
+        int cellCount = items.length + 1;
         for (int i = 0; i < cellCount; i++) {
             if (i % 5 == 0) {
                 row = new LinearLayout(this);
@@ -2584,7 +2595,11 @@ public class MyImeService extends InputMethodService {
                 grid.addView(row, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(keyHeight)));
             }
-            final String sym = items[i];
+            if (i == 4) {
+                row.addView(backspaceKey(2));
+                continue;
+            }
+            final String sym = items[i < 4 ? i : i - 1];
             row.addView(key(sym, null, 2, v -> {
                 noteSymbol(sym);
                 commit(sym);
@@ -3469,7 +3484,7 @@ public class MyImeService extends InputMethodService {
         logImeLifecycle("buildKeyboard", false);
         keyboardArea.removeAllViews();
         if (keyboardArea instanceof SwipePageLayout) {
-            // 表情/符号顶栏是分类标签与删除键：只在内容区识别翻页手势。
+            // 表情/符号顶栏是分类标签：只在内容区识别翻页手势。
             ((SwipePageLayout) keyboardArea).setSwipeTop(
                     (page == PAGE_SYMBOL || page == PAGE_EMOJI) ? dp(42) : 0);
         }
@@ -3904,6 +3919,7 @@ public class MyImeService extends InputMethodService {
     /** 更多候选：当前编码的全部候选铺成 4 列网格，点一个上屏并回到键盘。 */
     private void buildMorePage() {
         final long requestId = candidateRequestId.incrementAndGet();
+        moreHitsReady = false;
         final String code = composing.toString();
         final String requestedMode = mode;
         final String lookupCode = queryCode(code);
@@ -3965,6 +3981,9 @@ public class MyImeService extends InputMethodService {
 
     private void renderMorePage(List<Dictionary.Entry> hits,
                                 java.util.Map<String, Integer> candidateCuts) {
+        lastMoreHits = hits;
+        lastMoreCuts = candidateCuts;
+        moreHitsReady = true;
         keyboardArea.removeAllViews();
         final int pageSize = 16;
         int pageCount = Math.max(1, (hits.size() + pageSize - 1) / pageSize);
@@ -4010,7 +4029,10 @@ public class MyImeService extends InputMethodService {
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER);
         TextView prev = key("上一页", null, 1, v -> {
-            if (morePageIndex > 0) { morePageIndex--; buildKeyboard(); }
+            if (morePageIndex > 0 && moreHitsReady) {
+                morePageIndex--;
+                renderMorePage(lastMoreHits, lastMoreCuts);
+            }
         });
         prev.setEnabled(morePageIndex > 0);
         TextView status = new TextView(this);
@@ -4020,7 +4042,10 @@ public class MyImeService extends InputMethodService {
         status.setTextColor(cText);
         status.setGravity(Gravity.CENTER);
         TextView next = key("下一页", null, 1, v -> {
-            if (morePageIndex + 1 < pageCount) { morePageIndex++; buildKeyboard(); }
+            if (morePageIndex + 1 < pageCount && moreHitsReady) {
+                morePageIndex++;
+                renderMorePage(lastMoreHits, lastMoreCuts);
+            }
         });
         next.setEnabled(morePageIndex + 1 < pageCount);
         nav.addView(prev, new LinearLayout.LayoutParams(0, dp(keyHeight), 1));
@@ -4238,7 +4263,7 @@ public class MyImeService extends InputMethodService {
             TextView tv = new TextView(this);
             tv.setText(w);
             tv.setTextSize(20);
-            tv.setTextColor(cAccent);
+            tv.setTextColor(Color.BLACK);
             tv.setGravity(Gravity.CENTER_VERTICAL);
             tv.setPadding(dp(11), 0, dp(11), 0);
             tv.setOnClickListener(v -> commitAssociation(w, pos));
