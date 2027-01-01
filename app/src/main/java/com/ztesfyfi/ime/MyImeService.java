@@ -3538,9 +3538,13 @@ public class MyImeService extends InputMethodService {
     private void showEnglishCandidates() {
         candidateRow.removeAllViews();
         String prefix = englishComposing.toString();
-        if (prefix.isEmpty()) return;
+        boolean predictingNext = prefix.isEmpty();
+        String previous = predictingNext ? previousEnglishWord() : "";
+        if (predictingNext && previous.isEmpty()) return;
         List<Dictionary.Entry> suggestions = dict == null
-                ? new ArrayList<>() : dict.lookupEnglishPrefix(prefix, freqModel());
+                ? new ArrayList<>() : (predictingNext
+                ? dict.predictEnglishNext(previous, freqModel())
+                : dict.lookupEnglishPrefix(prefix, freqModel()));
         if (suggestions.isEmpty()) {
             TextView literal = new TextView(this);
             literal.setText(prefix);
@@ -3554,13 +3558,13 @@ public class MyImeService extends InputMethodService {
         for (int i = 0; i < suggestions.size(); i++) {
             String word = suggestions.get(i).word;
             TextView item = new TextView(this);
-            item.setText(formatEnglishCandidate(word, prefix));
+            item.setText(predictingNext ? formatEnglishCandidate(word, previous) : formatEnglishCandidate(word, prefix));
             item.setTextSize(i == 0 ? 20 : 18);
             item.setTextColor(i == 0 ? cAccent : cText);
             item.setGravity(Gravity.CENTER);
             item.setPadding(dp(9), 0, dp(9), 0);
             item.setMinWidth(dp(42));
-            String selectedWord = formatEnglishCandidate(word, prefix);
+            String selectedWord = formatEnglishCandidate(word, predictingNext ? previous : prefix);
             item.setOnClickListener(v -> commitEnglishWord(selectedWord, false));
             candidateRow.addView(item, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
@@ -3574,10 +3578,29 @@ public class MyImeService extends InputMethodService {
         return word;
     }
 
+    private String previousEnglishWord() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return "";
+        CharSequence before = ic.getTextBeforeCursor(48, 0);
+        if (before == null) return "";
+        String text = before.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        if (text.isEmpty()) return "";
+        int end = text.length();
+        int start = end;
+        while (start > 0 && ((text.charAt(start - 1) >= 'a' && text.charAt(start - 1) <= 'z')
+                || text.charAt(start - 1) == '\'')) start--;
+        return start < end ? text.substring(start, end) : "";
+    }
+
     private void commitEnglishWord(String word, boolean addSpace) {
         InputConnection ic = getCurrentInputConnection();
+        String previous = previousEnglishWord();
         if (ic != null) ic.commitText(word + (addSpace ? " " : ""), 1);
-        if (!sensitiveField && freqTracker != null) freqTracker.bump(word);
+        if (!sensitiveField && freqTracker != null) {
+            freqTracker.bump(word);
+            if (!previous.isEmpty()) freqTracker.bump("@enbigram:" + previous
+                    + ":" + word.toLowerCase(java.util.Locale.ROOT));
+        }
         englishComposing.setLength(0);
         updateCandidates();
     }
