@@ -4435,7 +4435,16 @@ public class MyImeService extends InputMethodService {
     /** 记录一次实际上屏；每次选择只计一次学习事件，不按候选位置人为放大词频。 */
     private void bumpFreq(String word, int pos) {
         if (sensitiveField || !isChineseWord(word)) return;
+        // 整词和组成它的每个汉字分别学习。否则用户一直通过「你好」「我们」等词组
+        // 输入某个常用字时，单字候选永远得不到词频，学习排序看起来就像失效。
         freqTracker.bump(word);
+        if (word.codePointCount(0, word.length()) > 1) {
+            for (int offset = 0; offset < word.length();) {
+                int cp = word.codePointAt(offset);
+                freqTracker.bump(new String(Character.toChars(cp)));
+                offset += Character.charCount(cp);
+            }
+        }
     }
 
     private void bumpFreq(String word) {
