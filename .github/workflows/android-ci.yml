@@ -83,7 +83,7 @@ jobs:
               print(f"{c.get('type')}: {cov}/{cov+miss} = {cov/(cov+miss)*100:.1f}%")
           PY
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jacoco-coverage
           path: app/build/reports/jacoco/jacocoTestReport/
