@@ -86,9 +86,9 @@ public class MyImeService extends InputMethodService {
     private static final String KEY_SKIN = "skin";
     private static final String KEY_SKIN_ID = "skin_id";
     private static final String KEY_HEIGHT = "key_height";
-    /** 顶部只有一行：平时是工具栏，打字时被候选栏覆盖，面板页显示标题。 */
+    /** 头部基准高度（不输入时工具栏铺满）；输入时与 CODE_CAPSULE_HEIGHT 合计后按 1/3 : 2/3 分给编码带和候选栏。 */
     private static final int HEADER_HEIGHT = 46;
-    /** 输入编码独立占一行，候选栏不再与编码胶囊混排。 */
+    /** 候选栏基准高度（输入时占头部 2/3，编码带占 1/3）。 */
     private static final int CODE_CAPSULE_HEIGHT = 24;
     /** 同一句话连续打满 3 次，自动收进常用语。 */
     private static final int LEARN_MIN_COUNT = 3;
@@ -625,25 +625,25 @@ public class MyImeService extends InputMethodService {
         });
         rootView = root;
 
-        // 编码只作为候选栏的状态数据，不再单独占用键盘上方高度。
+        // 输入时：上 1/3 整条输入带显示当前编码（如 nihao），下 2/3 显示候选字。
+        // 未输入时工具栏铺满头部，不再在工具栏下方留空白行。
+        // 输入编码占顶部 1/3 的整条输入带：左对齐显示 "nihao"，候选占下面 2/3。
         composingView = new TextView(this);
         composingView.setSingleLine(true);
-        composingView.setTextSize(12);
+        composingView.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        composingView.setTextSize(15);
         composingView.setTextColor(cText);
-        composingView.setGravity(Gravity.CENTER);
-        composingView.setPadding(dp(9), 0, dp(9), 0);
-        GradientDrawable capsuleBg = new GradientDrawable();
-        capsuleBg.setColor(adjustAlpha(cKeyBg, 0.72f));
-        capsuleBg.setCornerRadius(dp(12));
-        capsuleBg.setStroke(Math.max(1, dp(1)), adjustAlpha(cStroke, 0.65f));
-        composingView.setBackground(capsuleBg);
+        composingView.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        composingView.setPadding(dp(14), 0, dp(64), 0);
+        composingView.setLetterSpacing(0.04f);
+        applyCodeBandBackground();
         queryStatusView = new TextView(this);
         queryStatusView.setText("查询中…");
         queryStatusView.setSingleLine(true);
         queryStatusView.setTextSize(11);
         queryStatusView.setTextColor(adjustAlpha(cText, 0.58f));
         queryStatusView.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        queryStatusView.setPadding(dp(6), 0, dp(10), 0);
+        queryStatusView.setPadding(dp(6), 0, dp(12), 0);
         queryStatusView.setVisibility(View.GONE);
 
         composingView.setOnClickListener(v -> {
@@ -681,40 +681,36 @@ public class MyImeService extends InputMethodService {
         root.addView(oneHandSide, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0));
 
-        // 顶部工具栏/编码胶囊独立占首行；候选栏在 headerBox 外单独占下一行。
+        // 顶部区域固定占总高：不打字时工具栏铺满；打字时上 1/3 输入带 + 下 2/3 候选栏；
+        // 面板页显示标题。三种状态共用同一块高度，键盘主体不会上下跳动。
         headerBox = new FrameLayout(this);
         panel.addView(headerBox, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(headerHeightDp() * heightBoost / 100)));
+                dp(headerTotalDp())));
 
-        // ① 首行工具栏：设置(APP图标) / 表情 / 输入方式 / 语音 / 收起
+        // ① 工具栏：不输入时铺满整个头部，每个入口 = 图标 + 文字标签。
         toolbarBar = new LinearLayout(this);
         toolbarBar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbarBar.setGravity(Gravity.CENTER_VERTICAL);
         toolbarBar.setBackgroundColor(cKeyBg);
-        toolbarBar.setPadding(dp(4), dp(1), dp(4), dp(1));
+        toolbarBar.setPadding(dp(8), dp(4), dp(8), dp(4));
         buildToolbarItems();
         headerBox.addView(toolbarBar, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(headerHeightDp()), Gravity.TOP));
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // 编码胶囊独立放在候选栏上方，不再挤占候选字的第一个位置。
+        // 编码输入带：占顶部 1/3 高度，整宽显示当前编码（如 nihao）。
         FrameLayout.LayoutParams codeLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(codeCapsuleHeightDp()),
-                Gravity.TOP | Gravity.START);
-        codeLp.leftMargin = dp(10);
-        codeLp.topMargin = dp(1);
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(codeRowDp()), Gravity.TOP);
         headerBox.addView(composingView, codeLp);
         composingView.setVisibility(View.GONE);
         FrameLayout.LayoutParams queryLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(codeCapsuleHeightDp()),
-                Gravity.TOP | Gravity.END);
-        queryLp.topMargin = dp(1);
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(codeRowDp()), Gravity.TOP | Gravity.END);
         headerBox.addView(queryStatusView, queryLp);
 
-        // ② 候选栏：只有候选词 + 右侧「更多」，编码已经移到上面那行胶囊
+        // ② 候选栏：占下面 2/3 高度，只有候选词 + 右侧「更多」。
         candidateBarWrap = new LinearLayout(this);
         candidateBarWrap.setOrientation(LinearLayout.HORIZONTAL);
         candidateBarWrap.setGravity(Gravity.CENTER_VERTICAL);
-        // 候选栏是独立实体行，使用键盘面板底色，不覆盖或透出到按键区域。
         candidateBarWrap.setBackgroundColor(cKeyBg);
         candidateBarWrap.setPadding(dp(6), 0, 0, 0);
 
@@ -762,14 +758,14 @@ public class MyImeService extends InputMethodService {
                 requestHideSelf(0);
             }
         });
-        candidateBarWrap.addView(candidateMoreButton, new LinearLayout.LayoutParams(dp(38),
+        candidateBarWrap.addView(candidateMoreButton, new LinearLayout.LayoutParams(dp(42),
                 LinearLayout.LayoutParams.MATCH_PARENT));
-        // 候选行位于顶部区域与按键区之间；隐藏时保留行高，避免输入过程中按键整体跳动。
-        LinearLayout.LayoutParams candLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(codeCapsuleHeightDp()));
+        // 候选行贴住头部下沿，占 2/3 高度；隐藏时保留占位，避免输入过程中按键整体跳动。
+        FrameLayout.LayoutParams candLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(candidateRowDp()), Gravity.BOTTOM);
         candLp.leftMargin = dp(6);
         candLp.rightMargin = dp(6);
-        panel.addView(candidateBarWrap, candLp);
+        headerBox.addView(candidateBarWrap, candLp);
         candidateBarWrap.setVisibility(View.INVISIBLE);
 
         // ③ 面板页标题行：点一下回键盘
@@ -1070,14 +1066,28 @@ public class MyImeService extends InputMethodService {
         }
     }
 
+    /** 工具栏单个入口：上图标下文字标签，等宽均分，撑满头部高度。 */
     private View toolItem(View icon, String label, View.OnClickListener listener) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setLayoutParams(new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.MATCH_PARENT, 1));
-        icon.setContentDescription(label == null ? "工具按钮" : label);
         box.addView(icon);
+        TextView caption = new TextView(this);
+        caption.setText(label == null ? "" : label);
+        caption.setTextSize(10);
+        caption.setTextColor(adjustAlpha(cText, 0.62f));
+        caption.setSingleLine(true);
+        caption.setGravity(Gravity.CENTER);
+        caption.setFocusable(false);
+        caption.setClickable(false);
+        LinearLayout.LayoutParams captionLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        captionLp.topMargin = dp(3);
+        box.addView(caption, captionLp);
+        box.setContentDescription((label == null ? "工具" : label) + "工具");
+        box.setFocusable(true);
         box.setOnClickListener(listener);
         return box;
     }
@@ -1487,6 +1497,21 @@ public class MyImeService extends InputMethodService {
     private int codeCapsuleHeightDp() {
         return getResources().getConfiguration().orientation
                 == Configuration.ORIENTATION_LANDSCAPE ? 20 : CODE_CAPSULE_HEIGHT;
+    }
+
+    /** 顶部区域总高：工具栏铺满；输入时按 1/3 编码带 + 2/3 候选栏切分。 */
+    private int headerTotalDp() {
+        return Math.round((headerHeightDp() + codeCapsuleHeightDp()) * heightBoost / 100f);
+    }
+
+    /** 输入编码带高度（顶部 1/3）。 */
+    private int codeRowDp() {
+        return Math.max(18, Math.round(headerTotalDp() / 3f));
+    }
+
+    /** 候选栏高度（下面 2/3）。 */
+    private int candidateRowDp() {
+        return Math.max(28, headerTotalDp() - codeRowDp());
     }
 
     private int keyRowHeight() {
@@ -3144,14 +3169,24 @@ public class MyImeService extends InputMethodService {
     }
 
 
+    /** 编码输入带的底色：极淡主色，和下方候选区自然区分；随皮肤刷新。 */
+    private void applyCodeBandBackground() {
+        if (composingView == null) return;
+        GradientDrawable band = new GradientDrawable();
+        band.setColor(adjustAlpha(cAccent, 0.08f));
+        composingView.setBackground(band);
+        composingView.setTextColor(cText);
+    }
+
     private void refreshChromeColors() {
         if (rootView != null) rootView.setBackgroundColor(Color.TRANSPARENT);
         applyPanelBg();
         if (toolbarBar != null) toolbarBar.setBackgroundColor(cKeyBg);
-        if (candidateBarWrap != null) candidateBarWrap.setBackgroundColor(Color.TRANSPARENT);
+        if (candidateBarWrap != null) candidateBarWrap.setBackgroundColor(cKeyBg);
         if (candidateBarView != null) candidateBarView.setBackgroundColor(Color.TRANSPARENT);
         if (titleBar != null) titleBar.setBackgroundColor(cKeyBg);
         if (titleView != null) titleView.setTextColor(cText);
+        applyCodeBandBackground();
     }
 
     /** 主题布局：键盘高度三档。 */
@@ -4413,18 +4448,18 @@ public class MyImeService extends InputMethodService {
             TextView tv = new TextView(this);
             tv.setText(e.rare ? e.word + " ·" : e.word);
             tv.setContentDescription(e.rare ? e.word + "，生僻字" : e.word);
-            tv.setTextSize(i == 0 ? 21 : 20);
+            tv.setTextSize(i == 0 ? 22 : 20);
             tv.setTextColor(i == 0 ? cAccent : cText);
             if (i == 0) {
                 tv.setTypeface(null, android.graphics.Typeface.BOLD);
                 GradientDrawable firstBg = new GradientDrawable();
                 firstBg.setColor(adjustAlpha(cAccent, 0.12f));
-                firstBg.setCornerRadius(dp(9));
+                firstBg.setCornerRadius(dp(10));
                 tv.setBackground(firstBg);
             }
             tv.setGravity(Gravity.CENTER);
-            tv.setMinWidth(dp(40));
-            tv.setPadding(dp(8), 0, dp(8), 0);
+            tv.setMinWidth(dp(44));
+            tv.setPadding(dp(10), 0, dp(10), 0);
             // 单字候选：只吃掉这个音节的字母；整词候选：整串清掉
             final int cutFor = (singles != null && e.word.codePointCount(0, e.word.length()) == 1
                     && CandidateAssembler.contains(singles, e)) ? cut : 0;
@@ -4506,11 +4541,10 @@ public class MyImeService extends InputMethodService {
                 candidateMoreButton.setContentDescription(showCandidates ? "打开更多候选" : "收起键盘");
             }
         }
-        // 首行固定容纳工具栏/编码胶囊；候选栏作为独立第二行由 panel 单独布局。
-        int headerDp = headerHeightDp();
+        // 头部固定占「工具栏总高」，输入时内部按 1/3 编码 + 2/3 候选排布。
         LinearLayout.LayoutParams headerLp =
                 (LinearLayout.LayoutParams) headerBox.getLayoutParams();
-        int wantedHeight = dp(headerDp * heightBoost / 100);
+        int wantedHeight = dp(headerTotalDp());
         if (headerLp.height != wantedHeight) {
             headerLp.height = wantedHeight;
             headerBox.setLayoutParams(headerLp);
