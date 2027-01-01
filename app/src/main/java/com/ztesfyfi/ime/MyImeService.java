@@ -1876,6 +1876,7 @@ public class MyImeService extends InputMethodService {
         page = PAGE_KEY;
         associating = false;
         english = !english;
+        englishComposing.setLength(0);
         // 英文键盘一律从小写开始，不沿用上次大写状态
         enUpper = false;
         composing.setLength(0);
@@ -3529,7 +3530,7 @@ public class MyImeService extends InputMethodService {
     /** 英文按键只更新组合串；不逐字上屏，避免补全时需要反复删除编辑框内容。 */
     private void onEnglishLetter(String letter) {
         if (letter == null || letter.isEmpty()) return;
-        englishComposing.append(letter.toLowerCase(java.util.Locale.ROOT));
+        englishComposing.append(letter);
         updateCandidates();
     }
 
@@ -3553,16 +3554,24 @@ public class MyImeService extends InputMethodService {
         for (int i = 0; i < suggestions.size(); i++) {
             String word = suggestions.get(i).word;
             TextView item = new TextView(this);
-            item.setText(word);
+            item.setText(formatEnglishCandidate(word, prefix));
             item.setTextSize(i == 0 ? 20 : 18);
             item.setTextColor(i == 0 ? cAccent : cText);
             item.setGravity(Gravity.CENTER);
             item.setPadding(dp(9), 0, dp(9), 0);
             item.setMinWidth(dp(42));
-            item.setOnClickListener(v -> commitEnglishWord(word, false));
+            String selectedWord = formatEnglishCandidate(word, prefix);
+            item.setOnClickListener(v -> commitEnglishWord(selectedWord, false));
             candidateRow.addView(item, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
         }
+    }
+
+    private String formatEnglishCandidate(String word, String prefix) {
+        if (prefix != null && !prefix.isEmpty() && Character.isUpperCase(prefix.charAt(0))) {
+            return Character.toUpperCase(word.charAt(0)) + word.substring(1);
+        }
+        return word;
     }
 
     private void commitEnglishWord(String word, boolean addSpace) {
